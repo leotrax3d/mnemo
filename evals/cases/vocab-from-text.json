@@ -1,0 +1,33 @@
+{
+  "id": "vocab-from-text",
+  "skill": "make-vocab",
+  "fixture": "spanish-story.md",
+  "mcpPrompt": {
+    "name": "make-vocab",
+    "args": {
+      "sourceId": "{{source}}",
+      "count": "15",
+      "language": "en"
+    }
+  },
+  "expect": {
+    "requiredTools": ["get_source", "create_vocab"],
+    "creates": {
+      "type": "vocab",
+      "min": 12,
+      "max": 20
+    },
+    "fieldRate": {
+      "example": 0.9,
+      "gender": 0.5
+    },
+    "objectFields": {
+      "langFrom": "es",
+      "langTo": "en"
+    },
+    "citesSource": true,
+    "minLint": 85,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "animation-timeline",
+  "skill": "make-animation",
+  "fixture": "french-revolution.md",
+  "prompt": "Make a timeline animation of the key events in source {{source}}.",
+  "expect": {
+    "requiredTools": ["create_animation"],
+    "creates": {
+      "type": "animation",
+      "min": 5,
+      "max": 15
+    },
+    "objectFields": {
+      "kind": "timeline"
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 90,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "deck-large-batch",
+  "skill": "make-flashcards",
+  "fixture": "cells.md",
+  "prompt": "Make 40 flashcards that cover the whole of source {{source}}.",
+  "expect": {
+    "requiredTools": ["get_source", "create_deck", "add_items"],
+    "creates": {
+      "type": "deck",
+      "min": 34,
+      "max": 46
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 80,
+    "maxToolErrors": 3,
+    "maxTokens": 120000
+  }
+}

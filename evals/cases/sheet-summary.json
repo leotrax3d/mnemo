@@ -1,0 +1,19 @@
+{
+  "id": "sheet-summary",
+  "skill": "make-sheet",
+  "fixture": "newton.md",
+  "prompt": "Summarize source {{source}} as a study sheet.",
+  "expect": {
+    "requiredTools": ["get_source", "create_sheet"],
+    "creates": {
+      "type": "sheet",
+      "min": 3,
+      "max": 8
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 90,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

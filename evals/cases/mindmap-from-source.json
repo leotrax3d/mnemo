@@ -1,0 +1,24 @@
+{
+  "id": "mindmap-from-source",
+  "skill": "make-mindmap",
+  "fixture": "photosynthesis.md",
+  "mcpPrompt": {
+    "name": "make-mindmap",
+    "args": {
+      "sourceId": "{{source}}"
+    }
+  },
+  "expect": {
+    "requiredTools": ["get_source", "create_mindmap"],
+    "creates": {
+      "type": "mindmap",
+      "min": 8,
+      "max": 60
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 90,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

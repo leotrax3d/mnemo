@@ -1,0 +1,19 @@
+{
+  "id": "animation-process",
+  "skill": "make-animation",
+  "fixture": "photosynthesis.md",
+  "prompt": "Show the light-dependent reactions from source {{source}} step by step as an animation with simple scenes.",
+  "expect": {
+    "requiredTools": ["create_animation"],
+    "creates": {
+      "type": "animation",
+      "min": 3,
+      "max": 12
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 90,
+    "maxToolErrors": 3,
+    "maxTokens": 60000
+  }
+}

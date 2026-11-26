@@ -1,0 +1,47 @@
+{
+  "id": "deck-extend-existing",
+  "skill": "make-flashcards",
+  "setup": [
+    {
+      "id": "deckPlanet",
+      "type": "deck",
+      "title": "Planets",
+      "cards": [
+        {
+          "id": "p1",
+          "kind": "basic",
+          "front": "Which planet is closest to the Sun?",
+          "back": "Mercury"
+        },
+        {
+          "id": "p2",
+          "kind": "basic",
+          "front": "Which planet is the largest?",
+          "back": "Jupiter"
+        },
+        {
+          "id": "p3",
+          "kind": "basic",
+          "front": "Which planet has the most prominent rings?",
+          "back": "Saturn"
+        }
+      ]
+    }
+  ],
+  "prompt": "Add four flashcards about Mars to my planets deck.",
+  "expect": {
+    "requiredTools": ["add_items"],
+    "forbiddenTools": ["create_deck"],
+    "edits": [
+      {
+        "id": "deckPlanet",
+        "min": 7,
+        "max": 7
+      }
+    ],
+    "maxNewObjects": 0,
+    "minLint": 85,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

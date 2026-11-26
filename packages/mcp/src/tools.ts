@@ -64,12 +64,32 @@ export const ITEM_EXAMPLES: Record<ObjectType, string> = {
   animation: '{"title":"Step 1","text":"What happens"}',
 };
 
+/**
+ * Examples for specific problems, matched on the message. A cloze error with a basic-card example
+ * didn't help the agent (first baseline eval), so the example now fits the problem.
+ */
+const SPECIFIC_EXAMPLES: { type: ObjectType; match: RegExp; example: string }[] = [
+  {
+    type: "deck",
+    match: /cloze/,
+    example: '{"kind":"cloze","front":"The {{c1::nucleus}} holds DNA."}',
+  },
+  {
+    type: "quiz",
+    match: /\bmulti\b/,
+    example: '{"kind":"multi","options":["A","B","C"],"answer":[0,2]}',
+  },
+  { type: "quiz", match: /truefalse/, example: '{"kind":"truefalse","answer":true} (no options)' },
+  { type: "quiz", match: /\bshort\b/, example: '{"kind":"short","answer":"tRNA"} (no options)' },
+];
+
 const ITEM_PATH = /^(items|cards|entries|sections|questions|steps|root)\b/;
 
 /** `<path>: <problem>. Expected: <tiny example>` for item-shaped errors (not for unknown ids). */
 export function withExample(message: string, type: ObjectType | undefined): string {
   if (!type || !ITEM_PATH.test(message) || /Expected:|not found/.test(message)) return message;
-  return `${message}. Expected: ${ITEM_EXAMPLES[type]}`;
+  const specific = SPECIFIC_EXAMPLES.find((e) => e.type === type && e.match.test(message));
+  return `${message}. Expected: ${specific?.example ?? ITEM_EXAMPLES[type]}`;
 }
 
 /* ------------------------------------------------------------------ input pieces */

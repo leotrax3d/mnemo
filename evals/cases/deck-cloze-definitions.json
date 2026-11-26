@@ -1,0 +1,21 @@
+{
+  "id": "deck-cloze-definitions",
+  "skill": "make-flashcards",
+  "fixture": "newton.md",
+  "prompt": "Turn the key definitions in source {{source}} into cloze flashcards.",
+  "expect": {
+    "requiredTools": ["get_source", "create_deck"],
+    "creates": {
+      "type": "deck",
+      "min": 5,
+      "max": 20
+    },
+    "minKinds": {
+      "cloze": 4
+    },
+    "citesSource": true,
+    "minLint": 85,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

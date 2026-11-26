@@ -1,0 +1,54 @@
+{
+  "id": "mindmap-edit",
+  "skill": "edit-object",
+  "setup": [
+    {
+      "id": "mapPhoto1",
+      "type": "mindmap",
+      "title": "Photosynthesis",
+      "root": {
+        "id": "root",
+        "label": "Photosynthesis",
+        "children": [
+          {
+            "id": "n1",
+            "label": "Light reactions",
+            "children": [
+              {
+                "id": "n11",
+                "label": "Water splitting"
+              }
+            ]
+          },
+          {
+            "id": "n2",
+            "label": "Calvin cycle",
+            "children": [
+              {
+                "id": "n21",
+                "label": "ATP + NADPH"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "prompt": "In mind map mapPhoto1, the node \"ATP + NADPH\" belongs under \"Light reactions\", please move it there. Also rename \"Calvin cycle\" to \"Calvin cycle (stroma)\".",
+  "expect": {
+    "requiredTools": ["update_mindmap_node"],
+    "forbiddenTools": ["create_mindmap"],
+    "mindmap": {
+      "id": "mapPhoto1",
+      "parents": {
+        "n21": "n1"
+      },
+      "labels": {
+        "n2": "Calvin cycle (stroma)"
+      }
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

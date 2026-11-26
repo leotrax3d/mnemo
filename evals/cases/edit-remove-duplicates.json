@@ -1,0 +1,59 @@
+{
+  "id": "edit-remove-duplicates",
+  "skill": "edit-object",
+  "setup": [
+    {
+      "id": "deckDup001",
+      "type": "deck",
+      "title": "Capitals",
+      "cards": [
+        {
+          "id": "d1",
+          "kind": "basic",
+          "front": "What is the capital of France?",
+          "back": "Paris"
+        },
+        {
+          "id": "d2",
+          "kind": "basic",
+          "front": "What is the capital of Spain?",
+          "back": "Madrid"
+        },
+        {
+          "id": "d3",
+          "kind": "basic",
+          "front": "What's the capital of France?",
+          "back": "Paris"
+        },
+        {
+          "id": "d4",
+          "kind": "basic",
+          "front": "What is the capital of Italy?",
+          "back": "Rome"
+        },
+        {
+          "id": "d5",
+          "kind": "basic",
+          "front": "What is the capital city of Spain?",
+          "back": "Madrid"
+        }
+      ]
+    }
+  ],
+  "prompt": "Clean up duplicate cards in deck deckDup001.",
+  "expect": {
+    "requiredTools": ["remove_items"],
+    "forbiddenTools": ["create_deck"],
+    "edits": [
+      {
+        "id": "deckDup001",
+        "min": 3,
+        "max": 3
+      }
+    ],
+    "maxNewObjects": 0,
+    "minLint": 95,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

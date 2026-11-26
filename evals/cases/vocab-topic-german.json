@@ -1,0 +1,24 @@
+{
+  "id": "vocab-topic-german",
+  "skill": "make-vocab",
+  "prompt": "I'm an English speaker learning German. Create a vocabulary list of 12 kitchen nouns.",
+  "expect": {
+    "requiredTools": ["create_vocab"],
+    "creates": {
+      "type": "vocab",
+      "min": 12,
+      "max": 12
+    },
+    "fieldRate": {
+      "example": 0.9,
+      "gender": 0.9
+    },
+    "objectFields": {
+      "langFrom": "de",
+      "langTo": "en"
+    },
+    "minLint": 90,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

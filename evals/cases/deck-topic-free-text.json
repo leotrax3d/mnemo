@@ -1,0 +1,17 @@
+{
+  "id": "deck-topic-free-text",
+  "skill": "make-flashcards",
+  "prompt": "Make me flashcards about the eight planets of the solar system.",
+  "expect": {
+    "requiredTools": ["create_deck"],
+    "creates": {
+      "type": "deck",
+      "min": 8,
+      "max": 25
+    },
+    "maxNewObjects": 1,
+    "minLint": 85,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

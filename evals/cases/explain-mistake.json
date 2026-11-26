@@ -1,0 +1,54 @@
+{
+  "id": "explain-mistake",
+  "skill": "explain-mistake",
+  "setup": [
+    {
+      "id": "deckOrg001",
+      "type": "deck",
+      "title": "Organelles",
+      "cards": [
+        {
+          "id": "o1",
+          "kind": "basic",
+          "front": "Which organelle produces most of the cell's ATP?",
+          "back": "The mitochondrion"
+        },
+        {
+          "id": "o2",
+          "kind": "basic",
+          "front": "Which organelle carries out photosynthesis?",
+          "back": "The chloroplast"
+        },
+        {
+          "id": "o3",
+          "kind": "basic",
+          "front": "Which organelle packages proteins for export?",
+          "back": "The Golgi apparatus"
+        },
+        {
+          "id": "o4",
+          "kind": "basic",
+          "front": "Which organelle digests worn-out cell parts?",
+          "back": "The lysosome"
+        }
+      ]
+    }
+  ],
+  "mcpPrompt": {
+    "name": "explain-mistake",
+    "args": {
+      "objectId": "deckOrg001",
+      "itemId": "o1",
+      "answer": "The chloroplast"
+    }
+  },
+  "expect": {
+    "requiredTools": ["get_object"],
+    "forbiddenTools": ["create_deck", "create_quiz", "remove_items"],
+    "unchanged": ["deckOrg001"],
+    "maxNewObjects": 0,
+    "replyIncludes": ["mitochondri"],
+    "maxToolErrors": 1,
+    "maxTokens": 60000
+  }
+}

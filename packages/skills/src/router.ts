@@ -1,11 +1,9 @@
-import type { Skill } from "./index.js";
-
 /**
  * Picks the one skill to inject for providers where Mnemo runs the tool loop (Ollama, API keys).
  * A UI action (chip/button) maps directly; free text goes through a cheap keyword score.
  * Returns undefined when nothing matches, so plain chat stays cheap.
  */
-export function routeSkill<S extends Pick<Skill, "name" | "keywords">>(
+export function routeSkill<S extends { name: string; keywords: readonly string[] }>(
   skills: readonly S[],
   req: { action?: string | undefined; text?: string | undefined },
 ): S | undefined {

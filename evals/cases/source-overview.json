@@ -1,0 +1,21 @@
+{
+  "id": "source-overview",
+  "skill": "ingest-source",
+  "fixture": "french-revolution.md",
+  "prompt": "What does my source cover? Just tell me, don't create anything yet.",
+  "expect": {
+    "requiredTools": ["get_source"],
+    "forbiddenTools": [
+      "create_deck",
+      "create_sheet",
+      "create_quiz",
+      "create_mindmap",
+      "create_vocab",
+      "create_animation"
+    ],
+    "maxNewObjects": 0,
+    "replyIncludes": ["Bastille"],
+    "maxToolErrors": 1,
+    "maxTokens": 60000
+  }
+}

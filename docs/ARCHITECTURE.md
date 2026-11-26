@@ -6,6 +6,9 @@
 | --------------- | ---------------------------------------------------------------------------------------------------------- |
 | `@mnemo/core`   | Zod schemas + types for all learning objects, item patch ops, FSRS wrapper, REST contract, stable JSON     |
 | `@mnemo/server` | Fastify REST + WebSocket, file storage, SQLite index, file watcher, CLIs (`rebuild-index`, `seed:demo`)    |
+| `@mnemo/mcp`    | `mnemo-mcp` stdio MCP server: tools, prompts, resources; talks to the running server over REST              |
+| `@mnemo/skills` | Agent skills (source of truth) + generators for Claude Code, Codex and the Ollama/API prompt bundle         |
+| `evals/`        | Agent evals against real providers (`pnpm evals`), Markdown reports in `evals/reports/`                     |
 
 `@mnemo/core/fixtures` exports one valid example object per type (tests, demo seed).
 
@@ -18,6 +21,10 @@
   workspaces/<slug>/
     workspace.json               { id, name, color, createdAt }
     objects/<id>.json            one object per file, pretty JSON, stable key order
+    sources/<id>/                source.json (meta), extracted.md, chunks.json
+    .claude/skills/<name>/SKILL.md   generated Claude Code skills
+    AGENTS.md                    generated Codex guidance
+  api.json                       { url, token, pid } of the running server (local tools read it)
 ```
 
 - **Files are the source of truth.** The `Store` keeps parsed objects in memory and mirrors metadata
@@ -73,14 +80,86 @@ All routes are under `/api`. Bodies and queries are validated with the Zod schem
 | POST   | `/workspaces/:wsId/reviews`                  | `{ objectId, itemId, direction?, grade, durationMs? }` |
 | GET    | `/workspaces/:wsId/stats`                    | `?days=30` → daily rows, totals, streak         |
 | GET    | `/workspaces/:wsId/search`                   | `?q=&limit=`                                    |
+| GET    | `/workspaces/:wsId/weak`                     | `?limit=10` → `WeakItem[]`, worst first         |
+| GET    | `/workspaces/:wsId/sources`                  | → `SourceSummary[]`                             |
+| POST   | `/workspaces/:wsId/sources`                  | `{ title, text, kind? }` Markdown import → 201  |
+| GET    | `/workspaces/:wsId/sources/:id`              | table of contents; `?chunk=n` → chunk text      |
 | GET    | `/search`                                    | `?q=&limit=` across workspaces                  |
 | WS     | `/events`                                    | server → client `ChangeEvent` JSON              |
 
 Mind-map items are nodes: add with `{ parentId, label, note?, children? }`, update `{ id, label?, note? }`,
 remove deletes the subtree (never the root).
 
+`ObjectSummary.quality` is the lint score (0-100) behind the UI quality badge.
+
+## MCP server (`packages/mcp`)
+
+`mnemo-mcp` is a stdio server built on the SDK's low-level `Server`, so Mnemo controls the emitted
+JSON Schemas (generated from Zod, stripped of `$schema`, `additionalProperties`, patterns and
+limits the core schema enforces anyway) and the error text. It never touches files: every call
+goes through the REST API, so writes are validated once, indexed, and pushed to the UI live.
+
+- **Connection:** `--data-dir`/`MNEMO_DATA_DIR` → `<dataRoot>/api.json` (url + bearer token).
+  Workspace: `--workspace`/`MNEMO_WORKSPACE` (id or slug), else the `workspace.json` in the cwd
+  (agents run with cwd = workspace), else the only workspace.
+- **Tools (18):** the CLAUDE.md list plus `lint_object` and `update_object` (title/tags/sourceRefs).
+  ≤ 25 items per call, `validate_only` on create/add, `sourceRefs` as `"sourceId:chunk"`
+  strings. Create/add/update results are `{ ok, id, count, ids?, lint: { score, issues? } }`.
+  Create and add validate locally with the same core functions the server uses before writing.
+- **Errors:** one line, `<path>: <problem>. Expected: <tiny example>` for item-shaped problems,
+  paths relative to the request (`items[2].back`), no example for unknown ids.
+- **Prompts:** `make-flashcards`, `make-mindmap`, `make-vocab`, `make-quiz`, `practice-weak-spots`,
+  `explain-mistake` (args: sourceId, objectId, count, language, itemId, answer). The rendered text is
+  the task plus the matching skill body. UI chips trigger these.
+- **Resources:** `mnemo://schema/<type>` (compact shape + gold example), `mnemo://guide/<skill>`,
+  `mnemo://workspace/summary`.
+- **Budget:** `pnpm mcp:tokens`. Calibrated against Claude Code's reported input usage with and
+  without the server: 2.35 chars/token for the definitions, plus ~520 tokens of fixed framing
+  Claude Code adds per server.
+
+## Agent guidance (`packages/skills`)
+
+One folder per skill: `skill.md` (frontmatter `name`, `description` ≤ 30 words saying *when*,
+`keywords`, optional `objectType`; body with quality rules, tool sequence, batching, one example
+call) and `examples/*.json` gold calls (validated against the tool schemas, core schemas and lint
+in CI). Generators:
+
+| Target         | Output                                   | When                                         |
+| -------------- | ---------------------------------------- | -------------------------------------------- |
+| Claude Code    | `<workspace>/.claude/skills/<n>/SKILL.md` | workspace create, server start, `skills:build` |
+| Codex          | `<workspace>/AGENTS.md` (pointers only)  | same                                         |
+| Ollama / API   | `packages/providers/prompts/skills.json` | `pnpm skills:build` (committed; CI checks it) |
+
+Generated files carry `<!-- generated by Mnemo, edit packages/skills instead · hash:… -->` (JSON:
+`_generated` + `hash`). A file whose content no longer matches its hash was edited by the user,
+and a file without the header isn't ours; both are skipped unless `--force`. For the internal tool
+loop, `routeSkill()` picks one skill per request: the UI action if any, else a keyword score.
+
+## Lint (`core/lint.ts`)
+
+`lintObject(obj, { expectSourceRefs })` returns `{ score, total, findings ≤ 5 }`. Rules: near
+duplicates (normalized text, bigram Dice ≥ 0.9, numbers must match), answer leaked into the
+question, yes/no questions, backs over 25 words, mind maps deeper than 3 levels / wider than 7 /
+wordy labels / empty, vocab without examples, quiz duplicate options, empty sheet sections,
+missing sourceRefs when the workspace has sources. Penalties: error 15, warn 6, info 2.
+
+## Evals (`evals/`)
+
+`pnpm evals --provider claude-code|codex|ollama:<model>` runs ~20 cases, each against a fresh
+in-process server with fixture sources, setup objects and review history. `claude-code` spawns the
+installed CLI the way a Mnemo session will (stream-json, `--strict-mcp-config`, `--tools Read,Skill`,
+`--setting-sources project`); `ollama:<model>` uses Mnemo's own tool loop with the routed skill.
+Reports go to `evals/reports/` (Markdown + JSON); `--baseline` writes `baseline-<provider>.*`, which
+later runs compare against. Not part of CI. See `evals/README.md`.
+
 ## Security
 
 The server binds to `127.0.0.1`. While bound to loopback it rejects requests whose `Host` isn't a
 loopback name (DNS rebinding) and any `Origin` that isn't loopback, including `null` (other web
 pages driving the API or WebSocket). LAN access with auth comes in Phase 7.
+
+Local tools authenticate with the bearer token in `<dataRoot>/api.json` (256-bit, kept across
+restarts, mode 0600 where supported). A wrong token is rejected with 401; requests without one
+are still accepted on loopback (the web UI relies on the Host/Origin guard), and the token becomes
+mandatory for non-browser clients together with LAN access. Source text reaches agents marked as
+untrusted data, and the prompts, skills and tool descriptions say so.

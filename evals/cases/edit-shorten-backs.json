@@ -1,0 +1,47 @@
+{
+  "id": "edit-shorten-backs",
+  "skill": "edit-object",
+  "setup": [
+    {
+      "id": "deckLong01",
+      "type": "deck",
+      "title": "Respiration",
+      "cards": [
+        {
+          "id": "r1",
+          "kind": "basic",
+          "front": "Where does glycolysis take place?",
+          "back": "Glycolysis takes place in the cytoplasm of the cell, which is the jelly-like fluid outside the nucleus and organelles, and it does not need any oxygen at all to run, which is why it is called anaerobic."
+        },
+        {
+          "id": "r2",
+          "kind": "basic",
+          "front": "What is the main product of the Krebs cycle used by the electron transport chain?",
+          "back": "The Krebs cycle mainly produces the electron carriers NADH and FADH2, which then deliver their high-energy electrons to the electron transport chain on the inner mitochondrial membrane where most ATP is made."
+        },
+        {
+          "id": "r3",
+          "kind": "basic",
+          "front": "Which gas is the final electron acceptor in aerobic respiration?",
+          "back": "Oxygen"
+        }
+      ]
+    }
+  ],
+  "prompt": "The backs of the cards in deck deckLong01 are too long. Shorten them and keep the details in extra.",
+  "expect": {
+    "requiredTools": ["update_items"],
+    "forbiddenTools": ["create_deck", "remove_items"],
+    "edits": [
+      {
+        "id": "deckLong01",
+        "min": 3,
+        "max": 3
+      }
+    ],
+    "maxNewObjects": 0,
+    "minLint": 95,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

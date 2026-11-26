@@ -1,0 +1,17 @@
+{
+  "id": "mindmap-topic",
+  "skill": "make-mindmap",
+  "prompt": "Give me a mind map of the main causes of World War I.",
+  "expect": {
+    "requiredTools": ["create_mindmap"],
+    "creates": {
+      "type": "mindmap",
+      "min": 8,
+      "max": 60
+    },
+    "maxNewObjects": 1,
+    "minLint": 90,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

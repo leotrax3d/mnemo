@@ -43,6 +43,12 @@ export const en = {
   "stats.emptyTitle": "No reviews yet",
   "stats.emptyBody":
     "Your streak, due counts and a 12-week heatmap appear after your first review.",
+  "quality.good": "Good",
+  "quality.fair": "Fair",
+  "quality.poor": "Needs work",
+  "quality.aria": "Quality {score} of 100: {level}",
+  "quality.tooltip":
+    "Content check: duplicates, leaked answers, overlong answers, mind map shape and missing sources.",
 } as const;
 
 export type MessageKey = keyof typeof en;

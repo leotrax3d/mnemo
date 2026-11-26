@@ -1,0 +1,19 @@
+{
+  "id": "quiz-free-text",
+  "skill": "make-quiz",
+  "fixture": "french-revolution.md",
+  "prompt": "Quiz me with 5 questions on the French Revolution, using my notes.",
+  "expect": {
+    "requiredTools": ["create_quiz"],
+    "creates": {
+      "type": "quiz",
+      "min": 5,
+      "max": 5
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 90,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

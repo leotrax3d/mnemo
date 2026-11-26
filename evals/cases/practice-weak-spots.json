@@ -1,0 +1,78 @@
+{
+  "id": "practice-weak-spots",
+  "skill": "practice-weak-spots",
+  "setup": [
+    {
+      "id": "deckOrg001",
+      "type": "deck",
+      "title": "Organelles",
+      "cards": [
+        {
+          "id": "o1",
+          "kind": "basic",
+          "front": "Which organelle produces most of the cell's ATP?",
+          "back": "The mitochondrion"
+        },
+        {
+          "id": "o2",
+          "kind": "basic",
+          "front": "Which organelle carries out photosynthesis?",
+          "back": "The chloroplast"
+        },
+        {
+          "id": "o3",
+          "kind": "basic",
+          "front": "Which organelle packages proteins for export?",
+          "back": "The Golgi apparatus"
+        },
+        {
+          "id": "o4",
+          "kind": "basic",
+          "front": "Which organelle digests worn-out cell parts?",
+          "back": "The lysosome"
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "objectId": "deckOrg001",
+      "itemId": "o1",
+      "grades": ["good", "again", "again"]
+    },
+    {
+      "objectId": "deckOrg001",
+      "itemId": "o2",
+      "grades": ["good", "again", "again"]
+    },
+    {
+      "objectId": "deckOrg001",
+      "itemId": "o3",
+      "grades": ["easy"]
+    },
+    {
+      "objectId": "deckOrg001",
+      "itemId": "o4",
+      "grades": ["easy"]
+    }
+  ],
+  "mcpPrompt": {
+    "name": "practice-weak-spots",
+    "args": {
+      "count": "5"
+    }
+  },
+  "expect": {
+    "requiredTools": ["get_weak_items", "create_quiz"],
+    "creates": {
+      "type": "quiz",
+      "min": 3,
+      "max": 8
+    },
+    "unchanged": [],
+    "maxNewObjects": 1,
+    "minLint": 90,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

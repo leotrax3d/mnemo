@@ -332,6 +332,31 @@ importers:
         specifier: ^2.0.0
         version: 2.0.0(vite@8.3.8(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15))(workbox-build@7.4.1)(workbox-window@7.4.1)
 
+  evals:
+    dependencies:
+      '@mnemo/core':
+        specifier: workspace:*
+        version: link:../packages/core
+      '@mnemo/mcp':
+        specifier: workspace:*
+        version: link:../packages/mcp
+      '@mnemo/server':
+        specifier: workspace:*
+        version: link:../apps/server
+      '@mnemo/skills':
+        specifier: workspace:*
+        version: link:../packages/skills
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+
   packages/core:
     dependencies:
       nanoid:

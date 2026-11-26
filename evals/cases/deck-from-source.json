@@ -1,0 +1,26 @@
+{
+  "id": "deck-from-source",
+  "skill": "make-flashcards",
+  "fixture": "cells.md",
+  "mcpPrompt": {
+    "name": "make-flashcards",
+    "args": {
+      "sourceId": "{{source}}",
+      "count": "12"
+    }
+  },
+  "expect": {
+    "requiredTools": ["get_source", "create_deck"],
+    "forbiddenTools": ["remove_items"],
+    "creates": {
+      "type": "deck",
+      "min": 9,
+      "max": 16
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 85,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

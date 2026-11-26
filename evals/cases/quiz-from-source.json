@@ -1,0 +1,28 @@
+{
+  "id": "quiz-from-source",
+  "skill": "make-quiz",
+  "fixture": "cells.md",
+  "mcpPrompt": {
+    "name": "make-quiz",
+    "args": {
+      "sourceId": "{{source}}",
+      "count": "8"
+    }
+  },
+  "expect": {
+    "requiredTools": ["get_source", "create_quiz"],
+    "creates": {
+      "type": "quiz",
+      "min": 7,
+      "max": 10
+    },
+    "minKinds": {
+      "single": 3
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 90,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

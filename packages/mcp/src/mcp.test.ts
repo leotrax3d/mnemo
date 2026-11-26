@@ -153,7 +153,9 @@ describe("create tools", () => {
       title: "Bad",
       cards: [{ kind: "cloze", front: "No gap" }],
     });
-    expect(cloze.text).toMatch(/^cards\[0\]\.front: cloze card needs a deletion/);
+    expect(cloze.text).toMatch(
+      /^cards\[0\]\.front: cloze card needs a deletion.*Expected: \{"kind":"cloze"/,
+    );
 
     const missing = await call("create_deck", { title: "Bad" });
     expect(missing.text).toMatch(/^cards: required/);
