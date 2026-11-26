@@ -1,0 +1,20 @@
+{
+  "name": "@mnemo/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Mnemo REST + WebSocket API, storage, agent sessions and ingest jobs.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mnemo/core": "workspace:*",
+    "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}
