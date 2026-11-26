@@ -1,0 +1,29 @@
+{
+  "tool": "create_vocab",
+  "input": {
+    "title": "German: kitchen",
+    "langFrom": "de",
+    "langTo": "en",
+    "tags": ["german"],
+    "entries": [
+      {
+        "term": "der Löffel",
+        "translation": "spoon",
+        "gender": "m",
+        "example": "Ich brauche einen Löffel für die Suppe."
+      },
+      {
+        "term": "die Gabel",
+        "translation": "fork",
+        "gender": "f",
+        "example": "Die Gabel liegt links vom Teller."
+      },
+      {
+        "term": "das Messer",
+        "translation": "knife",
+        "gender": "n",
+        "example": "Das Messer ist sehr scharf."
+      }
+    ]
+  }
+}

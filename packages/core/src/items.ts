@@ -3,12 +3,18 @@ import { NotFoundError, ValidationError, parseOrThrow } from "./errors.js";
 import { newId } from "./ids.js";
 import {
   AnimationStepBaseSchema,
+  AnimationStepSchema,
   DeckCardBaseSchema,
+  DeckCardSchema,
   IdSchema,
   LearningObjectSchema,
+  MindmapNodeSchema,
   QuizQuestionBaseSchema,
+  QuizQuestionSchema,
   SheetSectionBaseSchema,
+  SheetSectionSchema,
   VocabEntryBaseSchema,
+  VocabEntrySchema,
   walkMindmap,
   type LearningObject,
   type MindmapNode,
@@ -32,6 +38,15 @@ const ITEM_PATCH_SCHEMAS = {
   sheet: SheetSectionBaseSchema.partial().required({ id: true }),
   quiz: QuizQuestionBaseSchema.partial().required({ id: true }),
   animation: AnimationStepBaseSchema.partial().required({ id: true }),
+} as const;
+
+/** Full item schemas: new items are checked one by one so errors say `items[i].field`. */
+const ITEM_SCHEMAS = {
+  deck: DeckCardSchema,
+  vocab: VocabEntrySchema,
+  sheet: SheetSectionSchema,
+  quiz: QuizQuestionSchema,
+  animation: AnimationStepSchema,
 } as const;
 
 const MindmapAddSchema = z.object({ parentId: IdSchema }).loose();
@@ -136,7 +151,7 @@ export function addItems(
       const { parentId, ...rest } = parseOrThrow(MindmapAddSchema, raw, `items[${i}]`);
       const hit = findNode(root, parentId);
       if (!hit) throw new NotFoundError(`items[${i}].parentId: node "${parentId}" not found`);
-      const node = fillNodeIds(rest) as unknown as MindmapNode;
+      const node = parseOrThrow(MindmapNodeSchema, fillNodeIds(rest), `items[${i}]`);
       hit.node.children.push(node);
       ids.push(node.id);
     });
@@ -144,6 +159,8 @@ export function addItems(
   }
   const field = ITEM_FIELDS[obj.type];
   const filled = fillItemIds(obj.type, { [field]: items })[field] as { id: string }[];
+  const schema: z.ZodType = ITEM_SCHEMAS[obj.type];
+  filled.forEach((item, i) => parseOrThrow(schema, item, `items[${i}]`));
   const existing = listOf(obj);
   const at =
     position === undefined ? existing.length : Math.max(0, Math.min(position, existing.length));
@@ -205,4 +222,33 @@ export function removeItems(obj: LearningObject, ids: readonly string[], now: Da
   const drop = new Set(ids);
   const next = existing.filter((item) => !drop.has(item.id));
   return { object: revalidate({ ...obj, [field]: next }, now), ids: [...ids] };
+}
+
+function contains(node: MindmapNode, id: string): boolean {
+  return node.id === id || node.children.some((c) => contains(c, id));
+}
+
+/** Moves a mind-map node (with its subtree) under `parentId`, at `position` or last. */
+export function moveMindmapNode(
+  obj: LearningObject,
+  nodeId: string,
+  parentId: string,
+  now: Date,
+  position?: number,
+): ItemOpResult {
+  if (obj.type !== "mindmap") throw new ValidationError(`id: a ${obj.type} has no nodes`);
+  const root = cloneTree(obj.root);
+  if (nodeId === root.id) throw new ValidationError("nodeId: the root node can't be moved");
+  const hit = findNode(root, nodeId);
+  if (!hit?.parent) throw new NotFoundError(`nodeId: node "${nodeId}" not found`);
+  const target = findNode(root, parentId);
+  if (!target) throw new NotFoundError(`parentId: node "${parentId}" not found`);
+  if (contains(hit.node, parentId)) {
+    throw new ValidationError("parentId: can't move a node into its own subtree");
+  }
+  hit.parent.children = hit.parent.children.filter((c) => c.id !== nodeId);
+  const kids = target.node.children;
+  const at = position === undefined ? kids.length : Math.max(0, Math.min(position, kids.length));
+  kids.splice(at, 0, hit.node);
+  return { object: revalidate({ ...obj, root }, now), ids: [nodeId] };
 }

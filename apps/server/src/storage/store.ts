@@ -12,6 +12,7 @@ import {
   formatZodError,
   isId,
   itemCount,
+  lintObject,
   newId,
   objectText,
   parseOrThrow,
@@ -60,7 +61,7 @@ const WORKSPACE_FILE = "workspace.json";
 const OBJECTS_DIR = "objects";
 
 /** Every object type keeps its items under a field; the index stores the item count. */
-function summarize(obj: LearningObject): ObjectSummary {
+function summarize(obj: LearningObject, hasSources: boolean): ObjectSummary {
   return {
     id: obj.id,
     type: obj.type,
@@ -68,7 +69,17 @@ function summarize(obj: LearningObject): ObjectSummary {
     tags: obj.tags,
     itemCount: itemCount(obj),
     updatedAt: obj.updatedAt,
+    quality: lintObject(obj, { expectSourceRefs: hasSources }).score,
   };
+}
+
+/** Any `sources/<id>/` folder present. Mirrors SourceStore.has without loading. */
+function hasSourceDirs(wsDir: string): boolean {
+  try {
+    return fs.readdirSync(path.join(wsDir, "sources")).some(isId);
+  } catch {
+    return false;
+  }
 }
 
 /** Turns free text into a safe FTS5 prefix query: `"tok1"* "tok2"*` (implicit AND). */
@@ -351,10 +362,11 @@ export class Store {
 
   listObjects(wsId: string, type?: ObjectType): ObjectSummary[] {
     const entry = this.#entry(wsId);
+    const hasSources = hasSourceDirs(entry.dir);
     return [...entry.objects.values()]
       .filter((o) => !type || o.type === type)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || (a.id < b.id ? -1 : 1))
-      .map(summarize);
+      .map((o) => summarize(o, hasSources));
   }
 
   /** All objects of a workspace, oldest first. */

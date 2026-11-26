@@ -1,3 +1,5 @@
+import { syncAgentFiles } from "./agent-files.js";
+import { loadOrCreateToken, writeApiInfo } from "./api-token.js";
 import { buildApp } from "./app.js";
 import { isLoopbackHost, readConfig } from "./config.js";
 import { createContext } from "./context.js";
@@ -7,7 +9,13 @@ const ctx = await createContext({
   dataRoot: config.dataRoot,
   watch: { onError: (err) => app.log.warn({ err }, "file watcher error") },
 });
-const app = buildApp({ ctx, logger: true, loopbackOnly: isLoopbackHost(config.host) });
+const apiToken = loadOrCreateToken(ctx.dataRoot);
+const app = buildApp({
+  ctx,
+  logger: true,
+  loopbackOnly: isLoopbackHost(config.host),
+  apiToken,
+});
 
 app.log.info(
   {
@@ -18,9 +26,22 @@ app.log.info(
   "data loaded",
 );
 for (const bad of ctx.loadReport.invalid) app.log.warn(bad, "skipped invalid file");
+for (const ws of ctx.store.listWorkspaces()) {
+  for (const o of syncAgentFiles(ctx.store.workspaceDir(ws.id), (err) =>
+    app.log.warn({ err, workspace: ws.slug }, "agent files not written"),
+  )) {
+    if (o.action.startsWith("skipped")) app.log.info({ file: o.file }, `agent file ${o.action}`);
+  }
+}
 
 try {
   await app.listen({ host: config.host, port: config.port });
+  const host = config.host.includes(":") ? `[${config.host}]` : config.host;
+  writeApiInfo(ctx.dataRoot, {
+    url: `http://${host}:${config.port}`,
+    token: apiToken,
+    pid: process.pid,
+  });
 } catch (err) {
   app.log.error(err);
   await ctx.close();

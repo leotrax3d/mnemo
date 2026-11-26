@@ -1,0 +1,14 @@
+{
+  "tool": "add_items",
+  "input": {
+    "id": "deckCells01",
+    "items": [
+      {
+        "kind": "basic",
+        "front": "Mitochondrion vs. chloroplast: which one makes glucose?",
+        "back": "The chloroplast",
+        "extra": "Mitochondria break glucose down; chloroplasts build it in the Calvin cycle."
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "add_items",
+  "input": {
+    "id": "deckCells01",
+    "items": [
+      {
+        "kind": "basic",
+        "front": "Which organelle packages proteins for export?",
+        "back": "The Golgi apparatus"
+      },
+      {
+        "kind": "cloze",
+        "front": "The {{c1::cell membrane}} controls what enters and leaves the cell."
+      }
+    ]
+  }
+}

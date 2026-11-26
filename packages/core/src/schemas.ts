@@ -7,7 +7,12 @@ import { OBJECT_TYPES } from "./object-types.js";
 export const IdSchema = z.string().regex(ID_PATTERN, "must be 1-40 chars of A-Z a-z 0-9 _ -");
 const Timestamp = z.iso.datetime({ offset: true });
 
-const text = (max: number) => z.string().trim().min(1, "empty").max(max, `over ${max} chars`);
+/** "required" for a missing field instead of Zod's "expected string, received undefined". */
+const required = {
+  error: (iss: { input: unknown }) => (iss.input === undefined ? "required" : undefined),
+};
+const text = (max: number) =>
+  z.string(required).trim().min(1, "empty").max(max, `over ${max} chars`);
 const optText = (max: number) => z.string().trim().max(max, `over ${max} chars`).optional();
 
 /** Duplicate item IDs inside one array break incremental edits, so reject them. */

@@ -1,0 +1,6 @@
+{
+  "tool": "get_weak_items",
+  "input": {
+    "limit": 10
+  }
+}

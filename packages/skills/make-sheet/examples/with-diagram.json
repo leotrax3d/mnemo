@@ -1,0 +1,22 @@
+{
+  "tool": "create_sheet",
+  "input": {
+    "title": "Cellular respiration",
+    "sourceRefs": [
+      {
+        "sourceId": "srcBio0001",
+        "chunk": 0
+      }
+    ],
+    "sections": [
+      {
+        "heading": "Overview",
+        "markdown": "```mermaid\nflowchart LR\n  G[Glucose] --> P[Pyruvate] --> K[Krebs cycle] --> E[Electron transport]\n```"
+      },
+      {
+        "heading": "Yield",
+        "markdown": "| Stage | ATP |\n|---|---|\n| Glycolysis | 2 |\n| Krebs cycle | 2 |\n| Electron transport | ~34 |"
+      }
+    ]
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "tool": "create_vocab",
+  "input": {
+    "title": "Spanish: animals",
+    "langFrom": "es",
+    "langTo": "en",
+    "tags": ["spanish"],
+    "entries": [
+      {
+        "term": "el perro",
+        "translation": "dog",
+        "gender": "m",
+        "example": "El perro duerme en el sofá."
+      },
+      {
+        "term": "la vaca",
+        "translation": "cow",
+        "gender": "f",
+        "example": "La vaca come hierba."
+      },
+      {
+        "term": "el caballo",
+        "translation": "horse",
+        "gender": "m",
+        "example": "Mi tío tiene un caballo blanco."
+      },
+      {
+        "term": "volar",
+        "translation": "to fly",
+        "example": "Los pájaros vuelan al sur.",
+        "notes": "Irregular: vuelo, vuelas…"
+      }
+    ]
+  }
+}

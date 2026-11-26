@@ -3,17 +3,21 @@ import {
   CreateWorkspaceBody,
   DueQuery,
   IdSchema,
+  ImportTextSourceBody,
   ListObjectsQuery,
   RemoveItemsBody,
   ReviewBody,
   SearchQuery,
+  SourceChunkQuery,
   StatsQuery,
   UpdateItemsBody,
   UpdateWorkspaceBody,
+  WeakQuery,
   type ChangeEvent,
 } from "@mnemo/core";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { syncAgentFiles } from "./agent-files.js";
 import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
 
@@ -22,7 +26,7 @@ const ObjParams = z.object({ wsId: IdSchema, id: IdSchema });
 
 /** All REST routes under /api plus the change-event WebSocket at /api/events. */
 export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
-  const { store, reviews } = ctx;
+  const { store, reviews, sources } = ctx;
 
   /* ---------------------------------------------------------- workspaces */
 
@@ -30,7 +34,9 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
 
   api.post("/workspaces", (req, reply) => {
     const body = parse(CreateWorkspaceBody, req.body);
-    return reply.status(201).send(store.createWorkspace(body));
+    const ws = store.createWorkspace(body);
+    syncAgentFiles(store.workspaceDir(ws.id), (err) => req.log.warn({ err }, "agent files"));
+    return reply.status(201).send(ws);
   });
 
   api.get("/workspaces/:wsId", (req) => store.getWorkspace(parse(WsParams, req.params).wsId));
@@ -96,7 +102,28 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
     return store.removeItems(wsId, id, parse(RemoveItemsBody, req.body).ids);
   });
 
+  /* ---------------------------------------------------------- sources */
+
+  api.get("/workspaces/:wsId/sources", (req) => sources.list(parse(WsParams, req.params).wsId));
+
+  api.post("/workspaces/:wsId/sources", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    return reply.status(201).send(sources.importText(wsId, parse(ImportTextSourceBody, req.body)));
+  });
+
+  /** Without `?chunk` an overview (one line per chunk), with it the chunk text. */
+  api.get("/workspaces/:wsId/sources/:id", (req) => {
+    const { wsId, id } = parse(ObjParams, req.params);
+    const { chunk } = parse(SourceChunkQuery, req.query);
+    return chunk === undefined ? sources.overview(wsId, id) : sources.chunk(wsId, id, chunk);
+  });
+
   /* ---------------------------------------------------------- reviews, stats, search */
+
+  api.get("/workspaces/:wsId/weak", (req) => {
+    const { wsId } = parse(WsParams, req.params);
+    return reviews.weak(wsId, parse(WeakQuery, req.query).limit);
+  });
 
   api.get("/workspaces/:wsId/due", (req) => {
     const { wsId } = parse(WsParams, req.params);

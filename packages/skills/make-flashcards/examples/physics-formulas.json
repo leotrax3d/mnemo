@@ -1,0 +1,24 @@
+{
+  "tool": "create_deck",
+  "input": {
+    "title": "Kinematics formulas",
+    "tags": ["physics"],
+    "cards": [
+      {
+        "kind": "basic",
+        "front": "Velocity under constant acceleration after time $t$?",
+        "back": "$v = v_0 + a t$"
+      },
+      {
+        "kind": "basic",
+        "front": "Displacement under constant acceleration after time $t$?",
+        "back": "$s = v_0 t + \\tfrac{1}{2} a t^2$",
+        "extra": "Integrate $v(t)$ once."
+      },
+      {
+        "kind": "cloze",
+        "front": "Without time: $v^2 = v_0^2 + {{c1::2 a s}}$"
+      }
+    ]
+  }
+}

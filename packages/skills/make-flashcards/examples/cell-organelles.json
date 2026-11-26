@@ -1,0 +1,39 @@
+{
+  "tool": "create_deck",
+  "input": {
+    "title": "Cell organelles",
+    "tags": ["biology"],
+    "sourceRefs": [
+      {
+        "sourceId": "srcBio0001",
+        "chunk": 0
+      }
+    ],
+    "cards": [
+      {
+        "kind": "cloze",
+        "front": "The {{c1::nucleus}} stores the cell's DNA."
+      },
+      {
+        "kind": "basic",
+        "front": "Which organelle produces most of a cell's ATP?",
+        "back": "The mitochondrion",
+        "extra": "Via oxidative phosphorylation on the inner membrane."
+      },
+      {
+        "kind": "cloze",
+        "front": "Proteins are assembled by {{c1::ribosomes}}."
+      },
+      {
+        "kind": "reverse",
+        "front": "Lysosome",
+        "back": "Organelle that digests waste with enzymes"
+      },
+      {
+        "kind": "basic",
+        "front": "Where does the Calvin cycle take place?",
+        "back": "In the stroma of the chloroplast"
+      }
+    ]
+  }
+}

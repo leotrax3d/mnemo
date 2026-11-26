@@ -208,6 +208,7 @@ describe("objects", () => {
         tags: [],
         itemCount: 4,
         updatedAt: created.body.updatedAt,
+        quality: expect.any(Number),
       },
     ]);
     await object(ws.id, "deck");

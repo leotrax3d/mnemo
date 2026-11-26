@@ -1,0 +1,9 @@
+{
+  "tool": "update_mindmap_node",
+  "input": {
+    "id": "mapPhoto01",
+    "nodeId": "n7",
+    "parentId": "n2",
+    "position": 0
+  }
+}

@@ -2,19 +2,27 @@
   "name": "@mnemo/mcp",
   "version": "0.0.0",
   "private": true,
-  "description": "mnemo-mcp stdio server exposing learning tools.",
+  "description": "mnemo-mcp stdio server exposing learning tools, prompts and resources.",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/main.ts",
+    "tokens": "tsx src/cli/tokens.ts",
+    "inspect": "pnpm dlx @modelcontextprotocol/inspector tsx src/main.ts"
   },
   "dependencies": {
-    "@mnemo/core": "workspace:*"
+    "@mnemo/core": "workspace:*",
+    "@mnemo/skills": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7"
+    "@mnemo/server": "workspace:*",
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15"
   }
 }

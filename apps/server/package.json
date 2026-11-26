@@ -5,6 +5,10 @@
   "description": "Mnemo REST + WebSocket API, storage, agent sessions and ingest jobs.",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./harness": "./src/harness.ts",
+    "./test-utils": "./src/test-utils.ts"
+  },
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
@@ -15,6 +19,7 @@
   "dependencies": {
     "@fastify/websocket": "^11.3.7",
     "@mnemo/core": "workspace:*",
+    "@mnemo/skills": "workspace:*",
     "better-sqlite3": "^13.2.0",
     "chokidar": "^6.0.0",
     "fastify": "^5.12.8",

@@ -1,0 +1,20 @@
+{
+  "tool": "add_items",
+  "input": {
+    "id": "mapPhoto01",
+    "items": [
+      {
+        "parentId": "root1",
+        "label": "Pigments",
+        "children": [
+          {
+            "label": "Chlorophyll a"
+          },
+          {
+            "label": "Carotenoids"
+          }
+        ]
+      }
+    ]
+  }
+}

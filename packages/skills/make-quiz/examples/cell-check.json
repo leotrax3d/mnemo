@@ -1,0 +1,40 @@
+{
+  "tool": "create_quiz",
+  "input": {
+    "title": "Cell biology check",
+    "sourceRefs": [
+      {
+        "sourceId": "srcBio0001",
+        "chunk": 0
+      }
+    ],
+    "questions": [
+      {
+        "kind": "single",
+        "prompt": "Which organelle carries out the Calvin cycle?",
+        "options": ["Mitochondrion", "Chloroplast", "Ribosome", "Nucleus"],
+        "answer": 1,
+        "explanation": "The Calvin cycle runs in the chloroplast stroma; mitochondria do respiration."
+      },
+      {
+        "kind": "multi",
+        "prompt": "Which structures contain their own DNA?",
+        "options": ["Mitochondria", "Golgi apparatus", "Chloroplasts", "Lysosomes"],
+        "answer": [0, 2],
+        "explanation": "Mitochondria and chloroplasts descend from bacteria and keep a small genome."
+      },
+      {
+        "kind": "short",
+        "prompt": "Which molecule carries amino acids to the ribosome?",
+        "answer": "tRNA",
+        "explanation": "Transfer RNA matches codons via its anticodon."
+      },
+      {
+        "kind": "truefalse",
+        "prompt": "Prokaryotic cells have a membrane-bound nucleus.",
+        "answer": false,
+        "explanation": "Prokaryotes keep their DNA in the nucleoid, without a membrane."
+      }
+    ]
+  }
+}

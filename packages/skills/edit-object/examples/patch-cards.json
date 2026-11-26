@@ -1,0 +1,13 @@
+{
+  "tool": "update_items",
+  "input": {
+    "id": "deckCells01",
+    "items": [
+      {
+        "id": "c1",
+        "back": "The mitochondrion",
+        "extra": "Oxidative phosphorylation on the inner membrane."
+      }
+    ]
+  }
+}

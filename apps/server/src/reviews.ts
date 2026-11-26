@@ -11,9 +11,25 @@ import {
   type Grade,
   type ReviewResult,
   type Scheduler,
+  type LearningObject,
   type SrsState,
+  type WeakItem,
   type WorkspaceStats,
 } from "@mnemo/core";
+
+/** Prompt side of a unit, shortened: what the learner saw when they failed. */
+export function itemPreview(obj: LearningObject, itemId: string, direction: Direction): string {
+  let text = "";
+  if (obj.type === "deck") {
+    const c = obj.cards.find((x) => x.id === itemId);
+    if (c) text = direction === "rev" ? c.back : c.front;
+  } else if (obj.type === "vocab") {
+    const e = obj.entries.find((x) => x.id === itemId);
+    if (e) text = direction === "rev" ? e.translation : e.term;
+  }
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > 80 ? `${flat.slice(0, 79)}…` : flat;
+}
 import type { EventBus } from "./events.js";
 import type { Db } from "./storage/db.js";
 import type { Store } from "./storage/store.js";
@@ -280,6 +296,59 @@ export class ReviewService {
       },
       streak: this.#streak(wsId, now),
     };
+  }
+
+  /**
+   * Units the learner struggles with, worst first. Score = lapses + recent "again" grades +
+   * forgetting (1 - recall). Only units reviewed at least once count.
+   */
+  weak(wsId: string, limit: number): WeakItem[] {
+    this.#store.getWorkspace(wsId);
+    const now = this.#now();
+    const since = addDays(now, -30).toISOString();
+    const fails = new Map(
+      (
+        this.#db
+          .prepare(
+            `SELECT object_id, item_id, direction, COUNT(*) AS n FROM review_log
+             WHERE workspace_id = ? AND grade = 'again' AND reviewed_at >= ?
+             GROUP BY object_id, item_id, direction`,
+          )
+          .all(wsId, since) as {
+          object_id: string;
+          item_id: string;
+          direction: string;
+          n: number;
+        }[]
+      ).map((r) => [unitKey(r.object_id, r.item_id, r.direction), r.n]),
+    );
+    const objects = new Map(this.#store.objects(wsId).map((o) => [o.id, o]));
+    const scored = this.#liveUnits(wsId).flatMap((u) => {
+      if (!u.row) return [];
+      const parsed = SrsStateSchema.safeParse(JSON.parse(u.row.state));
+      if (!parsed.success || parsed.data.phase === "new") return [];
+      const state = parsed.data;
+      const recall = this.#scheduler.retrievability(state, now);
+      const recentFails = fails.get(unitKey(u.objectId, u.itemId, u.direction)) ?? 0;
+      const score = state.lapses + recentFails + (1 - recall) * 2;
+      if (score < 0.5) return [];
+      const obj = objects.get(u.objectId);
+      const text = obj ? itemPreview(obj, u.itemId, u.direction) : "";
+      const item: WeakItem = {
+        objectId: u.objectId,
+        itemId: u.itemId,
+        direction: u.direction,
+        text,
+        lapses: state.lapses,
+        recall: Math.round(recall * 100) / 100,
+        recentFails,
+      };
+      return [{ item, score }];
+    });
+    return scored
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((s) => s.item);
   }
 
   #streak(wsId: string, now: Date): number {

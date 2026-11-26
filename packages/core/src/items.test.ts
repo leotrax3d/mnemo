@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { NotFoundError, ValidationError } from "./errors.js";
 import { fixture } from "./fixtures/index.js";
-import { addItems, fillItemIds, itemCount, removeItems, updateItems } from "./items.js";
+import {
+  addItems,
+  fillItemIds,
+  itemCount,
+  moveMindmapNode,
+  removeItems,
+  updateItems,
+} from "./items.js";
 import { LearningObjectSchema, type LearningObject } from "./schemas.js";
 import { newId, isId, slugify } from "./ids.js";
 import { toStableJson } from "./stable-json.js";
@@ -59,7 +66,11 @@ describe("addItems", () => {
   });
 
   it("rejects invalid items with an indexed path", () => {
-    expect(() => addItems(load("deck"), [{ front: "" }], NOW)).toThrow(/cards\[4\]\.front: empty/);
+    // The path is relative to the request (items[i]), not to the merged list (cards[4]).
+    expect(() => addItems(load("deck"), [{ front: "" }], NOW)).toThrow(/^items\[0\]\.front: empty/);
+    expect(() =>
+      addItems(load("deck"), [{ front: "Q?", back: "A" }, { front: "Q2?" }], NOW),
+    ).toThrow(/^items\[1\]\.back: empty/);
   });
 
   it("rejects duplicate ids", () => {
@@ -134,6 +145,34 @@ describe("removeItems", () => {
     const { object } = removeItems(load("mindmap"), ["n1"], NOW);
     expect(itemCount(object)).toBe(3);
     expect(() => removeItems(load("mindmap"), ["root"], NOW)).toThrow(/root/);
+  });
+});
+
+describe("moveMindmapNode", () => {
+  const labels = (o: LearningObject) =>
+    o.type === "mindmap" ? o.root.children.map((c) => [c.id, c.children.map((g) => g.id)]) : [];
+
+  it("moves a subtree under another parent at a position", () => {
+    const { object, ids } = moveMindmapNode(load("mindmap"), "n2", "n1", NOW, 0);
+    expect(ids).toEqual(["n2"]);
+    expect(labels(object)).toEqual([["n1", ["n2", "n11", "n12"]]]);
+    expect(object.updatedAt).toBe(NOW.toISOString());
+  });
+
+  it("appends when no position is given", () => {
+    expect(labels(moveMindmapNode(load("mindmap"), "n11", "n2", NOW).object)).toEqual([
+      ["n1", ["n12"]],
+      ["n2", ["n21", "n11"]],
+    ]);
+  });
+
+  it("rejects the root, cycles, unknown ids and other types", () => {
+    const map = load("mindmap");
+    expect(() => moveMindmapNode(map, "root", "n1", NOW)).toThrow(ValidationError);
+    expect(() => moveMindmapNode(map, "n1", "n11", NOW)).toThrow(/own subtree/);
+    expect(() => moveMindmapNode(map, "zz", "n1", NOW)).toThrow(NotFoundError);
+    expect(() => moveMindmapNode(map, "n1", "zz", NOW)).toThrow(/parentId/);
+    expect(() => moveMindmapNode(load("deck"), "c1", "c2", NOW)).toThrow(/has no nodes/);
   });
 });
 

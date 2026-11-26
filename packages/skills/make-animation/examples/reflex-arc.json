@@ -1,0 +1,107 @@
+{
+  "tool": "create_animation",
+  "input": {
+    "title": "How a reflex arc works",
+    "kind": "process",
+    "steps": [
+      {
+        "title": "Stimulus",
+        "text": "A receptor in the skin detects heat.",
+        "scene": {
+          "elements": [
+            {
+              "kind": "shape",
+              "id": "r",
+              "shape": "circle",
+              "x": 10,
+              "y": 50,
+              "label": "Receptor",
+              "tone": "primary"
+            },
+            {
+              "kind": "shape",
+              "id": "s",
+              "shape": "rect",
+              "x": 50,
+              "y": 20,
+              "w": 16,
+              "h": 12,
+              "label": "Spinal cord"
+            }
+          ],
+          "highlight": ["r"]
+        }
+      },
+      {
+        "title": "Relay",
+        "text": "A sensory neuron carries the signal to the spinal cord.",
+        "scene": {
+          "elements": [
+            {
+              "kind": "shape",
+              "id": "r",
+              "shape": "circle",
+              "x": 10,
+              "y": 50,
+              "label": "Receptor"
+            },
+            {
+              "kind": "shape",
+              "id": "s",
+              "shape": "rect",
+              "x": 50,
+              "y": 20,
+              "w": 16,
+              "h": 12,
+              "label": "Spinal cord",
+              "tone": "primary"
+            },
+            {
+              "kind": "arrow",
+              "id": "a1",
+              "from": "r",
+              "to": "s",
+              "label": "sensory neuron"
+            }
+          ],
+          "highlight": ["a1", "s"]
+        }
+      },
+      {
+        "title": "Response",
+        "text": "A motor neuron makes the muscle pull the hand away.",
+        "scene": {
+          "elements": [
+            {
+              "kind": "shape",
+              "id": "s",
+              "shape": "rect",
+              "x": 50,
+              "y": 20,
+              "w": 16,
+              "h": 12,
+              "label": "Spinal cord"
+            },
+            {
+              "kind": "shape",
+              "id": "m",
+              "shape": "ellipse",
+              "x": 85,
+              "y": 60,
+              "label": "Muscle",
+              "tone": "success"
+            },
+            {
+              "kind": "arrow",
+              "id": "a2",
+              "from": "s",
+              "to": "m",
+              "label": "motor neuron"
+            }
+          ],
+          "highlight": ["a2", "m"]
+        }
+      }
+    ]
+  }
+}

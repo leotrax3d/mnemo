@@ -66,6 +66,10 @@ export const StatsQuery = z.strictObject({
   days: z.coerce.number().int().min(1).max(366).default(30),
 });
 
+export const WeakQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+});
+
 export const SearchQuery = z.strictObject({
   q: z.string().trim().min(1, "empty").max(200),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -86,6 +90,8 @@ export interface ObjectSummary {
   tags: string[];
   itemCount: number;
   updatedAt: string;
+  /** Lint score 0-100 for the quality badge. */
+  quality: number;
 }
 
 export interface ItemsResult {
@@ -113,6 +119,20 @@ export interface ReviewResult {
   state: SrsState;
   /** Next due date per grade for the *new* state, for button labels. */
   preview: Record<(typeof GRADES)[number], string>;
+}
+
+/** A unit the learner struggles with: many lapses, low recall or recent "again" grades. */
+export interface WeakItem {
+  objectId: string;
+  itemId: string;
+  direction: Direction;
+  /** Short preview of the prompt side (front / term), ≤ 80 chars. */
+  text: string;
+  lapses: number;
+  /** Recall probability now, 0..1. */
+  recall: number;
+  /** "again" grades in the last 30 days. */
+  recentFails: number;
 }
 
 export interface DailyStat {

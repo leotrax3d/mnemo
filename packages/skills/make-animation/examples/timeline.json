@@ -1,0 +1,21 @@
+{
+  "tool": "create_animation",
+  "input": {
+    "title": "Space race milestones",
+    "kind": "timeline",
+    "steps": [
+      {
+        "title": "1957: Sputnik 1",
+        "text": "The first artificial satellite reaches orbit."
+      },
+      {
+        "title": "1961: Gagarin",
+        "text": "Yuri Gagarin becomes the first human in space."
+      },
+      {
+        "title": "1969: Apollo 11",
+        "text": "Armstrong and Aldrin walk on the Moon."
+      }
+    ]
+  }
+}

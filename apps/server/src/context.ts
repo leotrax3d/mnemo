@@ -5,6 +5,7 @@ import { EventBus } from "./events.js";
 import { ReviewService } from "./reviews.js";
 import { openDb, type Db } from "./storage/db.js";
 import { SessionIndex } from "./storage/sessions.js";
+import { SourceStore } from "./storage/sources.js";
 import { Store, type LoadReport } from "./storage/store.js";
 import { startWatcher, type WatcherOptions } from "./storage/watcher.js";
 
@@ -22,6 +23,7 @@ export interface AppContext {
   db: Db;
   bus: EventBus;
   store: Store;
+  sources: SourceStore;
   reviews: ReviewService;
   sessions: SessionIndex;
   loadReport: LoadReport;
@@ -45,6 +47,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     scheduler: createScheduler(opts.scheduler),
   });
   const sessions = new SessionIndex(db);
+  const sources = new SourceStore(store, now);
   let watcher: FSWatcher | null = null;
   if (opts.watch !== false) {
     watcher = await startWatcher(store, typeof opts.watch === "object" ? opts.watch : {});
@@ -54,6 +57,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     db,
     bus,
     store,
+    sources,
     reviews,
     sessions,
     loadReport,

@@ -1,0 +1,22 @@
+{
+  "tool": "create_quiz",
+  "input": {
+    "title": "Practice: organelles",
+    "tags": ["practice"],
+    "questions": [
+      {
+        "kind": "single",
+        "prompt": "A cell has damaged inner mitochondrial membranes. Which process fails first?",
+        "options": ["Glycolysis", "Oxidative phosphorylation", "Transcription", "Translation"],
+        "answer": 1,
+        "explanation": "Oxidative phosphorylation needs the inner membrane's electron transport chain; glycolysis runs in the cytosol."
+      },
+      {
+        "kind": "short",
+        "prompt": "Name the organelle that builds glucose from CO₂.",
+        "answer": "Chloroplast",
+        "explanation": "The chloroplast fixes CO₂ in the Calvin cycle; mitochondria break glucose down."
+      }
+    ]
+  }
+}

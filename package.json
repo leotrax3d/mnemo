@@ -22,6 +22,11 @@
     "e2e": "pnpm --filter @mnemo/web e2e",
     "seed:demo": "pnpm --filter @mnemo/server seed:demo",
     "rebuild-index": "pnpm --filter @mnemo/server rebuild-index",
+    "mcp": "pnpm --silent --filter @mnemo/mcp start",
+    "mcp:tokens": "pnpm --silent --filter @mnemo/mcp tokens",
+    "mcp:inspect": "pnpm --filter @mnemo/mcp inspect",
+    "skills:build": "pnpm --silent --filter @mnemo/skills build",
+    "evals": "pnpm --silent --filter @mnemo/evals start",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "devDependencies": {

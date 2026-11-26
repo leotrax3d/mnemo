@@ -1,0 +1,7 @@
+{
+  "tool": "get_object",
+  "input": {
+    "id": "deckCells01",
+    "fields": ["cards"]
+  }
+}
