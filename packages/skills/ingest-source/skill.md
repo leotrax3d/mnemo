@@ -26,5 +26,5 @@ keywords: source, pdf, document, upload, file, chapter, lecture, transcript, art
 ## Example
 
 ```json
-{"tool":"create_sheet","input":{"title":"Chapter 1: Cells","sourceRefs":[{"sourceId":"src1","chunk":0},{"sourceId":"src1","chunk":1}],"sections":[{"heading":"Cell theory","markdown":"All living things are made of **cells**; cells come from existing cells."}]}}
+{"tool":"create_sheet","input":{"title":"Chapter 1: Cells","sourceRefs":["src1:0","src1:1"],"sections":[{"heading":"Cell theory","markdown":"All living things are made of **cells**; cells come from existing cells."}]}}
 ```

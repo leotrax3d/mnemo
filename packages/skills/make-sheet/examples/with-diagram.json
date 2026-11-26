@@ -2,12 +2,7 @@
   "tool": "create_sheet",
   "input": {
     "title": "Cellular respiration",
-    "sourceRefs": [
-      {
-        "sourceId": "srcBio0001",
-        "chunk": 0
-      }
-    ],
+    "sourceRefs": ["srcBio0001:0"],
     "sections": [
       {
         "heading": "Overview",

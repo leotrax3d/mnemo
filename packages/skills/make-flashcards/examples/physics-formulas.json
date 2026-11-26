@@ -2,7 +2,6 @@
   "tool": "create_deck",
   "input": {
     "title": "Kinematics formulas",
-    "tags": ["physics"],
     "cards": [
       {
         "kind": "basic",

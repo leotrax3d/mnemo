@@ -2,7 +2,6 @@
   "tool": "create_sheet",
   "input": {
     "title": "Newton's laws",
-    "tags": ["physics"],
     "sections": [
       {
         "heading": "First law",

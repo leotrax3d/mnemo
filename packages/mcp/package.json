@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "start": "tsx src/main.ts",
     "tokens": "tsx src/cli/tokens.ts",
-    "inspect": "pnpm dlx @modelcontextprotocol/inspector tsx src/main.ts"
+    "inspect": "pnpm dlx @modelcontextprotocol/inspector node --import tsx src/main.ts"
   },
   "dependencies": {
     "@mnemo/core": "workspace:*",

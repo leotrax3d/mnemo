@@ -2,12 +2,7 @@
   "tool": "create_mindmap",
   "input": {
     "title": "Photosynthesis",
-    "sourceRefs": [
-      {
-        "sourceId": "srcBio0001",
-        "chunk": 0
-      }
-    ],
+    "sourceRefs": ["srcBio0001:0"],
     "root": {
       "label": "Photosynthesis",
       "children": [

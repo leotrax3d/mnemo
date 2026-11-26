@@ -2,16 +2,7 @@
   "tool": "create_sheet",
   "input": {
     "title": "Chapter 1: Cells",
-    "sourceRefs": [
-      {
-        "sourceId": "srcBio0001",
-        "chunk": 0
-      },
-      {
-        "sourceId": "srcBio0001",
-        "chunk": 1
-      }
-    ],
+    "sourceRefs": ["srcBio0001:0", "srcBio0001:1"],
     "sections": [
       {
         "heading": "Cell theory",

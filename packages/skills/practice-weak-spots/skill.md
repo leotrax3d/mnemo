@@ -27,5 +27,5 @@ If `get_weak_items` returns nothing, say there is not enough review history yet 
 ## Example
 
 ```json
-{"tool":"create_quiz","input":{"title":"Practice: organelles","tags":["practice"],"questions":[{"kind":"single","prompt":"A cell has damaged inner mitochondrial membranes. Which process fails first?","options":["Glycolysis","Oxidative phosphorylation","Transcription","Translation"],"answer":1,"explanation":"Oxidative phosphorylation needs the inner membrane's electron transport chain; glycolysis runs in the cytosol."}]}}
+{"tool":"create_quiz","input":{"title":"Practice: organelles","questions":[{"kind":"single","prompt":"A cell has damaged inner mitochondrial membranes. Which process fails first?","options":["Glycolysis","Oxidative phosphorylation","Transcription","Translation"],"answer":1,"explanation":"Oxidative phosphorylation needs the inner membrane's electron transport chain; glycolysis runs in the cytosol."}]}}
 ```

@@ -33,5 +33,5 @@ Max 25 entries per call. Default 15–25 entries unless the user gives a number.
 ## Example
 
 ```json
-{"tool":"create_vocab","input":{"title":"Spanish: animals","langFrom":"es","langTo":"en","tags":["spanish"],"entries":[{"term":"el perro","translation":"dog","gender":"m","example":"El perro duerme en el sofá."},{"term":"la vaca","translation":"cow","gender":"f","example":"La vaca come hierba."}]}}
+{"tool":"create_vocab","input":{"title":"Spanish: animals","langFrom":"es","langTo":"en","entries":[{"term":"el perro","translation":"dog","gender":"m","example":"El perro duerme en el sofá."},{"term":"la vaca","translation":"cow","gender":"f","example":"La vaca come hierba."}]}}
 ```

@@ -27,5 +27,5 @@ objectType: sheet
 ## Example
 
 ```json
-{"tool":"create_sheet","input":{"title":"Newton's laws","tags":["physics"],"sections":[{"heading":"First law","markdown":"A body stays at rest or in uniform motion unless a **net force** acts on it.\n\n> [!TIP]\n> Also called the law of inertia."},{"heading":"Second law","markdown":"$$F = m a$$\n\nForce is in newtons when mass is in kg and acceleration in m/s²."}]}}
+{"tool":"create_sheet","input":{"title":"Newton's laws","sections":[{"heading":"First law","markdown":"A body stays at rest or in uniform motion unless a **net force** acts on it.\n\n> [!TIP]\n> Also called the law of inertia."},{"heading":"Second law","markdown":"$$F = m a$$\n\nForce is in newtons when mass is in kg and acceleration in m/s²."}]}}
 ```

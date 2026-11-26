@@ -28,5 +28,5 @@ objectType: mindmap
 ## Example
 
 ```json
-{"tool":"create_mindmap","input":{"title":"Photosynthesis","sourceRefs":[{"sourceId":"src1","chunk":0}],"root":{"label":"Photosynthesis","children":[{"label":"Light reactions","children":[{"label":"Thylakoid membrane"},{"label":"ATP + NADPH"},{"label":"O₂ released","note":"From splitting water."}]},{"label":"Calvin cycle","children":[{"label":"Stroma"},{"label":"CO₂ fixation","note":"Catalysed by RuBisCO."},{"label":"Glucose"}]}]}}}
+{"tool":"create_mindmap","input":{"title":"Photosynthesis","sourceRefs":["src1:0"],"root":{"label":"Photosynthesis","children":[{"label":"Light reactions","children":[{"label":"Thylakoid membrane"},{"label":"ATP + NADPH"},{"label":"O₂ released","note":"From splitting water."}]},{"label":"Calvin cycle","children":[{"label":"Stroma"},{"label":"CO₂ fixation","note":"Catalysed by RuBisCO."},{"label":"Glucose"}]}]}}}
 ```

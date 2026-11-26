@@ -2,7 +2,6 @@
   "tool": "create_quiz",
   "input": {
     "title": "Practice: organelles",
-    "tags": ["practice"],
     "questions": [
       {
         "kind": "single",

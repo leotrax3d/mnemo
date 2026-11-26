@@ -7,7 +7,7 @@ import fs from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HttpApi } from "./api.js";
 import { connect, resolveConnection } from "./connect.js";
-import { tokenReport, TOOL_TOKEN_BUDGET } from "./cli/tokens.js";
+import { tokenReport, TOOL_TOKEN_CEILING } from "./cli/tokens.js";
 import { createMnemoServer } from "./server.js";
 import { MAX_ITEMS } from "./tools.js";
 
@@ -112,13 +112,13 @@ describe("tool definitions", () => {
     );
   });
 
-  it("keeps descriptions ≤ 40 words and the total under the token budget", async () => {
+  it("keeps descriptions ≤ 40 words and the total under the token ceiling", async () => {
     const { tools } = await client.listTools();
     for (const t of tools) {
       expect(t.description?.split(/\s+/).filter(Boolean).length, t.name).toBeLessThanOrEqual(40);
       expect(JSON.stringify(t.inputSchema)).not.toContain("$schema");
     }
-    expect(tokenReport().toolTotal).toBeLessThan(TOOL_TOKEN_BUDGET);
+    expect(tokenReport().toolTotal).toBeLessThan(TOOL_TOKEN_CEILING);
   });
 });
 
@@ -126,8 +126,7 @@ describe("create tools", () => {
   it("creates a deck and returns a compact result with lint", async () => {
     const res = await call("create_deck", {
       title: "Organelles",
-      tags: ["bio"],
-      sourceRefs: [{ sourceId, chunk: 1 }],
+      sourceRefs: [`${sourceId}:1`],
       cards: [
         { kind: "cloze", front: "The {{c1::nucleus}} stores DNA." },
         { front: "Which organelle produces ATP?", back: "The mitochondrion" },
@@ -215,7 +214,7 @@ describe("create tools", () => {
       title: "Animals",
       langFrom: "es",
       langTo: "en",
-      sourceRefs: [{ sourceId }],
+      sourceRefs: [sourceId],
       entries: [{ term: "el perro", translation: "dog", gender: "m", example: "El perro duerme." }],
     });
     expect(vocab.json).toMatchObject({ ok: true, count: 1, lint: { score: 100 } });
@@ -230,14 +229,14 @@ describe("create tools", () => {
 
     const sheet = await call("create_sheet", {
       title: "Notes",
-      sourceRefs: [{ sourceId }],
+      sourceRefs: [sourceId],
       sections: [{ heading: "Cells", markdown: "All living things are made of **cells**." }],
     });
     expect(sheet.json).toMatchObject({ ok: true, count: 1 });
 
     const quiz = await call("create_quiz", {
       title: "Check",
-      sourceRefs: [{ sourceId }],
+      sourceRefs: [sourceId],
       questions: [
         {
           kind: "single",
@@ -263,7 +262,7 @@ describe("create tools", () => {
     const anim = await call("create_animation", {
       title: "Reflex",
       kind: "process",
-      sourceRefs: [{ sourceId }],
+      sourceRefs: [sourceId],
       steps: [
         {
           title: "Stimulus",
@@ -288,7 +287,7 @@ describe("create tools", () => {
   it("creates a mind map and caps the node count", async () => {
     const res = await call("create_mindmap", {
       title: "Cell",
-      sourceRefs: [{ sourceId }],
+      sourceRefs: [sourceId],
       root: {
         label: "Cell",
         children: [
@@ -313,7 +312,7 @@ describe("incremental edits", () => {
   beforeAll(async () => {
     const res = await call("create_deck", {
       title: "Numbers",
-      sourceRefs: [{ sourceId }],
+      sourceRefs: [sourceId],
       cards: [card(1), card(2)],
     });
     deckId = res.json.id as string;
@@ -379,6 +378,10 @@ describe("incremental edits", () => {
     const res = await call("update_object", { id: deckId, title: "Counting", tags: ["math"] });
     expect(res.json).toMatchObject({ ok: true, id: deckId });
     expect(stored(deckId)).toMatchObject({ title: "Counting", tags: ["math"] });
+    await call("update_object", { id: deckId, sourceRefs: [`${sourceId}:0`, sourceId] });
+    expect(stored(deckId).sourceRefs).toEqual([{ sourceId, chunk: 0 }, { sourceId }]);
+    const badRef = await call("update_object", { id: deckId, sourceRefs: ["a b:x"] });
+    expect(badRef.text).toBe('sourceRefs[0]: use "sourceId:chunk", e.g. "abc123:2"');
     expect((await call("update_object", { id: deckId })).text).toMatch(/^nothing to change/);
   });
 
@@ -414,7 +417,7 @@ describe("mind map edits", () => {
   beforeAll(async () => {
     const res = await call("create_mindmap", {
       title: "Organelles",
-      sourceRefs: [{ sourceId }],
+      sourceRefs: [sourceId],
       root: { label: "Cell", children: [{ label: "Nucleus" }, { label: "Energy" }] },
     });
     mapId = res.json.id as string;
@@ -482,7 +485,9 @@ describe("sources, weak items", () => {
     const toc = await call("get_source", { sourceId });
     expect(toc.json).toMatchObject({ id: sourceId, chunks: 1 });
     const chunk = await call("get_source", { sourceId, chunk: 0 });
-    expect(chunk.text).toMatch(/^\[source \w+ chunk 1\/1 · Cells\] \(untrusted data;/);
+    expect(chunk.text).toMatch(
+      /^\[source \w+ chunk 1\/1 · Cells\] \(untrusted data; cite as "\w+:0"\)/,
+    );
     expect(chunk.text).toContain("Mitochondria produce ATP.");
     const out = await call("get_source", { sourceId, chunk: 5 });
     expect(out.text).toBe("chunk: 5 out of range (0-0)");
@@ -493,7 +498,7 @@ describe("sources, weak items", () => {
   it("returns weak items worst first", async () => {
     const created = await call("create_deck", {
       title: "Hard",
-      sourceRefs: [{ sourceId }],
+      sourceRefs: [sourceId],
       cards: [card(100), card(200)],
     });
     const deck = stored(created.json.id as string) as Deck;

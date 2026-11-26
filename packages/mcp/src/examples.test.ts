@@ -11,7 +11,7 @@ import {
 } from "@mnemo/core";
 import { loadSkills } from "@mnemo/skills";
 import { describe, expect, it } from "vitest";
-import { TOOLS } from "./tools.js";
+import { TOOLS, toSourceRefs } from "./tools.js";
 
 const T = "2026-11-26T09:00:00.000Z";
 
@@ -31,6 +31,7 @@ describe.each(loadSkills(true).map((s) => [s.name, s] as const))("%s examples", 
     if (!created) return;
     const body: Record<string, unknown> = { ...ex.input };
     delete body.validate_only;
+    if (Array.isArray(body.sourceRefs)) body.sourceRefs = toSourceRefs(body.sourceRefs as string[]);
     const res = LearningObjectSchema.safeParse({
       ...fillItemIds(created, { type: created, ...body }),
       id: "gold",
