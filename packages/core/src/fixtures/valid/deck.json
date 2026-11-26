@@ -1,0 +1,32 @@
+{
+  "id": "deckCells01",
+  "type": "deck",
+  "title": "Cell biology basics",
+  "tags": ["biology"],
+  "sourceRefs": [{ "sourceId": "srcBio0001", "chunk": 2 }],
+  "createdAt": "2026-11-01T10:00:00.000Z",
+  "updatedAt": "2026-11-01T10:00:00.000Z",
+  "cards": [
+    {
+      "id": "c1",
+      "kind": "basic",
+      "front": "Which organelle produces most of a cell's ATP?",
+      "back": "The mitochondrion",
+      "extra": "Via oxidative phosphorylation."
+    },
+    {
+      "id": "c2",
+      "kind": "reverse",
+      "front": "Ribosome",
+      "back": "Site of protein synthesis",
+      "hint": "Think translation"
+    },
+    {
+      "id": "c3",
+      "kind": "cloze",
+      "front": "The {{c1::nucleus}} stores the cell's DNA.",
+      "back": ""
+    },
+    { "id": "c4", "kind": "basic", "front": "Energy of a photon: $E = ?$", "back": "$E = h\\nu$" }
+  ]
+}

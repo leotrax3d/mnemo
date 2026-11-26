@@ -1,0 +1,22 @@
+{
+  "id": "sheetNewt1",
+  "type": "sheet",
+  "title": "Newton's laws",
+  "tags": ["physics"],
+  "sourceRefs": [],
+  "createdAt": "2026-11-01T10:00:00.000Z",
+  "updatedAt": "2026-11-01T10:00:00.000Z",
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "First law",
+      "markdown": "A body stays at rest or in uniform motion unless a net force acts on it.\n\n> [!note]\n> Also called the law of inertia."
+    },
+    { "id": "s2", "heading": "Second law", "markdown": "$$F = m a$$" },
+    {
+      "id": "s3",
+      "heading": "Third law",
+      "markdown": "```mermaid\ngraph LR\n  A[Action] --> B[Reaction]\n```"
+    }
+  ]
+}

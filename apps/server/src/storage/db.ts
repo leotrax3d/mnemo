@@ -1,0 +1,115 @@
+import Database from "better-sqlite3";
+import fs from "node:fs";
+import path from "node:path";
+
+export type Db = Database.Database;
+
+/**
+ * Ordered migrations. Never edit a shipped one; append a new entry instead.
+ * `objects`, `objects_fts` and `workspaces` are a cache of the files and can be rebuilt.
+ * `review_state`, `review_log`, `daily_stats` and `sessions` exist only here.
+ */
+const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE workspaces (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE objects (
+    workspace_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    tags TEXT NOT NULL,
+    item_count INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, id)
+  );
+  CREATE VIRTUAL TABLE objects_fts USING fts5(
+    title, body, workspace_id UNINDEXED, object_id UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+  CREATE TABLE review_state (
+    workspace_id TEXT NOT NULL,
+    object_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    due TEXT NOT NULL,
+    phase TEXT NOT NULL,
+    state TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, object_id, item_id, direction)
+  );
+  CREATE INDEX review_state_due ON review_state (workspace_id, due);
+  CREATE TABLE review_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id TEXT NOT NULL,
+    object_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    grade TEXT NOT NULL,
+    reviewed_at TEXT NOT NULL,
+    day TEXT NOT NULL,
+    duration_ms INTEGER,
+    prev_state TEXT NOT NULL,
+    next_state TEXT NOT NULL
+  );
+  CREATE INDEX review_log_item ON review_log (workspace_id, object_id, item_id);
+  CREATE INDEX review_log_day ON review_log (workspace_id, day);
+  CREATE TABLE daily_stats (
+    workspace_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    reviews INTEGER NOT NULL DEFAULT 0,
+    again INTEGER NOT NULL DEFAULT 0,
+    hard INTEGER NOT NULL DEFAULT 0,
+    good INTEGER NOT NULL DEFAULT 0,
+    easy INTEGER NOT NULL DEFAULT 0,
+    new_items INTEGER NOT NULL DEFAULT 0,
+    time_ms INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (workspace_id, day)
+  );
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    resume_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX sessions_ws ON sessions (workspace_id, updated_at);
+  `,
+];
+
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
+export function openDb(file: string): Db {
+  if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new Database(file);
+  db.pragma("journal_mode = WAL");
+  db.pragma("synchronous = NORMAL");
+  db.pragma("foreign_keys = ON");
+  db.pragma("busy_timeout = 5000");
+  migrate(db);
+  return db;
+}
+
+function migrate(db: Db): void {
+  const current = db.pragma("user_version", { simple: true }) as number;
+  if (current > MIGRATIONS.length) {
+    throw new Error(
+      `mnemo.db is version ${current}, this build knows ${MIGRATIONS.length}. Update Mnemo.`,
+    );
+  }
+  MIGRATIONS.forEach((sql, v) => {
+    if (v < current) return;
+    db.transaction(() => {
+      db.exec(sql);
+      db.pragma(`user_version = ${v + 1}`);
+    })();
+  });
+}

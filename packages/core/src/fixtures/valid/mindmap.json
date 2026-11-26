@@ -1,0 +1,29 @@
+{
+  "id": "mmPhoto001",
+  "type": "mindmap",
+  "title": "Photosynthesis",
+  "tags": [],
+  "sourceRefs": [],
+  "createdAt": "2026-11-01T10:00:00.000Z",
+  "updatedAt": "2026-11-01T10:00:00.000Z",
+  "root": {
+    "id": "root",
+    "label": "Photosynthesis",
+    "children": [
+      {
+        "id": "n1",
+        "label": "Light reactions",
+        "note": "Thylakoid membrane",
+        "children": [
+          { "id": "n11", "label": "Water splitting", "children": [] },
+          { "id": "n12", "label": "ATP + NADPH", "children": [] }
+        ]
+      },
+      {
+        "id": "n2",
+        "label": "Calvin cycle",
+        "children": [{ "id": "n21", "label": "CO₂ fixation (RuBisCO)", "children": [] }]
+      }
+    ]
+  }
+}

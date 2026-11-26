@@ -1,0 +1,573 @@
+import {
+  ConflictError,
+  CreateObjectBody,
+  LearningObjectSchema,
+  NotFoundError,
+  PatchObjectBody,
+  ReplaceObjectBody,
+  ValidationError,
+  WorkspaceSchema,
+  addItems,
+  fillItemIds,
+  formatZodError,
+  isId,
+  itemCount,
+  newId,
+  objectText,
+  parseOrThrow,
+  removeItems,
+  slugify,
+  toStableJson,
+  updateItems,
+  type ChangeEvent,
+  type ItemOpResult,
+  type ItemsResult,
+  type LearningObject,
+  type ObjectSummary,
+  type ObjectType,
+  type SearchHit,
+  type Workspace,
+  type WorkspaceColor,
+  type WorkspaceDto,
+} from "@mnemo/core";
+import fs from "node:fs";
+import path from "node:path";
+import type { EventBus } from "../events.js";
+import type { Db } from "./db.js";
+import { isInside, isTempFile, readFileOrNull, safeJoin, writeFileAtomic } from "./fs-utils.js";
+
+export interface StoreOptions {
+  dataRoot: string;
+  db: Db;
+  bus: EventBus;
+  now?: () => Date;
+}
+
+interface WorkspaceEntry {
+  ws: Workspace;
+  slug: string;
+  dir: string;
+  objects: Map<string, LearningObject>;
+}
+
+export interface LoadReport {
+  workspaces: number;
+  objects: number;
+  invalid: { file: string; error: string }[];
+}
+
+const WORKSPACE_FILE = "workspace.json";
+const OBJECTS_DIR = "objects";
+
+/** Every object type keeps its items under a field; the index stores the item count. */
+function summarize(obj: LearningObject): ObjectSummary {
+  return {
+    id: obj.id,
+    type: obj.type,
+    title: obj.title,
+    tags: obj.tags,
+    itemCount: itemCount(obj),
+    updatedAt: obj.updatedAt,
+  };
+}
+
+/** Turns free text into a safe FTS5 prefix query: `"tok1"* "tok2"*` (implicit AND). */
+export function toFtsQuery(q: string): string {
+  const tokens = q.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  return tokens
+    .slice(0, 12)
+    .map((t) => `"${t}"*`)
+    .join(" ");
+}
+
+/**
+ * Files are the source of truth. The store keeps a parsed copy in memory, mirrors metadata and
+ * search text into SQLite, and emits change events for API writes and external edits alike.
+ * All file operations are synchronous so writes never interleave.
+ */
+export class Store {
+  readonly dataRoot: string;
+  readonly workspacesDir: string;
+  readonly #db: Db;
+  readonly #bus: EventBus;
+  readonly #now: () => Date;
+  readonly #byId = new Map<string, WorkspaceEntry>();
+
+  constructor(opts: StoreOptions) {
+    this.dataRoot = path.resolve(opts.dataRoot);
+    this.workspacesDir = path.join(this.dataRoot, "workspaces");
+    this.#db = opts.db;
+    this.#bus = opts.bus;
+    this.#now = opts.now ?? (() => new Date());
+  }
+
+  /* -------------------------------------------------------------- load / index */
+
+  /** Scans the data root and rebuilds the file-derived index. Review history is untouched. */
+  load(): LoadReport {
+    fs.mkdirSync(this.workspacesDir, { recursive: true });
+    this.#byId.clear();
+    const report: LoadReport = { workspaces: 0, objects: 0, invalid: [] };
+    const tx = this.#db.transaction(() => {
+      this.#db.exec("DELETE FROM objects; DELETE FROM objects_fts; DELETE FROM workspaces;");
+      for (const dirent of fs.readdirSync(this.workspacesDir, { withFileTypes: true })) {
+        if (!dirent.isDirectory() || dirent.name.startsWith(".")) continue;
+        const entry = this.#readWorkspaceDir(dirent.name, report);
+        if (!entry) continue;
+        report.workspaces++;
+        report.objects += entry.objects.size;
+      }
+    });
+    tx();
+    return report;
+  }
+
+  #readWorkspaceDir(slug: string, report?: LoadReport): WorkspaceEntry | null {
+    const dir = safeJoin(this.workspacesDir, slug);
+    const file = path.join(dir, WORKSPACE_FILE);
+    const ws = this.#parseWorkspaceFile(file, report);
+    if (!ws || this.#byId.has(ws.id)) return null;
+    const entry: WorkspaceEntry = { ws, slug, dir, objects: new Map() };
+    this.#byId.set(ws.id, entry);
+    this.#indexWorkspace(entry);
+    const objectsDir = path.join(dir, OBJECTS_DIR);
+    if (fs.existsSync(objectsDir)) {
+      for (const name of fs.readdirSync(objectsDir)) {
+        if (!name.endsWith(".json") || isTempFile(name)) continue;
+        const res = this.#parseObjectFile(path.join(objectsDir, name));
+        if (res.ok) {
+          entry.objects.set(res.object.id, res.object);
+          this.#indexObject(ws.id, res.object);
+        } else {
+          report?.invalid.push({ file: path.join(objectsDir, name), error: res.error });
+        }
+      }
+    }
+    return entry;
+  }
+
+  #parseWorkspaceFile(file: string, report?: LoadReport): Workspace | null {
+    const raw = readFileOrNull(file);
+    if (raw === null) return null;
+    try {
+      const res = WorkspaceSchema.safeParse(JSON.parse(raw));
+      if (res.success) return res.data;
+      report?.invalid.push({ file, error: formatZodError(res.error) });
+    } catch (err) {
+      report?.invalid.push({ file, error: `invalid JSON: ${(err as Error).message}` });
+    }
+    return null;
+  }
+
+  #parseObjectFile(
+    file: string,
+  ): { ok: true; object: LearningObject } | { ok: false; error: string; missing?: true } {
+    const raw = readFileOrNull(file);
+    if (raw === null) return { ok: false, error: "missing", missing: true };
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch (err) {
+      return { ok: false, error: `invalid JSON: ${(err as Error).message}` };
+    }
+    const res = LearningObjectSchema.safeParse(json);
+    if (!res.success) return { ok: false, error: formatZodError(res.error) };
+    const expected = path.basename(file, ".json");
+    if (res.data.id !== expected) {
+      return {
+        ok: false,
+        error: `id "${res.data.id}" does not match file name "${expected}.json"`,
+      };
+    }
+    return { ok: true, object: res.data };
+  }
+
+  #indexWorkspace(entry: WorkspaceEntry): void {
+    this.#db
+      .prepare(
+        `INSERT INTO workspaces (id, slug, name, color, created_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET slug = excluded.slug, name = excluded.name, color = excluded.color`,
+      )
+      .run(entry.ws.id, entry.slug, entry.ws.name, entry.ws.color, entry.ws.createdAt);
+  }
+
+  #unindexWorkspace(id: string): void {
+    this.#db.transaction(() => {
+      this.#db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
+      this.#db.prepare("DELETE FROM objects WHERE workspace_id = ?").run(id);
+      this.#db.prepare("DELETE FROM objects_fts WHERE workspace_id = ?").run(id);
+    })();
+  }
+
+  #indexObject(wsId: string, obj: LearningObject): void {
+    this.#db.transaction(() => {
+      this.#db
+        .prepare(
+          `INSERT INTO objects (workspace_id, id, type, title, tags, item_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(workspace_id, id) DO UPDATE SET type = excluded.type, title = excluded.title,
+             tags = excluded.tags, item_count = excluded.item_count, updated_at = excluded.updated_at`,
+        )
+        .run(
+          wsId,
+          obj.id,
+          obj.type,
+          obj.title,
+          JSON.stringify(obj.tags),
+          itemCount(obj),
+          obj.createdAt,
+          obj.updatedAt,
+        );
+      this.#db
+        .prepare("DELETE FROM objects_fts WHERE workspace_id = ? AND object_id = ?")
+        .run(wsId, obj.id);
+      this.#db
+        .prepare(
+          "INSERT INTO objects_fts (title, body, workspace_id, object_id) VALUES (?, ?, ?, ?)",
+        )
+        .run(obj.title, objectText(obj), wsId, obj.id);
+    })();
+  }
+
+  #unindexObject(wsId: string, id: string): void {
+    this.#db.transaction(() => {
+      this.#db.prepare("DELETE FROM objects WHERE workspace_id = ? AND id = ?").run(wsId, id);
+      this.#db
+        .prepare("DELETE FROM objects_fts WHERE workspace_id = ? AND object_id = ?")
+        .run(wsId, id);
+    })();
+  }
+
+  #emit(event: ChangeEvent): void {
+    this.#bus.emit(event);
+  }
+
+  /* -------------------------------------------------------------- workspaces */
+
+  #entry(wsId: string): WorkspaceEntry {
+    const entry = isId(wsId) ? this.#byId.get(wsId) : undefined;
+    if (!entry) throw new NotFoundError(`workspace "${wsId}" not found`);
+    return entry;
+  }
+
+  #dto(entry: WorkspaceEntry): WorkspaceDto {
+    return { ...entry.ws, slug: entry.slug };
+  }
+
+  listWorkspaces(): WorkspaceDto[] {
+    return [...this.#byId.values()]
+      .map((e) => this.#dto(e))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name));
+  }
+
+  getWorkspace(wsId: string): WorkspaceDto {
+    return this.#dto(this.#entry(wsId));
+  }
+
+  /** Absolute workspace folder, e.g. for agent cwd. */
+  workspaceDir(wsId: string): string {
+    return this.#entry(wsId).dir;
+  }
+
+  #uniqueSlug(name: string): string {
+    const base = slugify(name);
+    for (let i = 1; ; i++) {
+      const slug = i === 1 ? base : `${base}-${i}`;
+      if (!fs.existsSync(safeJoin(this.workspacesDir, slug))) return slug;
+    }
+  }
+
+  createWorkspace(input: { name: string; color?: WorkspaceColor | undefined }): WorkspaceDto {
+    const ws = parseOrThrow(WorkspaceSchema, {
+      id: newId(),
+      name: input.name,
+      color: input.color,
+      createdAt: this.#now().toISOString(),
+    });
+    const slug = this.#uniqueSlug(ws.name);
+    const dir = safeJoin(this.workspacesDir, slug);
+    fs.mkdirSync(path.join(dir, OBJECTS_DIR), { recursive: true });
+    const entry: WorkspaceEntry = { ws, slug, dir, objects: new Map() };
+    this.#byId.set(ws.id, entry);
+    writeFileAtomic(path.join(dir, WORKSPACE_FILE), toStableJson(ws));
+    this.#indexWorkspace(entry);
+    this.#emit({ kind: "workspace.created", workspaceId: ws.id, origin: "api" });
+    return this.#dto(entry);
+  }
+
+  updateWorkspace(
+    wsId: string,
+    patch: { name?: string | undefined; color?: WorkspaceColor | undefined },
+  ): WorkspaceDto {
+    const entry = this.#entry(wsId);
+    const ws = parseOrThrow(WorkspaceSchema, {
+      ...entry.ws,
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.color !== undefined ? { color: patch.color } : {}),
+    });
+    entry.ws = ws;
+    writeFileAtomic(path.join(entry.dir, WORKSPACE_FILE), toStableJson(ws));
+    this.#indexWorkspace(entry);
+    this.#emit({ kind: "workspace.updated", workspaceId: ws.id, origin: "api" });
+    return this.#dto(entry);
+  }
+
+  /** Moves the folder to `<dataRoot>/.trash/` instead of deleting it. Review history stays. */
+  deleteWorkspace(wsId: string): void {
+    const entry = this.#entry(wsId);
+    this.#byId.delete(wsId);
+    const trash = safeJoin(this.dataRoot, ".trash");
+    fs.mkdirSync(trash, { recursive: true });
+    const stamp = this.#now().toISOString().replace(/[:.]/g, "-");
+    fs.renameSync(entry.dir, path.join(trash, `${entry.slug}-${stamp}`));
+    this.#unindexWorkspace(wsId);
+    this.#emit({ kind: "workspace.deleted", workspaceId: wsId, origin: "api" });
+  }
+
+  /* -------------------------------------------------------------- objects */
+
+  #objectFile(entry: WorkspaceEntry, id: string): string {
+    if (!isId(id)) throw new ValidationError(`id: invalid object id "${id}"`);
+    return safeJoin(entry.dir, OBJECTS_DIR, `${id}.json`);
+  }
+
+  #get(entry: WorkspaceEntry, id: string): LearningObject {
+    const obj = isId(id) ? entry.objects.get(id) : undefined;
+    if (!obj) throw new NotFoundError(`object "${id}" not found`);
+    return obj;
+  }
+
+  #persist(
+    entry: WorkspaceEntry,
+    obj: LearningObject,
+    kind: "object.created" | "object.updated",
+  ): void {
+    const file = this.#objectFile(entry, obj.id);
+    writeFileAtomic(file, toStableJson(obj));
+    entry.objects.set(obj.id, obj);
+    this.#indexObject(entry.ws.id, obj);
+    this.#emit({ kind, workspaceId: entry.ws.id, objectId: obj.id, origin: "api" });
+  }
+
+  listObjects(wsId: string, type?: ObjectType): ObjectSummary[] {
+    const entry = this.#entry(wsId);
+    return [...entry.objects.values()]
+      .filter((o) => !type || o.type === type)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || (a.id < b.id ? -1 : 1))
+      .map(summarize);
+  }
+
+  /** All objects of a workspace, oldest first. */
+  objects(wsId: string): LearningObject[] {
+    return [...this.#entry(wsId).objects.values()].sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || (a.id < b.id ? -1 : 1),
+    );
+  }
+
+  getObject(wsId: string, id: string): LearningObject {
+    return this.#get(this.#entry(wsId), id);
+  }
+
+  /** Optional `id` is honoured if free (imports); item IDs are generated when missing. */
+  createObject(wsId: string, raw: unknown): LearningObject {
+    const entry = this.#entry(wsId);
+    const body = parseOrThrow(CreateObjectBody, raw);
+    const id = body.id === undefined ? newId() : body.id;
+    if (!isId(id)) throw new ValidationError(`id: invalid object id`);
+    if (entry.objects.has(id)) throw new ConflictError(`id: object "${id}" already exists`);
+    const now = this.#now().toISOString();
+    const obj = parseOrThrow(LearningObjectSchema, {
+      ...fillItemIds(body.type, body),
+      id,
+      createdAt: now,
+      updatedAt: now,
+    });
+    this.#persist(entry, obj, "object.created");
+    return obj;
+  }
+
+  /** Full replacement. Keeps id and createdAt; type can't change. */
+  replaceObject(wsId: string, id: string, raw: unknown): LearningObject {
+    const entry = this.#entry(wsId);
+    const existing = this.#get(entry, id);
+    const body = parseOrThrow(ReplaceObjectBody, raw);
+    if (body.type !== existing.type) {
+      throw new ValidationError(`type: can't change ${existing.type} to ${body.type}`);
+    }
+    const obj = parseOrThrow(LearningObjectSchema, {
+      ...fillItemIds(body.type, body),
+      id,
+      createdAt: existing.createdAt,
+      updatedAt: this.#now().toISOString(),
+    });
+    this.#persist(entry, obj, "object.updated");
+    return obj;
+  }
+
+  patchObject(wsId: string, id: string, raw: unknown): LearningObject {
+    const entry = this.#entry(wsId);
+    const existing = this.#get(entry, id);
+    const patch = parseOrThrow(PatchObjectBody, raw);
+    const obj = parseOrThrow(LearningObjectSchema, {
+      ...existing,
+      ...patch,
+      updatedAt: this.#now().toISOString(),
+    });
+    this.#persist(entry, obj, "object.updated");
+    return obj;
+  }
+
+  deleteObject(wsId: string, id: string): void {
+    const entry = this.#entry(wsId);
+    this.#get(entry, id);
+    fs.rmSync(this.#objectFile(entry, id), { force: true });
+    entry.objects.delete(id);
+    this.#unindexObject(wsId, id);
+    this.#emit({ kind: "object.deleted", workspaceId: wsId, objectId: id, origin: "api" });
+  }
+
+  #itemOp(
+    wsId: string,
+    id: string,
+    op: (obj: LearningObject, now: Date) => ItemOpResult,
+  ): ItemsResult {
+    const entry = this.#entry(wsId);
+    const { object, ids } = op(this.#get(entry, id), this.#now());
+    this.#persist(entry, object, "object.updated");
+    return { ok: true, id, count: itemCount(object), ids };
+  }
+
+  addItems(wsId: string, id: string, items: readonly unknown[], position?: number): ItemsResult {
+    return this.#itemOp(wsId, id, (obj, now) => addItems(obj, items, now, position));
+  }
+
+  updateItems(wsId: string, id: string, patches: readonly unknown[]): ItemsResult {
+    return this.#itemOp(wsId, id, (obj, now) => updateItems(obj, patches, now));
+  }
+
+  removeItems(wsId: string, id: string, ids: readonly string[]): ItemsResult {
+    return this.#itemOp(wsId, id, (obj, now) => removeItems(obj, ids, now));
+  }
+
+  /* -------------------------------------------------------------- search */
+
+  search(q: string, opts: { workspaceId?: string; limit?: number } = {}): SearchHit[] {
+    const match = toFtsQuery(q);
+    if (!match) return [];
+    if (opts.workspaceId) this.#entry(opts.workspaceId);
+    const rows = this.#db
+      .prepare(
+        `SELECT workspace_id AS workspaceId, object_id AS objectId, title,
+                snippet(objects_fts, -1, '**', '**', '…', 12) AS snippet
+         FROM objects_fts
+         WHERE objects_fts MATCH ? ${opts.workspaceId ? "AND workspace_id = ?" : ""}
+         ORDER BY bm25(objects_fts, 5.0, 1.0)
+         LIMIT ?`,
+      )
+      .all(...[match, ...(opts.workspaceId ? [opts.workspaceId] : []), opts.limit ?? 20]) as Omit<
+      SearchHit,
+      "type"
+    >[];
+    return rows.flatMap((row) => {
+      const obj = this.#byId.get(row.workspaceId)?.objects.get(row.objectId);
+      return obj ? [{ ...row, type: obj.type }] : [];
+    });
+  }
+
+  /* -------------------------------------------------------------- external edits */
+
+  /**
+   * Reconciles one changed path under `workspaces/` with memory + index and emits events.
+   * Our own writes produce identical content and are ignored.
+   */
+  reconcilePath(absPath: string): void {
+    if (!isInside(this.workspacesDir, absPath) || isTempFile(absPath)) return;
+    const parts = path.relative(this.workspacesDir, absPath).split(path.sep).filter(Boolean);
+    const [slug, second, third] = parts;
+    if (!slug || slug.startsWith(".")) return;
+    if (parts.length === 1 || (parts.length === 2 && second === WORKSPACE_FILE)) {
+      this.#reconcileWorkspace(slug);
+    } else if (parts.length === 2 && second === OBJECTS_DIR) {
+      this.#reconcileObjectsDir(slug);
+    } else if (parts.length === 3 && second === OBJECTS_DIR && third?.endsWith(".json")) {
+      this.#reconcileObject(slug, path.basename(third, ".json"));
+    }
+  }
+
+  #entryBySlug(slug: string): WorkspaceEntry | undefined {
+    for (const entry of this.#byId.values()) if (entry.slug === slug) return entry;
+    return undefined;
+  }
+
+  #reconcileWorkspace(slug: string): void {
+    let dir: string;
+    try {
+      dir = safeJoin(this.workspacesDir, slug);
+    } catch {
+      return;
+    }
+    const known = this.#entryBySlug(slug);
+    const ws = this.#parseWorkspaceFile(path.join(dir, WORKSPACE_FILE));
+    if (!ws) {
+      if (known && !fs.existsSync(path.join(dir, WORKSPACE_FILE))) {
+        this.#byId.delete(known.ws.id);
+        this.#unindexWorkspace(known.ws.id);
+        this.#emit({ kind: "workspace.deleted", workspaceId: known.ws.id, origin: "external" });
+      }
+      return;
+    }
+    if (!known) {
+      if (this.#byId.has(ws.id)) return;
+      const entry = this.#readWorkspaceDir(slug);
+      if (entry)
+        this.#emit({ kind: "workspace.created", workspaceId: entry.ws.id, origin: "external" });
+      return;
+    }
+    if (known.ws.id !== ws.id) return;
+    if (toStableJson(known.ws) === toStableJson(ws)) return;
+    known.ws = ws;
+    this.#indexWorkspace(known);
+    this.#emit({ kind: "workspace.updated", workspaceId: ws.id, origin: "external" });
+  }
+
+  /** Directory-level event (e.g. the objects folder vanished): reconcile every known object. */
+  #reconcileObjectsDir(slug: string): void {
+    const entry = this.#entryBySlug(slug);
+    if (!entry) return;
+    for (const id of [...entry.objects.keys()]) this.#reconcileObject(slug, id);
+  }
+
+  #reconcileObject(slug: string, id: string): void {
+    const entry = this.#entryBySlug(slug);
+    if (!entry || !isId(id)) return;
+    const wsId = entry.ws.id;
+    const res = this.#parseObjectFile(this.#objectFile(entry, id));
+    const known = entry.objects.get(id);
+    if (!res.ok) {
+      if (res.missing) {
+        if (!known) return;
+        entry.objects.delete(id);
+        this.#unindexObject(wsId, id);
+        this.#emit({ kind: "object.deleted", workspaceId: wsId, objectId: id, origin: "external" });
+      } else {
+        this.#emit({
+          kind: "object.invalid",
+          workspaceId: wsId,
+          objectId: id,
+          error: res.error,
+          origin: "external",
+        });
+      }
+      return;
+    }
+    if (known && toStableJson(known) === toStableJson(res.object)) return;
+    entry.objects.set(id, res.object);
+    this.#indexObject(wsId, res.object);
+    this.#emit({
+      kind: known ? "object.updated" : "object.created",
+      workspaceId: wsId,
+      objectId: id,
+      origin: "external",
+    });
+  }
+}

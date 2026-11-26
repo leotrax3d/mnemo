@@ -1,4 +1,4 @@
-/** Learning object types Mnemo can render. Schemas arrive in Phase 1. */
+/** Learning object types Mnemo can render. Schemas live in schemas.ts. */
 export const OBJECT_TYPES = ["deck", "vocab", "mindmap", "sheet", "quiz", "animation"] as const;
 
 export type ObjectType = (typeof OBJECT_TYPES)[number];

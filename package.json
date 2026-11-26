@@ -20,6 +20,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "pnpm --filter @mnemo/web e2e",
+    "seed:demo": "pnpm --filter @mnemo/server seed:demo",
+    "rebuild-index": "pnpm --filter @mnemo/server rebuild-index",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "devDependencies": {

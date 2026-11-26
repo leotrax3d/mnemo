@@ -8,13 +8,22 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "rebuild-index": "tsx src/cli/rebuild-index.ts",
+    "seed:demo": "tsx src/cli/seed-demo.ts"
   },
   "dependencies": {
+    "@fastify/websocket": "^11.3.7",
     "@mnemo/core": "workspace:*",
-    "fastify": "^5.12.8"
+    "better-sqlite3": "^13.2.0",
+    "chokidar": "^6.0.0",
+    "fastify": "^5.12.8",
+    "nanoid": "^6.0.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15"
   }
 }

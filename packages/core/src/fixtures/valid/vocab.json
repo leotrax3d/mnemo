@@ -1,0 +1,34 @@
+{
+  "id": "vocabDe001",
+  "type": "vocab",
+  "title": "German: in the kitchen",
+  "tags": ["german"],
+  "sourceRefs": [],
+  "createdAt": "2026-11-01T10:00:00.000Z",
+  "updatedAt": "2026-11-01T10:00:00.000Z",
+  "langFrom": "de",
+  "langTo": "en",
+  "entries": [
+    {
+      "id": "v1",
+      "term": "Löffel",
+      "translation": "spoon",
+      "gender": "m",
+      "example": "Der Löffel liegt auf dem Tisch."
+    },
+    {
+      "id": "v2",
+      "term": "Gabel",
+      "translation": "fork",
+      "gender": "f",
+      "example": "Ich brauche eine Gabel."
+    },
+    {
+      "id": "v3",
+      "term": "Messer",
+      "translation": "knife",
+      "gender": "n",
+      "notes": "Plural: die Messer"
+    }
+  ]
+}

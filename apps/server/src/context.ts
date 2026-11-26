@@ -1,0 +1,65 @@
+import { createScheduler, type SchedulerOptions } from "@mnemo/core";
+import type { FSWatcher } from "chokidar";
+import path from "node:path";
+import { EventBus } from "./events.js";
+import { ReviewService } from "./reviews.js";
+import { openDb, type Db } from "./storage/db.js";
+import { SessionIndex } from "./storage/sessions.js";
+import { Store, type LoadReport } from "./storage/store.js";
+import { startWatcher, type WatcherOptions } from "./storage/watcher.js";
+
+export interface ContextOptions {
+  dataRoot: string;
+  now?: () => Date;
+  /** Watch files for external edits. Default true. */
+  watch?: boolean | WatcherOptions;
+  scheduler?: SchedulerOptions;
+}
+
+/** Everything a running server needs, wired together. */
+export interface AppContext {
+  dataRoot: string;
+  db: Db;
+  bus: EventBus;
+  store: Store;
+  reviews: ReviewService;
+  sessions: SessionIndex;
+  loadReport: LoadReport;
+  close(): Promise<void>;
+}
+
+export const DB_FILE = "mnemo.db";
+
+export async function createContext(opts: ContextOptions): Promise<AppContext> {
+  const dataRoot = path.resolve(opts.dataRoot);
+  const db = openDb(path.join(dataRoot, DB_FILE));
+  const bus = new EventBus();
+  const now = opts.now ?? (() => new Date());
+  const store = new Store({ dataRoot, db, bus, now });
+  const loadReport = store.load();
+  const reviews = new ReviewService({
+    db,
+    store,
+    bus,
+    now,
+    scheduler: createScheduler(opts.scheduler),
+  });
+  const sessions = new SessionIndex(db);
+  let watcher: FSWatcher | null = null;
+  if (opts.watch !== false) {
+    watcher = await startWatcher(store, typeof opts.watch === "object" ? opts.watch : {});
+  }
+  return {
+    dataRoot,
+    db,
+    bus,
+    store,
+    reviews,
+    sessions,
+    loadReport,
+    async close() {
+      await watcher?.close();
+      db.close();
+    },
+  };
+}

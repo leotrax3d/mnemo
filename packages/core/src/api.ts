@@ -1,0 +1,175 @@
+/**
+ * REST contract shared by server and web. Bodies are Zod schemas (validated server-side);
+ * responses are plain types.
+ */
+import { z } from "zod";
+import { OBJECT_TYPES, type ObjectType } from "./object-types.js";
+import { DIRECTIONS, GRADES, type Direction, type SrsState } from "./review.js";
+import { IdSchema, SourceRefSchema, WORKSPACE_COLORS, type Workspace } from "./schemas.js";
+
+/** Hard cap per item patch request. MCP tools use a tighter cap (25). */
+export const MAX_ITEMS_PER_REQUEST = 500;
+
+export const CreateWorkspaceBody = z.strictObject({
+  name: z.string().trim().min(1, "empty").max(80),
+  color: z.enum(WORKSPACE_COLORS).optional(),
+});
+export const UpdateWorkspaceBody = CreateWorkspaceBody.partial();
+
+/**
+ * New object: any valid object without `id`/`createdAt`/`updatedAt`. Item IDs are optional and
+ * generated when missing. The full schema runs after IDs and timestamps are filled in.
+ */
+export const CreateObjectBody = z.looseObject({ type: z.enum(OBJECT_TYPES) });
+/** Full replacement. `type` must match the stored object. */
+export const ReplaceObjectBody = z.looseObject({ type: z.enum(OBJECT_TYPES) });
+
+export const PatchObjectBody = z
+  .strictObject({
+    title: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    sourceRefs: z.array(SourceRefSchema).optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, "nothing to change");
+
+export const AddItemsBody = z.strictObject({
+  items: z.array(z.unknown()).min(1, "empty").max(MAX_ITEMS_PER_REQUEST),
+  position: z.number().int().min(0).optional(),
+});
+export const UpdateItemsBody = z.strictObject({
+  items: z
+    .array(z.looseObject({ id: IdSchema }))
+    .min(1, "empty")
+    .max(MAX_ITEMS_PER_REQUEST),
+});
+export const RemoveItemsBody = z.strictObject({
+  ids: z.array(IdSchema).min(1, "empty").max(MAX_ITEMS_PER_REQUEST),
+});
+
+export const ListObjectsQuery = z.strictObject({ type: z.enum(OBJECT_TYPES).optional() });
+
+export const ReviewBody = z.strictObject({
+  objectId: IdSchema,
+  itemId: IdSchema,
+  direction: z.enum(DIRECTIONS).default("fwd"),
+  grade: z.enum(GRADES),
+  durationMs: z.number().int().min(0).max(3_600_000).optional(),
+});
+
+export const DueQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(1000).default(100),
+  newLimit: z.coerce.number().int().min(0).max(1000).default(20),
+  objectId: IdSchema.optional(),
+});
+
+export const StatsQuery = z.strictObject({
+  days: z.coerce.number().int().min(1).max(366).default(30),
+});
+
+export const SearchQuery = z.strictObject({
+  q: z.string().trim().min(1, "empty").max(200),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+/* ------------------------------------------------------------------ responses */
+
+export interface ApiError {
+  error: string;
+}
+
+export type WorkspaceDto = Workspace & { slug: string };
+
+export interface ObjectSummary {
+  id: string;
+  type: ObjectType;
+  title: string;
+  tags: string[];
+  itemCount: number;
+  updatedAt: string;
+}
+
+export interface ItemsResult {
+  ok: true;
+  id: string;
+  count: number;
+  ids: string[];
+}
+
+export interface DueItem {
+  objectId: string;
+  itemId: string;
+  direction: Direction;
+  isNew: boolean;
+  due: string;
+}
+
+export interface DueQueue {
+  items: DueItem[];
+  dueCount: number;
+  newCount: number;
+}
+
+export interface ReviewResult {
+  state: SrsState;
+  /** Next due date per grade for the *new* state, for button labels. */
+  preview: Record<(typeof GRADES)[number], string>;
+}
+
+export interface DailyStat {
+  day: string;
+  reviews: number;
+  again: number;
+  hard: number;
+  good: number;
+  easy: number;
+  newItems: number;
+  timeMs: number;
+}
+
+export interface WorkspaceStats {
+  daily: DailyStat[];
+  totals: { items: number; learned: number; due: number; reviews: number };
+  /** Consecutive days with at least one review, ending today or yesterday. */
+  streak: number;
+}
+
+export interface SearchHit {
+  workspaceId: string;
+  objectId: string;
+  type: ObjectType;
+  title: string;
+  snippet: string;
+}
+
+/* ------------------------------------------------------------------ events */
+
+export type ChangeOrigin = "api" | "external";
+
+/** Pushed over the WebSocket at /api/events. */
+export type ChangeEvent =
+  | {
+      kind: "workspace.created" | "workspace.updated" | "workspace.deleted";
+      workspaceId: string;
+      origin: ChangeOrigin;
+    }
+  | {
+      kind: "object.created" | "object.updated" | "object.deleted";
+      workspaceId: string;
+      objectId: string;
+      origin: ChangeOrigin;
+    }
+  | {
+      kind: "object.invalid";
+      workspaceId: string;
+      objectId: string;
+      error: string;
+      origin: "external";
+    }
+  | {
+      kind: "review.recorded";
+      workspaceId: string;
+      objectId: string;
+      itemId: string;
+      origin: "api";
+    }
+  | { kind: "index.rebuilt"; origin: ChangeOrigin };

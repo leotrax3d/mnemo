@@ -1,0 +1,61 @@
+{
+  "id": "animMitos1",
+  "type": "animation",
+  "title": "Mitosis in three steps",
+  "tags": [],
+  "sourceRefs": [],
+  "createdAt": "2026-11-01T10:00:00.000Z",
+  "updatedAt": "2026-11-01T10:00:00.000Z",
+  "kind": "steps",
+  "steps": [
+    {
+      "id": "a1",
+      "title": "Prophase",
+      "text": "Chromosomes condense.",
+      "scene": {
+        "aspect": "16:9",
+        "elements": [
+          {
+            "kind": "shape",
+            "id": "cell",
+            "shape": "circle",
+            "x": 50,
+            "y": 50,
+            "w": 60,
+            "h": 60,
+            "label": "Cell"
+          },
+          {
+            "kind": "label",
+            "id": "lbl",
+            "x": 50,
+            "y": 10,
+            "text": "Condensing",
+            "size": "sm",
+            "tone": "muted"
+          }
+        ],
+        "highlight": ["cell"]
+      }
+    },
+    {
+      "id": "a2",
+      "title": "Metaphase",
+      "text": "Chromosomes line up at the equator.",
+      "scene": {
+        "elements": [
+          { "kind": "shape", "id": "left", "shape": "rect", "x": 30, "y": 50 },
+          { "kind": "shape", "id": "right", "shape": "rect", "x": 70, "y": 50 },
+          {
+            "kind": "arrow",
+            "id": "pull",
+            "from": "left",
+            "to": { "x": 10, "y": 50 },
+            "tone": "primary"
+          }
+        ]
+      }
+    },
+    { "id": "a3", "title": "Anaphase", "text": "Sister chromatids separate." }
+  ]
+}
