@@ -148,6 +148,7 @@ describe("SessionIndex", () => {
     const base = {
       workspaceId: "ws1",
       provider: "claude-code",
+      model: null,
       resumeId: null,
       createdAt: "2026-11-26T09:00:00.000Z",
     };

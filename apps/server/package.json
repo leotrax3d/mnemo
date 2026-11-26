@@ -19,6 +19,8 @@
   "dependencies": {
     "@fastify/websocket": "^11.3.7",
     "@mnemo/core": "workspace:*",
+    "@mnemo/mcp": "workspace:*",
+    "@mnemo/providers": "workspace:*",
     "@mnemo/skills": "workspace:*",
     "better-sqlite3": "^13.2.0",
     "chokidar": "^6.0.0",

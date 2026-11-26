@@ -13,7 +13,9 @@ describe("external edit detection", () => {
   beforeEach(async () => {
     ctx = await testContext({ watch: { stabilityMs: 50 } });
     events = [];
-    ctx.bus.on((e) => events.push(e));
+    ctx.bus.on((e) => {
+      if (!e.kind.startsWith("chat.")) events.push(e as ChangeEvent);
+    });
   });
   afterEach(() => ctx.cleanup());
 

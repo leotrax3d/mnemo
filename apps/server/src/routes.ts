@@ -13,11 +13,11 @@ import {
   UpdateItemsBody,
   UpdateWorkspaceBody,
   WeakQuery,
-  type ChangeEvent,
 } from "@mnemo/core";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { syncAgentFiles } from "./agent-files.js";
+import { registerAgentRoutes } from "./agents/routes.js";
 import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
 
@@ -151,10 +151,14 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
     return store.search(q, { limit });
   });
 
+  /* ---------------------------------------------------------- agents */
+
+  registerAgentRoutes(api, ctx.agents);
+
   /* ---------------------------------------------------------- events */
 
   api.get("/events", { websocket: true }, (socket) => {
-    const off = ctx.bus.on((event: ChangeEvent) => {
+    const off = ctx.bus.on((event) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(event));
     });
     socket.on("close", off);

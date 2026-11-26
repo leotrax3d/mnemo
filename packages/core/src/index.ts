@@ -1,4 +1,5 @@
 export * from "./api.js";
+export * from "./chat.js";
 export * from "./errors.js";
 export * from "./ids.js";
 export * from "./items.js";

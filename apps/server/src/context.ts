@@ -1,6 +1,7 @@
 import { createScheduler, type SchedulerOptions } from "@mnemo/core";
 import type { FSWatcher } from "chokidar";
 import path from "node:path";
+import { AgentService, type ProvidersFactory } from "./agents/service.js";
 import { EventBus } from "./events.js";
 import { ReviewService } from "./reviews.js";
 import { openDb, type Db } from "./storage/db.js";
@@ -15,6 +16,8 @@ export interface ContextOptions {
   /** Watch files for external edits. Default true. */
   watch?: boolean | WatcherOptions;
   scheduler?: SchedulerOptions;
+  /** Replace the real agent providers (tests). */
+  providers?: ProvidersFactory;
 }
 
 /** Everything a running server needs, wired together. */
@@ -26,6 +29,7 @@ export interface AppContext {
   sources: SourceStore;
   reviews: ReviewService;
   sessions: SessionIndex;
+  agents: AgentService;
   loadReport: LoadReport;
   close(): Promise<void>;
 }
@@ -48,6 +52,14 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
   });
   const sessions = new SessionIndex(db);
   const sources = new SourceStore(store, now);
+  const agents = new AgentService({
+    dataRoot,
+    store,
+    sessions,
+    bus,
+    now,
+    ...(opts.providers ? { providers: opts.providers } : {}),
+  });
   let watcher: FSWatcher | null = null;
   if (opts.watch !== false) {
     watcher = await startWatcher(store, typeof opts.watch === "object" ? opts.watch : {});
@@ -60,8 +72,10 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     sources,
     reviews,
     sessions,
+    agents,
     loadReport,
     async close() {
+      await agents.close();
       await watcher?.close();
       db.close();
     },

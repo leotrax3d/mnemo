@@ -1,6 +1,8 @@
-import type { ChangeEvent } from "@mnemo/core";
+import type { ChangeEvent, ChatEvent } from "@mnemo/core";
 
-export type Listener = (event: ChangeEvent) => void;
+/** Everything pushed to `/api/events`: file/object changes and live chat turns. */
+export type ServerEvent = ChangeEvent | ChatEvent;
+export type Listener = (event: ServerEvent) => void;
 
 /** Tiny typed pub/sub for change events. Listener errors never break the emitter. */
 export class EventBus {
@@ -11,7 +13,7 @@ export class EventBus {
     return () => this.#listeners.delete(listener);
   }
 
-  emit(event: ChangeEvent): void {
+  emit(event: ServerEvent): void {
     for (const listener of this.#listeners) {
       try {
         listener(event);

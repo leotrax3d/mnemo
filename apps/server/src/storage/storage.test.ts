@@ -72,7 +72,9 @@ describe("Store", () => {
   beforeEach(async () => {
     ctx = await testContext({ now: clock.now });
     events = [];
-    ctx.bus.on((e) => events.push(e));
+    ctx.bus.on((e) => {
+      if (!e.kind.startsWith("chat.")) events.push(e as ChangeEvent);
+    });
   });
   afterEach(() => ctx.cleanup());
 

@@ -12,7 +12,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@mnemo/core": "workspace:*"
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@mnemo/core": "workspace:*",
+    "@mnemo/mcp": "workspace:*",
+    "@mnemo/skills": "workspace:*",
+    "nanoid": "^6.0.2",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/node": "^22.20.7"

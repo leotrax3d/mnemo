@@ -83,6 +83,8 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX sessions_ws ON sessions (workspace_id, updated_at);
   `,
+  // 2: chat sessions remember their model (Phase 3).
+  `ALTER TABLE sessions ADD COLUMN model TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
