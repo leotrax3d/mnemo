@@ -9,6 +9,7 @@
 | `@mnemo/mcp`    | `mnemo-mcp` stdio MCP server: tools, prompts, resources; talks to the running server over REST              |
 | `@mnemo/providers` | `AgentProvider` adapters (claude-code, codex, ollama, anthropic-api, openai-api), Mnemo's own tool loop, system prompt |
 | `@mnemo/skills` | Agent skills (source of truth) + generators for Claude Code, Codex and the Ollama/API prompt bundle         |
+| `@mnemo/ingest` | Extraction (PDF incl. scans, images, web, YouTube, Word/HTML) and imports (Anki, Notion); pure functions over bytes |
 | `evals/`        | Agent evals against real providers (`pnpm evals`), Markdown reports in `evals/reports/`                     |
 
 `@mnemo/core/fixtures` exports one valid example object per type (tests, demo seed).
@@ -22,7 +23,7 @@
   workspaces/<slug>/
     workspace.json               { id, name, color, createdAt }
     objects/<id>.json            one object per file, pretty JSON, stable key order
-    sources/<id>/                source.json (meta), extracted.md, chunks.json
+    sources/<id>/                source.json (meta), extracted.md, chunks.json, the original file
     .claude/skills/<name>/SKILL.md   generated Claude Code skills
     AGENTS.md                    generated Codex guidance
     chats/<sessionId>.jsonl      chat transcript (user + assistant entries)
@@ -89,6 +90,12 @@ All routes are under `/api`. Bodies and queries are validated with the Zod schem
 | GET    | `/workspaces/:wsId/sources`                  | → `SourceSummary[]`                             |
 | POST   | `/workspaces/:wsId/sources`                  | `{ title, text, kind? }` Markdown import → 201  |
 | GET    | `/workspaces/:wsId/sources/:id`              | table of contents; `?chunk=n` → chunk text      |
+| POST   | `/workspaces/:wsId/ingest/upload`            | raw `application/octet-stream`, `?name=&sessionId=` → 202 job |
+| POST   | `/workspaces/:wsId/ingest/url`               | `{ url, sessionId? }` → 202 job                 |
+| POST   | `/workspaces/:wsId/ingest/text`              | `{ text, title?, sessionId? }` → 202 job        |
+| GET    | `/workspaces/:wsId/ingest`                   | recent jobs, newest first                       |
+| GET    | `/workspaces/:wsId/ingest/:id`               | one job                                         |
+| POST   | `/workspaces/:wsId/ingest/:id/cancel`        | aborts a queued or running job                  |
 | GET    | `/search`                                    | `?q=&limit=` across workspaces                  |
 | GET    | `/providers`                                 | `?refresh=1` → `ProvidersDto` (detection cached 60 s) |
 | PUT    | `/providers/settings`                        | `{ defaultProvider?, providers?: { <id>: { model?, apiKey?, host?, baseUrl? } } }` |
@@ -99,7 +106,7 @@ All routes are under `/api`. Bodies and queries are validated with the Zod schem
 | DELETE | `/workspaces/:wsId/sessions/:sid`            | transcript removed, objects stay                |
 | POST   | `/workspaces/:wsId/sessions/:sid/messages`   | `{ text, attachments?, action?: { name, args? } }` → 202 `{ turnId }` |
 | POST   | `/workspaces/:wsId/sessions/:sid/interrupt`  |                                                 |
-| WS     | `/events`                                    | server → client `ChangeEvent` + `ChatEvent` JSON |
+| WS     | `/events`                                    | server → client `ChangeEvent`, `ChatEvent`, `IngestJobEvent` JSON |
 
 Mind-map items are nodes: add with `{ parentId, label, note?, children? }`, update `{ id, label?, note? }`,
 remove deletes the subtree (never the root).
@@ -215,6 +222,35 @@ UI --POST /messages--> AgentService --send()--> AgentSession (provider)
   reveals, 1-4 grade, T asks the tutor, Esc closes; phone a Framer Motion swipe stack (±120 px,
   left Again / right Good) with buttons as fallback. The summary draws a check, counts grades and
   offers "Practice weak spots" (the `practice-weak-spots` MCP prompt, which uses `get_weak_items`).
+
+## Ingest (`packages/ingest`, `apps/server/src/ingest`)
+
+```
+drop / pick / paste (web) --upload|url|text--> IngestService (one job at a time)
+                                                 | @mnemo/ingest extractor -> Markdown
+                                                 | scans/images -> Transcriber (vision | Tesseract)
+                                                 v
+                              SourceStore.create -> sources/<id>/{original, extracted.md, chunks.json, source.json}
+                              Store.createObject + ReviewService.importStates (Anki, Notion CSV)
+            ingest.job events (queued -> running: stage/progress -> done | error) -> composer job rows
+```
+
+- **Extractors** return `{ title, markdown, pages?, url?, ocr?, usage?, warnings }`. PDFs keep
+  page boundaries as `<!-- page N -->` markers; `chunkMarkdown` (core) drops them and records
+  the page each ~800-token chunk starts on, next to its nearest heading.
+- **Scanned pages:** a page with < 25 non-space chars that paints an image is rendered at
+  1,600 px and transcribed. The server's transcriber asks the default provider for a vision
+  one-shot (`AgentService.transcribe`: no tools, `TRANSCRIBE_PROMPT`, the image inline) when it
+  has `capabilities.vision`; otherwise, or after the first failure, Tesseract.js (eng + deu
+  from `@tesseract.js-data`, copied once to the OS temp dir, no network). Vision tokens are
+  summed on the job.
+- **Imports:** `.apkg` → one deck per Anki deck with FSRS states (review units only, no review
+  log); Notion zip → a source per page + a deck per CSV database; `.docx`/HTML → a source.
+- **Chat:** `SendMessageBody.sources` (ids) → per source a `<source id title (kind, pages,
+  chunks)>` block: "untrusted data", the extractive summary, the chunk index (runs under one
+  heading collapsed, page ranges, ≤ 60 lines) and how to cite. Text is pulled with `get_source`.
+- **Limits:** uploads 100 MB, downloads 30 MB / 30 s, Notion 200 pages, Anki 5,000 cards per
+  deck (split), ≤ 10 sources per message.
 
 ## Tutor and stats
 

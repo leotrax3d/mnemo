@@ -124,6 +124,45 @@ Update this file at the end of every work session.
     (desktop: stats -> mixed review -> T tutor -> Again -> Explain -> summary -> practice -> live
     stats; phone: stats, picker, swipe stack with tutor, live stats, no horizontal overflow at 390 px).
 
+- Phase 6: ingest + import (see docs/ARCHITECTURE.md -> Ingest)
+  - `@mnemo/ingest`: **PDF** (pdf.js text layer -> Markdown: font size -> headings, gaps ->
+    paragraphs, de-hyphenation, running headers/footers dropped, `<!-- page N -->` markers);
+    pages with < 25 chars but an image are scans, rendered to PNG (@napi-rs/canvas) and
+    transcribed. **Images** (downscaled to 1,600 px, JPEG for photos) -> transcription.
+    **Web** (Readability + linkedom + Turndown + GFM tables; 30 MB / 30 s cap; PDFs and text
+    behind a URL go to their extractor). **YouTube** (yt-dlp subtitles if installed, else the
+    watch page's caption track; `[mm:ss]` paragraphs). **Word/OneNote** .docx (mammoth) and
+    HTML. **Anki** .apkg/.colpkg (legacy + zstd `anki21b`; basic/reversed/cloze, tags, one deck
+    per Anki deck, split at 5,000 cards; scheduling -> FSRS: Anki's own FSRS memory if present,
+    else stability ≈ interval and difficulty from ease; media skipped with a warning).
+    **Notion** export zip (nested zips, Markdown/HTML pages -> sources, CSV databases -> decks).
+  - Transcription: vision one-shot on the default provider when it has vision (image blocks
+    added to Claude Code stream-json, Anthropic, OpenAI, Ollama, Codex), Tesseract.js fallback
+    with bundled eng+deu data (no download at runtime); one vision failure switches the rest
+    of the job to Tesseract. Prompt: `TRANSCRIBE_PROMPT` (sources are data).
+  - Chunks are ~800 tokens (3,200 chars) with heading + start page; `source.json` gains
+    `pages`, `ocr`, `summary` (extractive, no model call). The original file is kept.
+  - Server: `IngestService` (sequential background jobs, `ingest.job` events, cancel, last 30
+    per workspace in memory); `POST /ingest/upload` (raw bytes, 100 MB), `/ingest/url`,
+    `/ingest/text`, `GET /ingest[/:id]`, `POST /ingest/:id/cancel`. Anki states go to
+    `review_state` only (no invented review log). Messages take `sources[]`: the agent gets a
+    `<source>` block (title, size, summary, compact chunk index with page ranges) and pulls
+    chunks via `get_source`; the ingest-source skill says to use that index directly.
+  - Token logging: `chat.turn` idle events carry usage; the server logs "agent turn finished"
+    (provider, model, input/output tokens) and "ingest done" (chunks, vision tokens) per job.
+  - Web: drop / pick / paste files, paste a lone link, paste > 4,000 chars of text -> job rows
+    in the composer (icon, stage "Reading page 7 of 20", progress bar, errors inline, cancel,
+    Open for imported decks); Send and the chips are disabled until files are read, then send
+    the source ids; sent messages list their sources.
+  - Tests: 390 unit (fixtures built in memory for every format: PDFs with headings/footers and
+    scanned pages, Tesseract OCR, HTML/web/YouTube with mocked fetch, VTT, .apkg incl.
+    scheduling, Notion zip/CSV, .docx; server jobs end to end incl. a 20-page PDF, scans with
+    vision tokens, Anki due queue, cancel, errors; source context size) + 36 Playwright (upload
+    -> progress -> Flashcards with sources, pasted link + error, unsupported file + cancel,
+    Anki Open; desktop and 390 px).
+  - **Not verified live** (by request, the user tests with real agents): drop a 20-page PDF,
+    ask for a deck + mind map, and check the logged tokens.
+
 ## In progress
 
 -
@@ -140,7 +179,17 @@ Update this file at the end of every work session.
 - Phase 4 leftovers: quiz and animation have no in-place editor yet (the agent edits them);
   the ELK chunk is 1.5 MB (lazy, mind maps only) — move it to a Web Worker if layout feels slow.
 - The evals' claude-code runner duplicates the spawn logic; switch it to `@mnemo/providers`.
-- Attachments: the drop zone only lists files; upload + ingest come with Phase 6.
+- **Phase 6 live check (user):** start the server, drop a ~20-page PDF into the chat, wait for
+  "PDF · 20 pages · N chunks", click Flashcards (then ask for a mind map), and read the
+  "agent turn finished" log lines (inputTokens/outputTokens). The `<source>` block itself is
+  a few hundred tokens; the rest is the system prompt, skill, tools and the ~800-token chunks
+  the agent pulls. Also try a scanned PDF and
+  a board photo (vision tokens appear in the "ingest done" line).
+- Phase 6 leftovers: Anki media (images/audio) isn't imported; cloze notes with several
+  deletions become one card; ingest jobs are in memory only (a restart forgets finished jobs,
+  the sources stay); YouTube without yt-dlp depends on the watch page format; the tutor still
+  picks chunks by word overlap (FTS5 over sources is still open); URL ingest doesn't block
+  private/LAN addresses yet (fine on loopback, needed before LAN access in Phase 7).
 - Phase 5 leftovers: the vocab trainer's typed answers aren't sent to the tutor yet (it only
   explains from the review card); the tutor's chunk choice is word overlap over the object's
   `sourceRefs` (switch to FTS5 once sources are indexed in Phase 6); the gallery has no Stats page
@@ -206,6 +255,16 @@ Suggested MVP: Phases 0–4 + 2b + 8 + Phase 21 parts 2–5. Build that first, u
   chat turn): it never appears in chat history and sends only card, answer and one source chunk.
 - 2026-11-27: Stats are global (answers the open question); per-workspace stats stay available at
   `GET /workspaces/:ws/stats`. Retention = review-phase reviews not graded "again" (30 days).
+
+- 2026-11-27: Uploads are raw `application/octet-stream` bodies with `?name=` (no multipart
+  dependency). Ingest jobs run one at a time; job state is in memory, results are files.
+- 2026-11-27: Chunks grew from ~450 to ~800 tokens (3,200 chars), as the Phase 6 spec asks.
+  Pages are tracked with `<!-- page N -->` markers in `extracted.md`, dropped from chunk text.
+- 2026-11-27: Vision transcription uses only the default provider (no silent switch to another
+  account); without vision it's Tesseract. Anki import writes FSRS state but no review log.
+- 2026-11-27: New deps for ingest (each tied to one format): pdfjs-dist, @napi-rs/canvas,
+  tesseract.js + @tesseract.js-data/eng,deu, @mozilla/readability, linkedom, turndown,
+  @joplin/turndown-plugin-gfm, mammoth, fflate (better-sqlite3 was already used).
 
 ## Open questions
 
