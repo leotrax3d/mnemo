@@ -40,8 +40,10 @@ export const UpdateSessionBody = z.strictObject({
 
 export const SendMessageBody = z.strictObject({
   text: z.string().max(20_000),
-  /** Paths of attached files. UI only for now; ingest lands in Phase 6. */
+  /** Display names of attached files (legacy; files are ingested as sources instead). */
   attachments: z.array(z.string().min(1).max(1000)).max(10).optional(),
+  /** Ingested sources attached to this message: the agent gets their summary + chunk index. */
+  sources: z.array(IdSchema).max(10).optional(),
   /** A chip: renders the MCP prompt and adds `text` as the topic. */
   action: z
     .strictObject({
@@ -163,6 +165,7 @@ export type TranscriptEntry =
       at: string;
       text: string;
       attachments?: string[];
+      sources?: { id: string; title: string; kind: string }[];
       action?: ChatAction;
     }
   | {

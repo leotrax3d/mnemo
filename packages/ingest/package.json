@@ -12,9 +12,24 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@mnemo/core": "workspace:*"
+    "@joplin/turndown-plugin-gfm": "1.0.71",
+    "@mnemo/core": "workspace:*",
+    "@mozilla/readability": "0.6.0",
+    "@napi-rs/canvas": "1.2.1",
+    "@tesseract.js-data/deu": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "better-sqlite3": "^13.2.0",
+    "fflate": "0.8.3",
+    "linkedom": "0.18.15",
+    "mammoth": "1.13.0",
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "7.0.0",
+    "turndown": "7.2.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7"
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.7",
+    "@types/turndown": "5.0.6"
   }
 }

@@ -1,7 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    // Readability and pdf.js signatures use DOM types (linkedom / @napi-rs/canvas stand in).
+    "lib": ["ES2023", "DOM"]
   },
   "include": ["src"]
 }

@@ -3,6 +3,7 @@ export * from "./chat.js";
 export * from "./cloze.js";
 export * from "./errors.js";
 export * from "./ids.js";
+export * from "./ingest.js";
 export * from "./items.js";
 export * from "./lint.js";
 export * from "./object-types.js";
