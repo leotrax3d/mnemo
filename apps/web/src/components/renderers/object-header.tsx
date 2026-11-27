@@ -2,6 +2,7 @@ import type { ObjectType } from "@mnemo/core";
 import type { ReactNode } from "react";
 import { OBJECT_ICONS } from "@/lib/objects";
 import { cn } from "@/lib/utils";
+import { ExportMenu } from "./export-menu";
 
 export interface HeaderInfo {
   type: ObjectType;
@@ -10,6 +11,8 @@ export interface HeaderInfo {
   meta?: string;
   /** Quality badge or other trailing info. */
   badge?: ReactNode;
+  /** `/api/…/objects/:id/export`: shows the Export menu (not in the dev gallery). */
+  exportBase?: string;
 }
 
 /** Title row of a renderer: icon + title, meta line, actions on the right. */
@@ -40,7 +43,12 @@ export function ObjectHeader({
           </div>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {(actions || info.exportBase) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {actions}
+          {info.exportBase && <ExportMenu type={info.type} base={info.exportBase} />}
+        </div>
+      )}
     </header>
   );
 }

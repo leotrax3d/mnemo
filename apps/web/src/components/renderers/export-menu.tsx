@@ -1,0 +1,62 @@
+import type { ObjectType } from "@mnemo/core";
+import { Download, FileText, Layers } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { t } from "@/i18n";
+
+type Format = "pdf" | "apkg";
+
+/** What each object type exports to, and how the menu names it. */
+function exportOptions(type: ObjectType): { format: Format; label: string }[] {
+  switch (type) {
+    case "deck":
+    case "vocab":
+      return [
+        { format: "pdf", label: t("export.cardSheets") },
+        { format: "apkg", label: t("export.anki") },
+      ];
+    case "sheet":
+    case "mindmap":
+    case "quiz":
+      return [{ format: "pdf", label: t("export.pdf") }];
+    default:
+      return [];
+  }
+}
+
+/**
+ * Download links (plain `<a download>`): the browser streams the file from the API, with the
+ * session cookie when remote access is on.
+ */
+export function ExportMenu({ type, base }: { type: ObjectType; base: string }) {
+  const options = exportOptions(type);
+  if (options.length === 0) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="pointer-coarse:h-11">
+          <Download />
+          {t("export.button")}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {options.map((o) => {
+          const Icon = o.format === "apkg" ? Layers : FileText;
+          return (
+            <DropdownMenuItem key={o.format} asChild>
+              <a href={`${base}?format=${o.format}`} download>
+                <Icon />
+                {o.label}
+              </a>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

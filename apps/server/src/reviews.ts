@@ -280,6 +280,17 @@ export class ReviewService {
     );
   }
 
+  /** Full FSRS state of every scheduled unit of an object (for export). */
+  fullStates(
+    wsId: string,
+    objectId: string,
+  ): { itemId: string; direction: Direction; state: SrsState }[] {
+    return this.unitStates(wsId, objectId).flatMap((u) => {
+      const state = this.#state(wsId, objectId, u.itemId, u.direction);
+      return state ? [{ itemId: u.itemId, direction: u.direction, state }] : [];
+    });
+  }
+
   /** Due reviews first (oldest due first), then new units up to today's remaining new-item budget. */
   due(
     wsId: string,

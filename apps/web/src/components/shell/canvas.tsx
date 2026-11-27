@@ -134,6 +134,7 @@ function LoadedObject({
       object={object}
       env={env}
       header={{
+        exportBase: `/api/workspaces/${wsId}/objects/${object.id}/export`,
         ...(summary ? { meta: objectMeta(object.type, summary.itemCount) } : {}),
         ...(summary ? { badge: <QualityBadge score={summary.quality} /> } : {}),
       }}

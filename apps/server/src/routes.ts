@@ -20,8 +20,11 @@ import {
   UploadQuery,
   ValidationError,
   WeakQuery,
+  type Deck,
+  type Vocab,
 } from "@mnemo/core";
-import type { FastifyInstance } from "fastify";
+import { canExportPdf, exportApkg, exportPdf } from "@mnemo/export";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { syncAgentFiles } from "./agent-files.js";
 import { registerAgentRoutes } from "./agents/routes.js";
@@ -32,6 +35,28 @@ import { Readable } from "node:stream";
 
 const WsParams = z.object({ wsId: IdSchema });
 const ObjParams = z.object({ wsId: IdSchema, id: IdSchema });
+const ExportQuery = z.object({ format: z.enum(["pdf", "apkg"]) });
+
+const CONTENT_TYPES = { pdf: "application/pdf", apkg: "application/octet-stream" } as const;
+
+/** Download response; the file name is ASCII-safe with an RFC 5987 UTF-8 variant. */
+function sendFile(
+  reply: FastifyReply,
+  bytes: Uint8Array,
+  name: string,
+  format: keyof typeof CONTENT_TYPES,
+) {
+  const clean = name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, " ").trim() || `mnemo.${format}`;
+  const ascii = clean.replace(/[^\x20-\x7e]/g, "_");
+  return reply
+    .header("content-type", CONTENT_TYPES[format])
+    .header(
+      "content-disposition",
+      `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(clean)}`,
+    )
+    .header("cache-control", "no-store")
+    .send(Buffer.from(bytes));
+}
 
 /** All REST routes under /api plus the change-event WebSocket at /api/events. */
 export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
@@ -179,6 +204,46 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
   api.get("/workspaces/:wsId/objects/:id/srs", (req) => {
     const { wsId, id } = parse(ObjParams, req.params);
     return reviews.unitStates(wsId, id);
+  });
+
+  /* ---------------------------------------------------------- export */
+
+  /** One object as PDF (sheet, deck/vocab card sheets, mind map, quiz) or .apkg (deck, vocab). */
+  api.get("/workspaces/:wsId/objects/:id/export", async (req, reply) => {
+    const { wsId, id } = parse(ObjParams, req.params);
+    const { format } = parse(ExportQuery, req.query);
+    const obj = store.getObject(wsId, id);
+    let bytes: Uint8Array;
+    if (format === "apkg") {
+      if (obj.type !== "deck" && obj.type !== "vocab")
+        throw new ValidationError(`format: only decks and vocab export to Anki, not ${obj.type}`);
+      bytes = exportApkg({
+        objects: [obj],
+        states: new Map([[obj.id, reviews.fullStates(wsId, obj.id)]]),
+      }).bytes;
+    } else {
+      if (!canExportPdf(obj.type))
+        throw new ValidationError(`format: PDF export isn't available for ${obj.type}`);
+      bytes = await exportPdf(obj);
+    }
+    return sendFile(reply, bytes, `${obj.title}.${format}`, format);
+  });
+
+  /** Every deck and vocab list of a workspace in one .apkg (one Anki deck each). */
+  api.get("/workspaces/:wsId/export.apkg", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    const ws = store.getWorkspace(wsId);
+    const objects = store
+      .listObjects(wsId)
+      .filter((o) => o.type === "deck" || o.type === "vocab")
+      .map((o) => store.getObject(wsId, o.id))
+      .filter((o): o is Deck | Vocab => o.type === "deck" || o.type === "vocab");
+    if (objects.length === 0) throw new ValidationError("this workspace has no decks or vocab");
+    const { bytes } = exportApkg({
+      objects,
+      states: new Map(objects.map((o) => [o.id, reviews.fullStates(wsId, o.id)])),
+    });
+    return sendFile(reply, bytes, `${ws.name}.apkg`, "apkg");
   });
 
   api.get("/workspaces/:wsId/due", (req) => {

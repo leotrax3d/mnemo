@@ -41,6 +41,8 @@ interface NoteType {
   name: string;
   cloze: boolean;
   templates: number;
+  /** Field names by position (lower case), when the collection has them. */
+  fields: string[];
 }
 
 interface CardRow {
@@ -103,6 +105,17 @@ function loadNoteTypes(db: Database.Database): Map<number, NoteType> {
   const out = new Map<number, NoteType>();
   if (hasTable(db, "notetypes")) {
     const counts = new Map<number, number>();
+    const names = new Map<number, string[]>();
+    if (hasTable(db, "fields"))
+      for (const r of db.prepare("SELECT ntid, ord, name FROM fields ORDER BY ntid, ord").all() as {
+        ntid: number;
+        ord: number;
+        name: string;
+      }[]) {
+        const list = names.get(r.ntid) ?? [];
+        list[r.ord] = r.name.toLowerCase();
+        names.set(r.ntid, list);
+      }
     for (const r of db.prepare("SELECT ntid, count(*) AS n FROM templates GROUP BY ntid").all() as {
       ntid: number;
       n: number;
@@ -117,19 +130,21 @@ function loadNoteTypes(db: Database.Database): Map<number, NoteType> {
         name: r.name,
         cloze: protoKindIsCloze(r.config),
         templates: counts.get(r.id) ?? 1,
+        fields: names.get(r.id) ?? [],
       });
     return out;
   }
   const row = db.prepare("SELECT models FROM col").get() as { models?: string } | undefined;
   const models = JSON.parse(row?.models || "{}") as Record<
     string,
-    { name?: string; type?: number; tmpls?: unknown[] }
+    { name?: string; type?: number; tmpls?: unknown[]; flds?: { name?: string }[] }
   >;
   for (const [id, m] of Object.entries(models))
     out.set(Number(id), {
       name: m.name ?? "",
       cloze: m.type === 1,
       templates: m.tmpls?.length ?? 1,
+      fields: (m.flds ?? []).map((f) => (f.name ?? "").toLowerCase()),
     });
   return out;
 }
@@ -152,8 +167,25 @@ function loadDecks(db: Database.Database): Map<number, string> {
   return out;
 }
 
+/** Private-use character marking math placeholders (never in real text). */
+const MATH_MARK = String.fromCharCode(0xe000);
+
 export function ankiFieldToMarkdown(html: string, media: { skipped: number }): string {
-  let s = html.replace(/\[sound:[^\]]+\]/g, () => {
+  // MathJax delimiters (Anki) become KaTeX dollars (Mnemo). The TeX is kept out of Turndown,
+  // which would escape its backslashes; HTML entities inside it are decoded.
+  const math: string[] = [];
+  const keep = (tex: string, display: boolean) => {
+    const plain = tex
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&");
+    return `${MATH_MARK}${math.push(display ? `$$${plain}$$` : `$${plain}$`) - 1}${MATH_MARK}`;
+  };
+  let s = html
+    .replace(/\\\((.+?)\\\)/gs, (_m, tex: string) => keep(tex, false))
+    .replace(/\\\[(.+?)\\\]/gs, (_m, tex: string) => keep(tex, true));
+  s = s.replace(/\[sound:[^\]]+\]/g, () => {
     media.skipped++;
     return "";
   });
@@ -167,6 +199,10 @@ export function ankiFieldToMarkdown(html: string, media: { skipped: number }): s
     .replace(/⦃/g, "{{")
     .replace(/⦄/g, "}}")
     .replace(/\\([[\]_*])/g, "$1")
+    .replace(
+      new RegExp(`${MATH_MARK}(\\d+)${MATH_MARK}`, "g"),
+      (_m, i: string) => math[Number(i)] ?? "",
+    )
     .trim();
 }
 
@@ -266,8 +302,18 @@ export function importApkg(bytes: Uint8Array, now = new Date()): AnkiImport {
     let collapsedCloze = 0;
     const decks = new Map<string, AnkiImportedCard[]>();
     for (const n of notes) {
-      const type = types.get(n.mid) ?? { name: "", cloze: false, templates: 1 };
-      const fields = n.flds.split("\u001f").map((f) => ankiFieldToMarkdown(f, media));
+      const type = types.get(n.mid) ?? { name: "", cloze: false, templates: 1, fields: [] };
+      const raw = n.flds.split("\u001f").map((f) => ankiFieldToMarkdown(f, media));
+      // Named fields (Hint, Back Extra) map to Mnemo fields; the rest is positional.
+      const named = (name: string) => {
+        const i = type.fields.indexOf(name);
+        return i > 0 ? i : -1;
+      };
+      const hintAt = named("hint");
+      const backExtraAt = named("back extra");
+      const hint = hintAt > 0 ? raw[hintAt] : undefined;
+      const fields = raw.filter((_f, i) => i !== hintAt && i !== backExtraAt);
+      const backExtra = backExtraAt > 0 ? (raw[backExtraAt] ?? "") : "";
       const cards = byNote.get(n.id) ?? [];
       const front = clip(fields[0] ?? "", () => clipped++);
       if (!front) continue;
@@ -279,8 +325,9 @@ export function importApkg(bytes: Uint8Array, now = new Date()): AnkiImport {
         card = {
           kind: "cloze",
           front,
-          back: "",
+          back: clip(backExtra, () => clipped++),
           ...(rest.length ? { extra: clip(rest.join("\n\n"), () => clipped++) } : {}),
+          ...(hint ? { hint: hint.slice(0, 500) } : {}),
         };
         if (cards.length > 1) collapsedCloze++;
       } else {
@@ -293,6 +340,7 @@ export function importApkg(bytes: Uint8Array, now = new Date()): AnkiImport {
           front,
           back,
           ...(extra ? { extra: clip(extra, () => clipped++) } : {}),
+          ...(hint ? { hint: hint.slice(0, 500) } : {}),
         };
       }
       const states: AnkiUnitState[] = [];
