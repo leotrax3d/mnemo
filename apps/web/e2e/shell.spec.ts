@@ -28,7 +28,7 @@ for (const scheme of ["light", "dark"] as const) {
           "page",
         );
         await expect(nav.getByRole("button", { name: "Chat" })).not.toHaveAttribute("aria-current");
-        await expect(page.getByText("No reviews yet")).toBeVisible();
+        await expect(page.getByTestId("streak")).toHaveText("5 days");
       } else {
         await expect(page.getByRole("complementary", { name: "Workspaces" })).toBeVisible();
         await expect(page.getByRole("button", { name: "Biology" })).toBeVisible();

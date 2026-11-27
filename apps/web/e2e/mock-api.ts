@@ -12,6 +12,36 @@ export interface MockApi {
   reviews: { itemId: string; direction: string; grade: string }[];
   /** Item patch requests: method + body. */
   patches: { method: string; body: unknown }[];
+  /** POST /tutor bodies. */
+  tutorCalls: { objectId: string; itemId: string; answer?: string; provider?: string }[];
+}
+
+/** Stats overview: 12 weeks with a few active days, a 5-day streak; `reviewed` counts today. */
+export function overview(reviewed: number, cards: number) {
+  const start = Date.UTC(2026, 8, 4); // 84 days ending 2026-11-26
+  const heatmap = Array.from({ length: 84 }, (_, i) => {
+    const day = new Date(start + i * 86_400_000).toISOString().slice(0, 10);
+    return { day, reviews: i === 83 ? reviewed : i % 3 === 0 ? (i % 7) * 4 : 0 };
+  });
+  const due = Math.max(0, cards - reviewed);
+  return {
+    streak: 5,
+    bestStreak: 19,
+    today: { due: 0, newCount: due, reviewed },
+    retention: 0.91,
+    heatmap,
+    forecast: heatmap.slice(-7).map((d, i) => ({ day: d.day, due: [due, 4, 0, 7, 2, 0, 9][i] })),
+    workspaces: [
+      {
+        id: "ws1",
+        name: "Biology",
+        color: "emerald",
+        due: 0,
+        newCount: due,
+        reviewedToday: reviewed,
+      },
+    ],
+  };
 }
 
 /** A three-card deck for review tests. */
@@ -92,6 +122,7 @@ export async function mockApi(
   const objects: (typeof DECK)[] = opts.withDeck || opts.deck ? [deck] : [];
   const reviews: MockApi["reviews"] = [];
   const patches: MockApi["patches"] = [];
+  const tutorCalls: MockApi["tutorCalls"] = [];
   let session: { id: string; title: string } | null = null;
   const entries: unknown[] = [];
 
@@ -181,6 +212,31 @@ export async function mockApi(
       return json({ turnId: "t1" }, 202);
     }
     if (path === "/workspaces/ws1/sessions/s1") return json({ session: sessionDto(), entries });
+    if (path === "/due") {
+      const items = deck.cards.map((c) => ({
+        workspaceId: "ws1",
+        objectId: "deck1",
+        itemId: c.id,
+        direction: "fwd",
+        isNew: true,
+        due: "2026-11-27T09:00:00Z",
+      }));
+      return json({ items, dueCount: 0, newCount: items.length });
+    }
+    if (path === "/stats/overview") return json(overview(reviews.length, deck.cards.length));
+    if (path === "/workspaces/ws1/tutor" && method === "POST") {
+      tutorCalls.push(route.request().postDataJSON() as MockApi["tutorCalls"][number]);
+      const lines = [
+        { type: "text", delta: "Chlorophyll absorbs red and blue light. " },
+        { type: "text", delta: "Why do leaves look green?" },
+        { type: "done" },
+      ];
+      return route.fulfill({
+        status: 200,
+        contentType: "application/x-ndjson",
+        body: lines.map((l) => JSON.stringify(l)).join("\n") + "\n",
+      });
+    }
     return json({ error: `unmocked ${method} ${path}` }, 404);
   });
 
@@ -189,6 +245,7 @@ export async function mockApi(
     sent,
     reviews,
     patches,
+    tutorCalls,
     addDeck: () => void (objects.includes(deck) || objects.push(deck)),
   };
 }

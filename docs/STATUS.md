@@ -104,6 +104,26 @@ Update this file at the end of every work session.
     vocab trainer, quiz, animation). Opt-in: `SHOTS_DIR=<dir>` screenshots, `LIVE=1 MNEMO_PORT=<p>`
     against a real server (passed on the demo seed: review recorded, rename persisted).
 
+- Phase 5: review flow, tutor, stats (see docs/ARCHITECTURE.md -> Tutor and stats)
+  - Review sessions per object, per workspace or across all workspaces (mixed decks + vocab):
+    phone Review tab and desktop sidebar "Review" (with due count) open a scope picker
+    ("All workspaces" + each workspace with due/new counts). Summary: drawn check animation,
+    grade counts, time spent, "Practice weak spots" (MCP prompt -> agent uses `get_weak_items`).
+  - Tutor: Tutor button / T key / "Explain" on the card just graded "Again" -> inline muted box
+    "Tutor" (2-3 sentences + one follow-up question), streamed. Only card, answer and the best
+    source chunk are sent, via a tool-free one-shot session of the active provider (no MCP, no
+    history, nothing persisted). Verified live (2026-11-27, Claude Code 2.1.332, haiku): 2.4 s,
+    ~900 input tokens, scratch dir removed.
+  - Stats page (phone tab, desktop sidebar): streak card (flame, best), Due / Reviewed / Retention
+    tiles, 12-week heatmap in 4 zinc shades (weeks as columns, Monday on top), 7-day forecast,
+    workspace list (tap to review that workspace), "Start review · N cards". Updates live.
+  - Server: `GET /due`, `GET /stats/overview`, `POST /workspaces/:ws/tutor`; providers got
+    `noTools`; cloze helpers moved to core (`unitText`).
+  - Tests: 338 unit (global queue, overview streaks/retention/forecast, tutor route incl. chunk
+    choice, abort and errors, no-tools Claude args, NDJSON reader, heatmap helpers) + 28 Playwright
+    (desktop: stats -> mixed review -> T tutor -> Again -> Explain -> summary -> practice -> live
+    stats; phone: stats, picker, swipe stack with tutor, live stats, no horizontal overflow at 390 px).
+
 ## In progress
 
 -
@@ -121,6 +141,10 @@ Update this file at the end of every work session.
   the ELK chunk is 1.5 MB (lazy, mind maps only) — move it to a Web Worker if layout feels slow.
 - The evals' claude-code runner duplicates the spawn logic; switch it to `@mnemo/providers`.
 - Attachments: the drop zone only lists files; upload + ingest come with Phase 6.
+- Phase 5 leftovers: the vocab trainer's typed answers aren't sent to the tutor yet (it only
+  explains from the review card); the tutor's chunk choice is word overlap over the object's
+  `sourceRefs` (switch to FTS5 once sources are indexed in Phase 6); the gallery has no Stats page
+  (it needs the REST API; covered by Playwright with a mocked API instead).
 - After v0.1 (Phase 7), Phase 8 (one-click install + setup wizard) has top priority, then Phases 9-14
 
 ## Roadmap overview
@@ -178,10 +202,14 @@ Suggested MVP: Phases 0–4 + 2b + 8 + Phase 21 parts 2–5. Build that first, u
   mermaid, react-markdown + remark-gfm + remark-math + rehype-katex (Markdown); all in CLAUDE.md's
   stack except the Markdown pipeline, which is needed to render KaTeX and callouts safely.
 
+- 2026-11-27: The tutor is a one-shot, tool-free provider call streamed as NDJSON over HTTP (not a
+  chat turn): it never appears in chat history and sends only card, answer and one source chunk.
+- 2026-11-27: Stats are global (answers the open question); per-workspace stats stay available at
+  `GET /workspaces/:ws/stats`. Retention = review-phase reviews not graded "again" (30 days).
+
 ## Open questions
 
 - Tool budget: accept ~2,720 real tokens, or drop `validate_only` from create tools / merge
   `list_sources` into `get_source` to reach < 2,500?
 
 - Check Anthropic/OpenAI terms on using a user's local CLI subscription from a third-party open-source app before the public release.
-- Should stats/streaks also be available across all workspaces (global dashboard)? Currently per workspace.

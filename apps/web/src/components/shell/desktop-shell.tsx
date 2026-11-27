@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Sidebar } from "@/components/shell/sidebar";
 import { ChatPanel } from "@/components/shell/chat-panel";
-import { Canvas } from "@/components/shell/canvas";
+import { MainPanel } from "@/components/shell/main-panel";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { t } from "@/i18n";
@@ -52,7 +52,7 @@ function ChatCanvasSplit({
       </ResizablePanel>
       <ResizableHandle />
       <ResizablePanel id="canvas" minSize="30%">
-        <Canvas />
+        <MainPanel />
       </ResizablePanel>
     </ResizablePanelGroup>
   );

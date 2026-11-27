@@ -13,6 +13,7 @@ export function handleServerEvent(e: ServerEvent): void {
     case "workspace.updated":
     case "workspace.deleted":
       void queryClient.invalidateQueries({ queryKey: qk.workspaces });
+      void queryClient.invalidateQueries({ queryKey: qk.overview });
       break;
     case "object.created":
     case "object.updated":
@@ -20,10 +21,12 @@ export function handleServerEvent(e: ServerEvent): void {
     case "object.invalid":
       void queryClient.invalidateQueries({ queryKey: qk.objects(e.workspaceId) });
       void queryClient.invalidateQueries({ queryKey: qk.object(e.workspaceId, e.objectId) });
+      void queryClient.invalidateQueries({ queryKey: qk.overview });
       void queryClient.invalidateQueries({ queryKey: qk.workspaces });
       break;
     case "review.recorded":
       void queryClient.invalidateQueries({ queryKey: qk.srs(e.workspaceId, e.objectId) });
+      void queryClient.invalidateQueries({ queryKey: qk.overview });
       break;
     case "chat.session":
       void queryClient.invalidateQueries({ queryKey: qk.sessions(e.workspaceId) });

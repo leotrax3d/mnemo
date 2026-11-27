@@ -1,4 +1,12 @@
-import { PanelLeftClose, PanelLeftOpen, Plus, Settings } from "lucide-react";
+import {
+  ChartColumn,
+  GalleryVerticalEnd,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { Logo, LogoMark } from "@/components/logo";
 import { ThemeMenu } from "@/components/theme-menu";
@@ -8,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { NewWorkspaceDialog } from "@/components/workspace-dialog";
 import { useActiveWorkspace, useWorkspaces } from "@/hooks/use-data";
+import { useOverview } from "@/hooks/use-review-scope";
 import { t } from "@/i18n";
 import { WORKSPACE_DOT } from "@/lib/objects";
 import { cn } from "@/lib/utils";
@@ -89,6 +98,8 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: 
         )}
       </div>
 
+      <StudyNav collapsed={collapsed} {...(onNavigate ? { onNavigate } : {})} />
+
       <ScrollArea className="min-h-0 flex-1">
         <WorkspaceList collapsed={collapsed} {...(onNavigate ? { onNavigate } : {})} />
       </ScrollArea>
@@ -125,6 +136,66 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: 
       </div>
       <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />
     </aside>
+  );
+}
+
+/** Review (with today's due count) and Stats; the active one shows in the main panel. */
+function StudyNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+  const view = useUiStore((s) => s.mainView);
+  const setView = useUiStore((s) => s.setMainView);
+  const { data } = useOverview();
+  const due = data ? data.today.due : 0;
+  const items: { id: "review" | "stats"; label: string; Icon: LucideIcon; count?: number }[] = [
+    { id: "review", label: t("nav.review"), Icon: GalleryVerticalEnd, count: due },
+    { id: "stats", label: t("nav.stats"), Icon: ChartColumn },
+  ];
+  return (
+    <nav
+      aria-label={t("nav.primary")}
+      className={cn("space-y-0.5 pb-1", collapsed ? "flex flex-col items-center px-2" : "px-3")}
+    >
+      {items.map(({ id, label, Icon, count }) => {
+        const active = view === id;
+        const go = () => {
+          setView(active ? "canvas" : id);
+          onNavigate?.();
+        };
+        return collapsed ? (
+          <Tooltip key={id}>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                className={cn(active && "bg-sidebar-accent")}
+                onClick={go}
+              >
+                <Icon />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right">{label}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <button
+            key={id}
+            type="button"
+            aria-current={active ? "page" : undefined}
+            onClick={go}
+            className={cn(
+              "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:text-muted-foreground",
+              active && "bg-sidebar-accent font-medium",
+            )}
+          >
+            <Icon />
+            <span className="flex-1 truncate">{label}</span>
+            {count ? (
+              <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+            ) : null}
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 

@@ -1,13 +1,13 @@
 import type { Grade, LearningObject } from "@mnemo/core";
 import { Lightbulb } from "lucide-react";
 import { useCallback, useMemo } from "react";
-import { toast } from "sonner";
 import { Markdown } from "@/components/markdown/markdown";
 import { Button } from "@/components/ui/button";
 import { useLayoutMode } from "@/hooks/use-layout-mode";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { useRendererEnv, type AgentRequest } from "../env";
+import { useRendererEnv } from "../env";
+import { ASKED_BEFORE_GRADING, plain, usePracticeWeakSpots } from "./review-helpers";
 import { GRADE_KEYS, useReviewKeys } from "./review-keys";
 import { FaceBadge, MissedRow, ReviewStatus, ReviewTopBar } from "./review-parts";
 import { objectSource, type ReviewSource } from "./review-source";
@@ -15,9 +15,6 @@ import { SwipeReview } from "./swipe-review";
 import { TutorBox } from "./tutor-box";
 import { useReviewQueue, type ReviewQueue } from "./use-review-queue";
 import { useTutor, type TutorControl } from "./use-tutor";
-
-/** Learner's answer sent with a Tutor request made before grading. */
-export const ASKED_BEFORE_GRADING = "not sure yet (asked for help)";
 
 /** Review of one deck or vocab object: a centered card on desktop, a swipe stack on phone. */
 export function ReviewSession({
@@ -32,22 +29,6 @@ export function ReviewSession({
   const onPractice = usePracticeWeakSpots(env.ask);
   return (
     <ReviewRunner title={object.title} source={source} onClose={onClose} onPractice={onPractice} />
-  );
-}
-
-/** "Practice weak spots" for the session summary: asks the agent via the MCP prompt. */
-export function usePracticeWeakSpots(
-  ask: ((req: AgentRequest) => Promise<boolean>) | null,
-): (() => void) | undefined {
-  return useMemo(
-    () =>
-      ask
-        ? () =>
-            void ask({ text: "", action: "practice-weak-spots" }).then(
-              (ok) => ok && toast(t("review.practiceSent")),
-            )
-        : undefined,
-    [ask],
   );
 }
 
@@ -230,12 +211,4 @@ function TutorButton({ onClick, className }: { onClick: () => void; className?: 
       <kbd className="ml-1 font-mono text-[11px] opacity-60">{t("tutor.key")}</kbd>
     </Button>
   );
-}
-
-/** Prompt text without Markdown marks, for one-line contexts. */
-export function plain(md: string): string {
-  return md
-    .replace(/[*_`$>#]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }

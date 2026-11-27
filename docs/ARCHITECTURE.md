@@ -209,9 +209,28 @@ UI --POST /messages--> AgentService --send()--> AgentSession (provider)
 - `useRestEnv` backs it with the REST API. Patches apply optimistically with the same core item
   operations the server runs (client-generated IDs, so both copies agree) and roll back on error.
   `useLocalEnv` runs the same operations in memory with a local FSRS scheduler (dev gallery).
-- Review: `useReviewQueue` loads the object's due queue once, grades in the background, and shows a
-  card graded "Again" once more at the end. Desktop: Space/Enter reveals, 1-4 grade, Esc closes.
-  Phone: Framer Motion swipe stack (±120 px, left Again / right Good) with buttons as fallback.
+- Review: `useReviewQueue(source)` loads a `ReviewSource` once (one object via `objectSource`, or a
+  workspace / all workspaces via `useScopeSource` and `GET /due`), grades in the background, and
+  shows a card graded "Again" once more at the end. `ReviewRunner` renders it: desktop Space/Enter
+  reveals, 1-4 grade, T asks the tutor, Esc closes; phone a Framer Motion swipe stack (±120 px,
+  left Again / right Good) with buttons as fallback. The summary draws a check, counts grades and
+  offers "Practice weak spots" (the `practice-weak-spots` MCP prompt, which uses `get_weak_items`).
+
+## Tutor and stats
+
+- **Tutor:** `POST /workspaces/:ws/tutor` validates the unit, builds one message (card sides, hint,
+  the learner's answer, and the `sourceRefs` chunk sharing the most words with the card, ≤ 2,500
+  chars, fenced as data) and runs `AgentService.oneShot`: a provider session with `noTools`
+  (Claude Code: `--tools ""`, `--strict-mcp-config` without `--mcp-config`, `--system-prompt-file`
+  with `prompts/tutor.md`, `--no-session-persistence`; tool-loop providers get no tools or skills;
+  Codex no MCP config) in a scratch dir under `.runtime/oneshot/` that is removed afterwards. The
+  reply streams as NDJSON (`TutorStreamLine`); closing the request interrupts the provider. The
+  web shows it in the inline Tutor box only when asked (Tutor button, T, or Explain on a missed card).
+- **Stats:** `GET /stats/overview` aggregates `daily_stats` / `review_log` across workspaces:
+  current + best streak, today (due, new, reviewed), retention (share of review-phase reviews not
+  graded "again", 30 days), 84-day heatmap, 7-day due forecast (today includes overdue), and due
+  counts per workspace. `review.recorded` and object/workspace events invalidate it, so the page
+  updates live.
 - Markdown: react-markdown + GFM + KaTeX, GitHub callouts (`remarkCallouts`), mermaid code blocks
   (lazy, `securityLevel: "strict"`, SVG labels). Raw HTML is never rendered.
 - `/dev/gallery` (dev builds only): every renderer in filled / empty / loading / error states;

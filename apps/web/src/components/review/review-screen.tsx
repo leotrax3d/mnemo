@@ -1,0 +1,149 @@
+import { CircleAlert, GalleryVerticalEnd, Layers } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
+import { usePracticeWeakSpots } from "@/components/renderers/review/review-helpers";
+import { ReviewRunner } from "@/components/renderers/review/review-session";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAgentSend } from "@/hooks/use-agent-send";
+import { useActiveWorkspace } from "@/hooks/use-data";
+import { useOverview, useScopeSource } from "@/hooks/use-review-scope";
+import { t } from "@/i18n";
+import { WORKSPACE_DOT } from "@/lib/objects";
+import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui";
+
+/** Review tab / view: pick all workspaces or one, then run a mixed deck + vocab session. */
+export function ReviewScreen({ className }: { className?: string }) {
+  const run = useUiStore((s) => s.reviewRun);
+  const start = useUiStore((s) => s.startReview);
+  if (run) return <MixedSession scope={run.scope} onClose={() => start(null)} />;
+  return <ReviewPicker className={className} />;
+}
+
+function MixedSession({ scope, onClose }: { scope: string | null; onClose: () => void }) {
+  const source = useScopeSource(scope);
+  const { data } = useOverview();
+  const { workspace } = useActiveWorkspace();
+  const { send, ready } = useAgentSend(scope ?? workspace?.id);
+  const onPractice = usePracticeWeakSpots(ready ? send : null);
+  const title =
+    scope === null
+      ? t("review.allWorkspaces")
+      : (data?.workspaces.find((w) => w.id === scope)?.name ?? t("review.title"));
+  return (
+    <ReviewRunner
+      title={title}
+      source={source}
+      onClose={onClose}
+      onPractice={onPractice}
+      emptyText={t("review.nothingDueAll")}
+    />
+  );
+}
+
+function ReviewPicker({ className }: { className?: string | undefined }) {
+  const { data, isLoading, error, refetch } = useOverview();
+  const start = useUiStore((s) => s.startReview);
+
+  return (
+    <div className={cn("mx-auto w-full max-w-xl space-y-5", className)} data-testid="review-picker">
+      {isLoading ? (
+        <div className="space-y-3" aria-busy="true">
+          <Skeleton className="h-20 rounded-xl" />
+          <Skeleton className="h-14 rounded-xl" />
+          <Skeleton className="h-14 rounded-xl" />
+        </div>
+      ) : error || !data ? (
+        <EmptyState
+          icon={CircleAlert}
+          title={t("review.errorTitle")}
+          description={error?.message ?? ""}
+          action={
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              {t("common.retry")}
+            </Button>
+          }
+        />
+      ) : data.workspaces.length === 0 ? (
+        <EmptyState
+          icon={GalleryVerticalEnd}
+          title={t("review.emptyTitle")}
+          description={t("stats.noWorkspaces")}
+        />
+      ) : (
+        <>
+          <ScopeButton
+            label={t("review.allWorkspaces")}
+            due={data.today.due}
+            fresh={data.today.newCount}
+            onStart={() => start({ scope: null })}
+            primary
+          />
+          <ul className="space-y-2" aria-label={t("stats.workspaces")}>
+            {data.workspaces.map((w) => (
+              <li key={w.id}>
+                <ScopeButton
+                  label={w.name}
+                  dot={WORKSPACE_DOT[w.color] ?? "bg-zinc-400"}
+                  due={w.due}
+                  fresh={w.newCount}
+                  onStart={() => start({ scope: w.id })}
+                />
+              </li>
+            ))}
+          </ul>
+          {data.today.due + data.today.newCount === 0 && (
+            <EmptyState
+              icon={Layers}
+              title={t("review.emptyTitle")}
+              description={t("review.emptyBody")}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ScopeButton({
+  label,
+  dot,
+  due,
+  fresh,
+  onStart,
+  primary = false,
+}: {
+  label: string;
+  dot?: string;
+  due: number;
+  fresh: number;
+  onStart: () => void;
+  primary?: boolean;
+}) {
+  const total = due + fresh;
+  return (
+    <div
+      className={cn(
+        "flex min-h-14 items-center gap-3 rounded-xl border p-3 pl-4",
+        primary && "bg-card p-4",
+      )}
+    >
+      {dot && <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />}
+      <div className="min-w-0 flex-1">
+        <p className={cn("truncate text-sm font-medium", primary && "text-base")}>{label}</p>
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {t("review.queueMeta", { due, new: fresh })}
+        </p>
+      </div>
+      <Button
+        variant={primary ? "default" : "outline"}
+        className="h-11 shrink-0 sm:h-9"
+        disabled={total === 0}
+        onClick={onStart}
+        aria-label={t("review.startScope", { name: label })}
+      >
+        {t("review.start")}
+      </Button>
+    </div>
+  );
+}

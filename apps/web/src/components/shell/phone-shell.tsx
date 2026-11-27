@@ -13,6 +13,8 @@ import { Logo } from "@/components/logo";
 import { Canvas } from "@/components/shell/canvas";
 import { ChatPanel } from "@/components/shell/chat-panel";
 import { WorkspaceList } from "@/components/shell/sidebar";
+import { ReviewScreen } from "@/components/review/review-screen";
+import { StatsPage } from "@/components/stats/stats-page";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
 import { NewWorkspaceDialog } from "@/components/workspace-dialog";
@@ -66,20 +68,12 @@ export function PhoneShell() {
             {tab === "library" && <LibraryScreen />}
             {tab === "review" && (
               <Screen title={t("review.title")}>
-                <EmptyState
-                  icon={GalleryVerticalEnd}
-                  title={t("review.emptyTitle")}
-                  description={t("review.emptyBody")}
-                />
+                <ReviewScreen />
               </Screen>
             )}
             {tab === "stats" && (
               <Screen title={t("stats.title")}>
-                <EmptyState
-                  icon={ChartColumn}
-                  title={t("stats.emptyTitle")}
-                  description={t("stats.emptyBody")}
-                />
+                <StatsPage />
               </Screen>
             )}
           </>

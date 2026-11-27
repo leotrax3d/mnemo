@@ -3,6 +3,10 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type MobileTab = "chat" | "library" | "review" | "stats";
+/** Desktop/tablet right panel: open objects, a review session, or stats. */
+export type MainView = "canvas" | "review" | "stats";
+/** A running mixed review: all workspaces (null) or one workspace id. */
+export type ReviewRun = { scope: string | null } | null;
 
 export interface CanvasTabs {
   ids: string[];
@@ -22,6 +26,11 @@ interface UiState {
   settingsOpen: boolean;
   /** Phone: an object opened from a chip shows full screen. */
   phoneObjectOpen: boolean;
+  mainView: MainView;
+  reviewRun: ReviewRun;
+  setMainView: (v: MainView) => void;
+  /** Starts (or ends, with null) a mixed review and shows it. */
+  startReview: (run: ReviewRun) => void;
   toggleSidebar: () => void;
   setMobileTab: (tab: MobileTab) => void;
   setWorkspace: (id: string | null) => void;
@@ -60,13 +69,24 @@ export const useUiStore = create<UiState>()(
       nextChat: null,
       settingsOpen: false,
       phoneObjectOpen: false,
+      mainView: "canvas",
+      reviewRun: null,
+      setMainView: (mainView) => set({ mainView }),
+      startReview: (reviewRun) =>
+        set(
+          reviewRun
+            ? { reviewRun, mainView: "review", mobileTab: "review", phoneObjectOpen: false }
+            : { reviewRun },
+        ),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setMobileTab: (mobileTab) => set({ mobileTab, phoneObjectOpen: false }),
-      setWorkspace: (activeWorkspaceId) => set({ activeWorkspaceId, phoneObjectOpen: false }),
+      setWorkspace: (activeWorkspaceId) =>
+        set({ activeWorkspaceId, phoneObjectOpen: false, mainView: "canvas" }),
       openObject: (ws, id) =>
         set((s) => ({
           tabs: { ...s.tabs, [ws]: withOpened(s.tabs[ws], id) },
           phoneObjectOpen: true,
+          mainView: "canvas",
         })),
       closeObject: (ws, id) =>
         set((s) => ({ tabs: { ...s.tabs, [ws]: withClosed(s.tabs[ws], id) } })),
