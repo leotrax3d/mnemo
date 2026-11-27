@@ -42,13 +42,14 @@ const RETRYABLE = new Set(["EPERM", "EACCES", "EBUSY"]);
  * Writes `data` to a temp file in the same directory, fsyncs it, then renames it over `file`.
  * Readers (and sync tools) only ever see the old or the new full content.
  */
-export function writeFileAtomic(file: string, data: string): void {
+export function writeFileAtomic(file: string, data: string | Uint8Array): void {
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = path.join(dir, `.${path.basename(file)}.${randomBytes(4).toString("hex")}.tmp`);
   const fd = fs.openSync(tmp, "w");
   try {
-    fs.writeFileSync(fd, data, "utf8");
+    if (typeof data === "string") fs.writeFileSync(fd, data, "utf8");
+    else fs.writeFileSync(fd, data);
     fs.fsyncSync(fd);
   } finally {
     fs.closeSync(fd);

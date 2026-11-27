@@ -5,7 +5,10 @@ import {
   GlobalDueQuery,
   IdSchema,
   ImportTextSourceBody,
+  IngestTextBody,
+  IngestUrlBody,
   ListObjectsQuery,
+  MAX_UPLOAD_BYTES,
   RemoveItemsBody,
   ReviewBody,
   SearchQuery,
@@ -14,6 +17,8 @@ import {
   TutorBody,
   UpdateItemsBody,
   UpdateWorkspaceBody,
+  UploadQuery,
+  ValidationError,
   WeakQuery,
 } from "@mnemo/core";
 import type { FastifyInstance } from "fastify";
@@ -120,6 +125,48 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
     const { wsId, id } = parse(ObjParams, req.params);
     const { chunk } = parse(SourceChunkQuery, req.query);
     return chunk === undefined ? sources.overview(wsId, id) : sources.chunk(wsId, id, chunk);
+  });
+
+  /* ---------------------------------------------------------- ingest */
+
+  // Uploads are raw bytes (no multipart): `?name=` carries the file name.
+  api.addContentTypeParser(
+    "application/octet-stream",
+    { parseAs: "buffer", bodyLimit: MAX_UPLOAD_BYTES },
+    (_req, body, done) => done(null, body),
+  );
+
+  api.post("/workspaces/:wsId/ingest/upload", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    const q = parse(UploadQuery, req.query);
+    if (!Buffer.isBuffer(req.body))
+      throw new ValidationError("body: send the file as application/octet-stream");
+    const job = ctx.ingest.upload(wsId, q.name, new Uint8Array(req.body), q.sessionId);
+    return reply.status(202).send(job);
+  });
+
+  api.post("/workspaces/:wsId/ingest/url", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    const body = parse(IngestUrlBody, req.body);
+    return reply.status(202).send(ctx.ingest.url(wsId, body.url, body.sessionId));
+  });
+
+  api.post("/workspaces/:wsId/ingest/text", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    const body = parse(IngestTextBody, req.body);
+    return reply.status(202).send(ctx.ingest.text(wsId, body.text, body.title, body.sessionId));
+  });
+
+  api.get("/workspaces/:wsId/ingest", (req) => ctx.ingest.list(parse(WsParams, req.params).wsId));
+
+  api.get("/workspaces/:wsId/ingest/:id", (req) => {
+    const { wsId, id } = parse(ObjParams, req.params);
+    return ctx.ingest.get(wsId, id);
+  });
+
+  api.post("/workspaces/:wsId/ingest/:id/cancel", (req) => {
+    const { wsId, id } = parse(ObjParams, req.params);
+    return ctx.ingest.cancel(wsId, id);
   });
 
   /* ---------------------------------------------------------- reviews, stats, search */

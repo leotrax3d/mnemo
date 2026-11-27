@@ -3,6 +3,7 @@ import type { FSWatcher } from "chokidar";
 import path from "node:path";
 import { AgentService, type ProvidersFactory } from "./agents/service.js";
 import { EventBus } from "./events.js";
+import { IngestService, type IngestServiceOptions } from "./ingest/service.js";
 import { ReviewService } from "./reviews.js";
 import { openDb, type Db } from "./storage/db.js";
 import { SessionIndex } from "./storage/sessions.js";
@@ -18,6 +19,9 @@ export interface ContextOptions {
   scheduler?: SchedulerOptions;
   /** Replace the real agent providers (tests). */
   providers?: ProvidersFactory;
+  /** Replace the ingest transcriber and fetch (tests). */
+  transcriber?: IngestServiceOptions["transcriber"];
+  fetch?: IngestServiceOptions["fetch"];
 }
 
 /** Everything a running server needs, wired together. */
@@ -30,6 +34,7 @@ export interface AppContext {
   reviews: ReviewService;
   sessions: SessionIndex;
   agents: AgentService;
+  ingest: IngestService;
   loadReport: LoadReport;
   close(): Promise<void>;
 }
@@ -58,7 +63,18 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     sessions,
     bus,
     now,
+    sources,
     ...(opts.providers ? { providers: opts.providers } : {}),
+  });
+  const ingest = new IngestService({
+    store,
+    sources,
+    reviews,
+    agents,
+    bus,
+    now,
+    ...(opts.transcriber ? { transcriber: opts.transcriber } : {}),
+    ...(opts.fetch ? { fetch: opts.fetch } : {}),
   });
   let watcher: FSWatcher | null = null;
   if (opts.watch !== false) {
@@ -73,8 +89,10 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     reviews,
     sessions,
     agents,
+    ingest,
     loadReport,
     async close() {
+      await ingest.close();
       await agents.close();
       await watcher?.close();
       db.close();

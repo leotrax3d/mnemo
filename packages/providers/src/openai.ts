@@ -21,6 +21,12 @@ export const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
 type OpenAiMessage =
   | { role: "system" | "user"; content: string }
   | {
+      role: "user";
+      content: (
+        { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+      )[];
+    }
+  | {
       role: "assistant";
       content: string | null;
       tool_calls?: {
@@ -54,8 +60,20 @@ export function toOpenAiMessages(
 ): OpenAiMessage[] {
   const out: OpenAiMessage[] = [{ role: "system", content: system }];
   for (const m of messages) {
-    if (m.role === "user") out.push({ role: "user", content: m.text });
-    else if (m.role === "assistant") {
+    if (m.role === "user") {
+      if (m.images?.length) {
+        out.push({
+          role: "user",
+          content: [
+            ...m.images.map((img) => ({
+              type: "image_url" as const,
+              image_url: { url: `data:${img.mediaType};base64,${img.data}` },
+            })),
+            { type: "text" as const, text: m.text },
+          ],
+        });
+      } else out.push({ role: "user", content: m.text });
+    } else if (m.role === "assistant") {
       out.push({
         role: "assistant",
         content: m.text || null,

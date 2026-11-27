@@ -261,7 +261,13 @@ export class CodexSession implements AgentSession {
           : msg.text;
         const res = await this.#request("turn/start", {
           threadId: this.#threadId,
-          input: [{ type: "text", text, textElements: [] }],
+          input: [
+            ...(msg.images ?? []).map((img) => ({
+              type: "image",
+              url: `data:${img.mediaType};base64,${img.data}`,
+            })),
+            { type: "text", text, textElements: [] },
+          ],
         });
         this.#turnId = (res.turn as { id?: string } | undefined)?.id;
       } catch (err) {

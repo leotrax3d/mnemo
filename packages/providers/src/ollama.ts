@@ -23,6 +23,8 @@ interface OllamaMessage {
   content: string;
   tool_calls?: { function: { name: string; arguments: unknown } }[];
   tool_name?: string;
+  /** Base64 images (vision models). */
+  images?: string[];
 }
 
 interface OllamaChunk {
@@ -39,7 +41,12 @@ export function toOllamaMessages(
 ): OllamaMessage[] {
   const out: OllamaMessage[] = [{ role: "system", content: system }];
   for (const m of messages) {
-    if (m.role === "user") out.push({ role: "user", content: m.text });
+    if (m.role === "user")
+      out.push({
+        role: "user",
+        content: m.text,
+        ...(m.images?.length ? { images: m.images.map((i) => i.data) } : {}),
+      });
     else if (m.role === "assistant") {
       out.push({
         role: "assistant",

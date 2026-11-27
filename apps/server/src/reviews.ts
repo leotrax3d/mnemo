@@ -113,6 +113,45 @@ export class ReviewService {
     return parsed.success ? parsed.data : null;
   }
 
+  /**
+   * Stores imported scheduling (Anki) for units of one object. No review log or daily stats
+   * are written: those would invent review history that never happened in Mnemo.
+   */
+  importStates(
+    wsId: string,
+    objectId: string,
+    states: readonly { itemId: string; direction: Direction; state: SrsState }[],
+  ): number {
+    const obj = this.#store.getObject(wsId, objectId);
+    const units = new Set(reviewUnits(obj).map((u) => `${u.itemId}:${u.direction}`));
+    const at = this.#now().toISOString();
+    const insert = this.#db.prepare(
+      `INSERT INTO review_state (workspace_id, object_id, item_id, direction, due, phase, state, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(workspace_id, object_id, item_id, direction) DO UPDATE SET
+         due = excluded.due, phase = excluded.phase, state = excluded.state, updated_at = excluded.updated_at`,
+    );
+    let n = 0;
+    this.#db.transaction(() => {
+      for (const s of states) {
+        if (!units.has(`${s.itemId}:${s.direction}`)) continue;
+        const state = SrsStateSchema.parse(s.state);
+        insert.run(
+          wsId,
+          obj.id,
+          s.itemId,
+          s.direction,
+          state.due,
+          state.phase,
+          JSON.stringify(state),
+          at,
+        );
+        n++;
+      }
+    })();
+    return n;
+  }
+
   /** Grades one unit, stores the new FSRS state and appends to the review log. */
   record(wsId: string, input: ReviewInput): ReviewResult {
     const obj = this.#store.getObject(wsId, input.objectId);

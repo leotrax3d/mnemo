@@ -131,6 +131,16 @@ describe("claude-code mapping", () => {
     expect(line.message.content[0]?.text).toContain("- a.pdf");
   });
 
+  it("puts images before the text as base64 blocks", () => {
+    const line = JSON.parse(
+      userLine({ text: "Transcribe", images: [{ mediaType: "image/png", data: "QUJD" }] }),
+    ) as { message: { content: Record<string, unknown>[] } };
+    expect(line.message.content).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "QUJD" } },
+      { type: "text", text: "Transcribe" },
+    ]);
+  });
+
   it("maps deltas, mnemo tool calls, results and the final result", () => {
     const st: ClaudeMapState = { ownCalls: new Set() };
     expect(mapClaudeLine({ type: "system", subtype: "init", session_id: "S" }, st).events).toEqual(
@@ -475,6 +485,28 @@ describe("backend message conversion", () => {
       { role: "assistant", text: "ok", toolCalls: [], raw },
     ]);
     expect(msgs[1]?.content).toBe(raw);
+  });
+
+  it("sends images in each backend's own format", () => {
+    const withImage: LoopMessage[] = [
+      { role: "user", text: "Read this", images: [{ mediaType: "image/jpeg", data: "QUJD" }] },
+    ];
+    expect(toAnthropicMessages(withImage)[0]?.content).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "QUJD" } },
+      { type: "text", text: "Read this" },
+    ]);
+    expect(toOpenAiMessages("S", withImage)[1]).toEqual({
+      role: "user",
+      content: [
+        { type: "image_url", image_url: { url: "data:image/jpeg;base64,QUJD" } },
+        { type: "text", text: "Read this" },
+      ],
+    });
+    expect(toOllamaMessages("S", withImage)[1]).toEqual({
+      role: "user",
+      content: "Read this",
+      images: ["QUJD"],
+    });
   });
 
   it("openai and ollama use their own tool message shapes", () => {

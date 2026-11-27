@@ -281,6 +281,56 @@ describe("agent sessions", () => {
     });
   });
 
+  it("attached sources reach the agent as summary + chunk index, never as full text", async () => {
+    const body = Array.from(
+      { length: 12 },
+      (_, i) => `## Part ${i}\n\n${`Fact ${i} about osmosis and membranes. `.repeat(60)}`,
+    ).join("\n\n");
+    const src = server.ctx.sources.create(ws, {
+      title: "Osmosis notes",
+      kind: "markdown",
+      markdown: `# Osmosis\n\nOsmosis moves water across membranes.\n\n${body}`,
+    });
+    const sid = (
+      await call<SessionDto>("POST", `/workspaces/${ws}/sessions`, { provider: "claude-code" })
+    ).data.id;
+    const done = idle(sid);
+    const res = await call("POST", `/workspaces/${ws}/sessions/${sid}/messages`, {
+      text: "",
+      sources: [src.id],
+      action: { name: "make-flashcards" },
+    });
+    expect(res.status).toBe(202);
+    await done;
+    const text = ctl.sent[0]?.text ?? "";
+    expect(text).toMatch(/^Create flashcards\./);
+    expect(text).toContain(`<source id="${src.id}" title="Osmosis notes"`);
+    expect(text).toContain("Summary: Osmosis moves water across membranes.");
+    expect(text).toMatch(/Chunks: 0 Osmosis \| 1 Part/);
+    expect(text).not.toContain("Fact 5 about osmosis");
+    // Far smaller than the source itself.
+    expect(text.length).toBeLessThan(src.chars / 5);
+    const detail = (await call<SessionDetail>("GET", `/workspaces/${ws}/sessions/${sid}`)).data;
+    expect(detail.entries[0]).toMatchObject({
+      kind: "user",
+      sources: [{ id: src.id, title: "Osmosis notes", kind: "markdown" }],
+    });
+    expect(detail.session.title).toBe("make flashcards");
+
+    const missing = await call<{ error: string }>(
+      "POST",
+      `/workspaces/${ws}/sessions/${sid}/messages`,
+      {
+        text: "hi",
+        sources: ["nosuchsrc1"],
+      },
+    );
+    expect(missing).toEqual({
+      status: 404,
+      data: { error: 'sources: source "nosuchsrc1" not found' },
+    });
+  });
+
   it("validates input, renames and deletes sessions", async () => {
     expect((await call("POST", `/workspaces/${ws}/sessions`, { provider: "nope" })).status).toBe(
       400,

@@ -200,6 +200,8 @@ export type ChatEvent =
       sessionId: string;
       turnId: string;
       status: "running" | "idle";
+      /** Tokens of the finished turn (idle only), when the provider reports them. */
+      usage?: { input: number; output: number };
     }
   | {
       kind: "chat.event";

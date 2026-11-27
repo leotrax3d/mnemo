@@ -98,7 +98,11 @@ export function userLine(msg: SendMessage): string {
   if (msg.attachments?.length) {
     text += `\n\nAttached files (read them with Read):\n${msg.attachments.map((a) => `- ${a}`).join("\n")}`;
   }
-  return `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text }] } })}\n`;
+  const images = (msg.images ?? []).map((img) => ({
+    type: "image",
+    source: { type: "base64", media_type: img.mediaType, data: img.data },
+  }));
+  return `${JSON.stringify({ type: "user", message: { role: "user", content: [...images, { type: "text", text }] } })}\n`;
 }
 
 interface ClaudeUsage {

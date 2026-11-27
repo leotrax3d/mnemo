@@ -33,7 +33,16 @@ export function toAnthropicMessages(messages: readonly LoopMessage[]): Beta[] {
   const out: Beta[] = [];
   for (const m of messages) {
     if (m.role === "user") {
-      out.push({ role: "user", content: [{ type: "text", text: m.text }] });
+      out.push({
+        role: "user",
+        content: [
+          ...(m.images ?? []).map((img) => ({
+            type: "image" as const,
+            source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
+          })),
+          { type: "text", text: m.text },
+        ],
+      });
     } else if (m.role === "assistant") {
       const content: BetaBlock[] = Array.isArray(m.raw)
         ? (m.raw as BetaBlock[])

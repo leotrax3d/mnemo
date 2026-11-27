@@ -12,6 +12,8 @@ import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Progress, Transcriber, TranscribeResult } from "./types.js";
 
 type PdfJs = typeof PdfJsModule;
+/** pdf.js render parameters; its canvas types are DOM types, @napi-rs/canvas stands in. */
+type RenderParams = Parameters<PDFPageProxy["render"]>[0];
 let pdfjsPromise: Promise<PdfJs> | null = null;
 function pdfjs(): Promise<PdfJs> {
   pdfjsPromise ??= import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -107,14 +109,17 @@ function bodySize(pages: Line[][]): number {
   return best;
 }
 
-/** Lines repeated at the top or bottom of most pages (running headers, footers). */
-function boilerplate(pages: Line[][]): Set<string> {
+/**
+ * Lines repeated at the top or bottom of most pages (running headers, footers). Only short lines
+ * in body size or smaller count: a bigger line is a heading, even when it repeats ("Chapter N").
+ */
+function boilerplate(pages: Line[][], body: number): Set<string> {
   const counts = new Map<string, number>();
   const norm = (t: string) => t.replace(/\d+/g, "#").toLowerCase();
   for (const lines of pages) {
     const edge = new Set(
       [...lines.slice(0, 2), ...lines.slice(-2)]
-        .filter((l) => l.text.length <= 60)
+        .filter((l) => l.text.length <= 60 && l.size <= body * 1.15)
         .map((l) => norm(l.text)),
     );
     for (const t of edge) counts.set(t, (counts.get(t) ?? 0) + 1);
@@ -177,8 +182,8 @@ async function renderPage(page: PDFPageProxy): Promise<Uint8Array> {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({
-    canvas: canvas as unknown as HTMLCanvasElement,
-    canvasContext: ctx as unknown as CanvasRenderingContext2D,
+    canvas: canvas as unknown as RenderParams["canvas"],
+    canvasContext: ctx as unknown as RenderParams["canvasContext"],
     viewport,
   }).promise;
   return new Uint8Array(canvas.toBuffer("image/png"));
@@ -247,7 +252,7 @@ export async function extractPdf(data: Uint8Array, opts: PdfOptions = {}): Promi
     }
 
     const body = bodySize(pageLines.filter((_, i) => !scanned.includes(i + 1)));
-    const drop = boilerplate(pageLines);
+    const drop = boilerplate(pageLines, body);
     const out: string[] = [];
     const ocr: PdfResult["ocr"] = [];
     const usage = { input: 0, output: 0 };

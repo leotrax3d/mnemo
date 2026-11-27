@@ -230,6 +230,9 @@ importers:
       '@mnemo/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@mnemo/ingest':
+        specifier: workspace:*
+        version: link:../../packages/ingest
       '@mnemo/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp

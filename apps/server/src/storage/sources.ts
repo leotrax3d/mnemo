@@ -4,11 +4,13 @@ import {
   SourceMetaSchema,
   ValidationError,
   chunkMarkdown,
+  extractSummary,
   isId,
   newId,
   toStableJson,
   type SourceChunk,
   type SourceChunkDto,
+  type SourceKind,
   type SourceMeta,
   type SourceOverview,
   type SourceSummary,
@@ -73,6 +75,7 @@ export class SourceStore {
       kind: meta.kind,
       chunks: chunks.length,
       chars: chunks.reduce((n, c) => n + c.text.length, 0),
+      ...(meta.pages ? { pages: meta.pages } : {}),
     };
   }
 
@@ -141,19 +144,66 @@ export class SourceStore {
     wsId: string,
     input: { title: string; text: string; kind: "text" | "markdown" },
   ): SourceSummary {
+    return this.create(wsId, { title: input.title, kind: input.kind, markdown: input.text });
+  }
+
+  /**
+   * Writes a new source folder: the original file (if any), `extracted.md`, `chunks.json`
+   * and `source.json` (written last, so a half-written folder is never listed).
+   */
+  create(wsId: string, input: NewSource): SourceSummary {
+    const chunks = chunkMarkdown(input.markdown);
+    if (chunks.length === 0) throw new ValidationError("text: nothing to import");
+    const file = input.original ? safeFileName(input.original.name) : undefined;
+    const summary = extractSummary(input.markdown);
     const meta = SourceMetaSchema.parse({
       id: newId(),
-      title: input.title,
+      title: input.title.replace(/\s+/g, " ").trim().slice(0, 300) || "Untitled",
       kind: input.kind,
       createdAt: this.#now().toISOString(),
+      ...(file ? { file } : {}),
+      ...(input.url ? { url: input.url } : {}),
+      ...(input.pages ? { pages: input.pages } : {}),
+      ...(input.ocr?.pages.length ? { ocr: input.ocr } : {}),
+      ...(summary ? { summary } : {}),
     });
-    const chunks = chunkMarkdown(input.text);
-    if (chunks.length === 0) throw new ValidationError("text: nothing to import");
     const dir = this.#dir(wsId, meta.id);
     fs.mkdirSync(dir, { recursive: true });
-    writeFileAtomic(path.join(dir, EXTRACTED_FILE), input.text);
+    if (input.original && file) writeFileAtomic(safeJoin(dir, file), input.original.bytes);
+    writeFileAtomic(path.join(dir, EXTRACTED_FILE), input.markdown);
     writeFileAtomic(path.join(dir, CHUNKS_FILE), toStableJson(chunks));
     writeFileAtomic(path.join(dir, META_FILE), toStableJson(meta));
     return this.#summary({ meta, chunks });
   }
+
+  /** Meta (summary, pages) for the chat context block. */
+  meta(wsId: string, id: string): SourceMeta {
+    return this.#get(wsId, id).meta;
+  }
+}
+
+export interface NewSource {
+  title: string;
+  kind: SourceKind;
+  markdown: string;
+  original?: { name: string; bytes: Uint8Array } | undefined;
+  url?: string | undefined;
+  pages?: number | undefined;
+  ocr?: SourceMeta["ocr"] | undefined;
+}
+
+/** Keeps a user file name readable but safe: no separators, no reserved names, ≤ 120 chars. */
+export function safeFileName(name: string): string {
+  const base = [...(name.split(/[\\/]/).pop() ?? "")]
+    .map((c) => (c.charCodeAt(0) < 32 || '<>:"|?*'.includes(c) ? "_" : c))
+    .join("")
+    .replace(/^\.+/, "")
+    .trim();
+  const ext = /\.[A-Za-z0-9]{1,8}$/.exec(base)?.[0] ?? "";
+  let stem = base.slice(0, base.length - ext.length).slice(0, 120 - ext.length) || "original";
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem)) stem = `_${stem}`;
+  // Never collide with Mnemo's own files.
+  if ([META_FILE, CHUNKS_FILE, EXTRACTED_FILE].includes(`${stem}${ext}`.toLowerCase()))
+    stem = `original-${stem}`;
+  return `${stem}${ext}`;
 }

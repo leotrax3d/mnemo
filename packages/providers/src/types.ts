@@ -45,9 +45,17 @@ export interface StartSessionOptions {
   noTools?: boolean | undefined;
 }
 
+/** An inline image for vision requests (scanned pages, photos), base64 without a data: prefix. */
+export interface ImageAttachment {
+  mediaType: "image/png" | "image/jpeg";
+  data: string;
+}
+
 export interface SendMessage {
   text: string;
   attachments?: string[] | undefined;
+  /** Inline images (vision). Only sent to providers with `capabilities.vision`. */
+  images?: ImageAttachment[] | undefined;
   /** UI action (MCP prompt / skill name), used to route the skill for the internal loop. */
   action?: string | undefined;
 }

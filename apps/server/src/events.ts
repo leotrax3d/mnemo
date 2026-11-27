@@ -1,7 +1,7 @@
-import type { ChangeEvent, ChatEvent } from "@mnemo/core";
+import type { ChangeEvent, ChatEvent, IngestJobEvent } from "@mnemo/core";
 
-/** Everything pushed to `/api/events`: file/object changes and live chat turns. */
-export type ServerEvent = ChangeEvent | ChatEvent;
+/** Everything pushed to `/api/events`: file/object changes, live chat turns and ingest jobs. */
+export type ServerEvent = ChangeEvent | ChatEvent | IngestJobEvent;
 export type Listener = (event: ServerEvent) => void;
 
 /** Tiny typed pub/sub for change events. Listener errors never break the emitter. */

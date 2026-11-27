@@ -10,6 +10,7 @@ import type {
   AgentEvent,
   AgentSession,
   HistoryTurn,
+  ImageAttachment,
   SendMessage,
   StartSessionOptions,
 } from "./types.js";
@@ -39,7 +40,7 @@ export interface LoopToolCall {
 
 /** Provider-neutral conversation. `raw` keeps the backend's own assistant content (thinking). */
 export type LoopMessage =
-  | { role: "user"; text: string }
+  | { role: "user"; text: string; images?: ImageAttachment[] }
   | { role: "assistant"; text: string; toolCalls: LoopToolCall[]; raw?: unknown }
   | { role: "tool"; id: string; name: string; text: string; ok: boolean };
 
@@ -110,7 +111,11 @@ export class ToolLoopSession implements AgentSession {
     const text = msg.attachments?.length
       ? `${msg.text}\n\nAttached files:\n${msg.attachments.map((a) => `- ${a}`).join("\n")}`
       : msg.text;
-    this.#messages.push({ role: "user", text });
+    this.#messages.push({
+      role: "user",
+      text,
+      ...(msg.images?.length ? { images: msg.images } : {}),
+    });
     void this.#run(this.#system(msg), abort, out).finally(() => {
       if (this.#abort === abort) this.#abort = null;
       out.end();
