@@ -163,6 +163,31 @@ Update this file at the end of every work session.
   - **Not verified live** (by request, the user tests with real agents): drop a 20-page PDF,
     ask for a deck + mind map, and check the logged tokens.
 
+- Phase 7: export, remote access, release (**v0.1.0**, see docs/ARCHITECTURE.md -> Export,
+  Remote access, Packaging)
+  - `@mnemo/export`: Anki `.apkg` (schema 11, Mnemo note types, stable GUIDs, FSRS state incl.
+    `{s,d}` memory) for decks + vocab, round-trip tested with our importer (which now reads
+    named fields and MathJax); PDFs for sheets, duplex card sheets (decks/vocab), mind maps
+    (SVG -> PDF) and quizzes with answer key, in vendored Geist. Export menu on every object;
+    `GET .../objects/:id/export?format=pdf|apkg`, `GET .../export.apkg`.
+  - Remote access (opt-in, Settings -> Remote access or `MNEMO_HOST`/`MNEMO_REMOTE=1`):
+    argon2id password or one-time pairing codes -> HttpOnly SameSite=Strict cookie (Secure over
+    HTTPS), CSRF header on writes, same-origin check incl. WebSocket, rate limit, device list
+    with sign-out, `MNEMO_PASSWORD` for headless. This machine needs no login. URL ingest now
+    blocks private/LAN addresses on every redirect hop.
+  - Packaging: `mnemo` CLI (`bin/mnemo.mjs`), server serves the built web app (one port),
+    `pnpm start`, `pnpm release:build` -> npm package `mnemo-app` (tarball installed into an
+    empty folder and checked: health, web, SPA, PDF/apkg export). Dockerfile + compose.yaml.
+    PWA: apple-touch-icon added (manifest icons and offline shell were already there).
+  - Docs: README (screenshots + swipe GIF in docs/media), user guide, remote-access guide
+    (NetBird/Tailscale, Caddy/nginx HTTPS, Syncthing/Nextcloud), provider guides, INSTALL.
+  - Tests: unit tests for export, net guard, remote auth (local/proxy/rebinding, login, CSRF,
+    origin, Secure, rate limit, pairing, revoke, bearer), static serving; Playwright for login,
+    Remote access settings and Export menu; `pnpm e2e:smoke`: workspace -> PDF -> deck + mind
+    map -> review -> stats on the real server with a scripted fake Ollama.
+  - **Not verified:** Docker image build (Docker daemon was not running), npm publish (not done:
+    `cd release/mnemo-app && npm publish`), live agent runs (by request, the user tests them).
+
 ## In progress
 
 -
@@ -185,11 +210,14 @@ Update this file at the end of every work session.
   a few hundred tokens; the rest is the system prompt, skill, tools and the ~800-token chunks
   the agent pulls. Also try a scanned PDF and
   a board photo (vision tokens appear in the "ingest done" line).
+- Phase 7 leftovers: build and run the Docker image once; publish `mnemo-app` to npm; no
+  workspace-level "Export all to Anki" button yet (route exists); PDFs print math and mermaid as
+  source; remote access setting needs a restart to apply.
 - Phase 6 leftovers: Anki media (images/audio) isn't imported; cloze notes with several
   deletions become one card; ingest jobs are in memory only (a restart forgets finished jobs,
   the sources stay); YouTube without yt-dlp depends on the watch page format; the tutor still
   picks chunks by word overlap (FTS5 over sources is still open); URL ingest doesn't block
-  private/LAN addresses yet (fine on loopback, needed before LAN access in Phase 7).
+  private/LAN addresses (done in Phase 7).
 - Phase 5 leftovers: the vocab trainer's typed answers aren't sent to the tutor yet (it only
   explains from the review card); the tutor's chunk choice is word overlap over the object's
   `sourceRefs` (switch to FTS5 once sources are indexed in Phase 6); the gallery has no Stats page
@@ -265,6 +293,12 @@ Suggested MVP: Phases 0–4 + 2b + 8 + Phase 21 parts 2–5. Build that first, u
 - 2026-11-27: New deps for ingest (each tied to one format): pdfjs-dist, @napi-rs/canvas,
   tesseract.js + @tesseract.js-data/eng,deu, @mozilla/readability, linkedom, turndown,
   @joplin/turndown-plugin-gfm, mammoth, fflate (better-sqlite3 was already used).
+
+- 2026-11-27: npm package is `mnemo-app` (`mnemo` is taken on npm); the command is `mnemo`.
+  Workspace packages ship as TypeScript sources run by tsx (bundleDependencies), not bundled.
+- 2026-11-27: Remote access applies on restart; local requests (loopback socket + Host + Origin,
+  no proxy headers) never need a login. New deps: pdfkit, svg-to-pdfkit, @node-rs/argon2;
+  Geist TTFs vendored (the `geist` package would pull Next.js).
 
 ## Open questions
 

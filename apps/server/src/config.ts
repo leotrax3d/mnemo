@@ -5,6 +5,8 @@ export interface ServerConfig {
   host: string;
   /** MNEMO_HOST was set: it wins over the Remote access setting. */
   hostFromEnv: boolean;
+  /** MNEMO_REMOTE=1: require logins even on loopback (Mnemo behind a local reverse proxy). */
+  forceRemote: boolean;
   port: number;
   /** Folder holding mnemo.db and workspaces/. */
   dataRoot: string;
@@ -33,6 +35,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   return {
     host: envHost || LOOPBACK_HOST,
     hostFromEnv: Boolean(envHost),
+    forceRemote: env.MNEMO_REMOTE === "1",
     port,
     dataRoot,
     ...(webDir ? { webDir: path.resolve(webDir) } : {}),
@@ -48,7 +51,8 @@ export function resolveListen(
   remote: { enabled: boolean; host: string },
 ): { host: string; remote: boolean } {
   const host = config.hostFromEnv ? config.host : remote.enabled ? remote.host : LOOPBACK_HOST;
-  return { host, remote: !isLoopbackHost(host) };
+  // MNEMO_REMOTE=1: logins required although Mnemo listens on loopback (behind a reverse proxy).
+  return { host, remote: config.forceRemote || !isLoopbackHost(host) };
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);

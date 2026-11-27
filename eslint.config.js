@@ -8,6 +8,7 @@ import tseslint from "typescript-eslint";
 export default tseslint.config(
   {
     ignores: [
+      "release/**",
       "**/node_modules/**",
       "**/dist/**",
       "**/dev-dist/**",

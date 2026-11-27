@@ -10,6 +10,8 @@
 | `@mnemo/providers` | `AgentProvider` adapters (claude-code, codex, ollama, anthropic-api, openai-api), Mnemo's own tool loop, system prompt |
 | `@mnemo/skills` | Agent skills (source of truth) + generators for Claude Code, Codex and the Ollama/API prompt bundle         |
 | `@mnemo/ingest` | Extraction (PDF incl. scans, images, web, YouTube, Word/HTML) and imports (Anki, Notion); pure functions over bytes |
+| `@mnemo/export` | Anki `.apkg` writer and PDF export (pdfkit + vendored Geist); pure functions over objects |
+| `bin/mnemo.mjs` | The `mnemo` command: server + built web app on one port, via tsx |
 | `evals/`        | Agent evals against real providers (`pnpm evals`), Markdown reports in `evals/reports/`                     |
 
 `@mnemo/core/fixtures` exports one valid example object per type (tests, demo seed).
@@ -272,14 +274,73 @@ drop / pick / paste (web) --upload|url|text--> IngestService (one job at a time)
 - `/dev/gallery` (dev builds only): every renderer in filled / empty / loading / error states;
   `?type=`, `?state=`, `?theme=` narrow it for screenshots.
 
+## Export (`packages/export`)
+
+- **Anki:** `exportApkg({ objects, states })` writes a schema-11 `collection.anki2` in a zip, which every
+  Anki since 2.1 imports. Four note types (`Mnemo Basic`, `… (and reversed card)`, `Mnemo Cloze`,
+  `Mnemo Vocab`) with named fields (Front/Back/Hint/Extra, Text/Back Extra). Markdown → small HTML,
+  KaTeX `$…$` → MathJax `\(…\)`. Note GUIDs are a hash of object + item ID, so importing a newer
+  export updates notes in Anki. FSRS state becomes `type/queue/due/ivl/factor/reps/lapses` plus
+  Anki's FSRS memory in `cards.data` (`{"s","d"}`); a cloze note's state goes to its first gap.
+  Our importer reads named fields and MathJax back, so exports round-trip (tested).
+- **PDF:** sheets (headings, paragraphs, lists, tables, code, callouts; math and mermaid printed
+  as source), printable card sheets for decks and vocab (2 × 5 per A4, each fronts page followed by
+  its backs page mirrored for long-edge duplex), mind maps (own left-to-right tree layout → SVG →
+  svg-to-pdfkit, page sized to the map, small maps scaled up to 1.6×) and quizzes (answer boxes,
+  answer key with explanations last). Animations have no PDF.
+- Routes: `GET /workspaces/:ws/objects/:id/export?format=pdf|apkg` and
+  `GET /workspaces/:ws/export.apkg` (all decks + vocab). The web Export menu uses plain download
+  links.
+
+## Remote access (`apps/server/src/remote`)
+
+- `resolveListen()`: `MNEMO_HOST` wins; otherwise `remote.json` `enabled` → `0.0.0.0`; otherwise
+  `127.0.0.1`. Any non-loopback host, or `MNEMO_REMOTE=1`, installs `installAuthGuard` instead of
+  the loopback guard. The setting takes effect on restart (Settings shows "restart needed").
+- Guard order: bearer-token check (a wrong token is 401) → auth guard. A request is **local** when
+  its socket, `Host` and `Origin` are loopback and it has no `X-Forwarded-For`/`Forwarded`/`X-Real-IP`;
+  local requests and valid bearer tokens pass. Everyone else: static web files and
+  `/api/health`, `/api/auth/*` are open; other `/api` routes need the session cookie; non-GET
+  needs `x-mnemo-csrf` = the session's token; any `Origin` must match `Host`.
+- `AuthService`: argon2id password (`@node-rs/argon2`) in `remote.json`; pairing codes are 8 chars
+  from a 31-letter alphabet, kept hashed in memory for 10 minutes and deleted on first use;
+  sessions are 256-bit tokens stored as SHA-256 in `auth_sessions` (migration 3) with a CSRF token,
+  label (browser + OS) and 30-day expiry; 10 failures per client address per 10 minutes → 429.
+- Routes: `GET /auth/status` → `{ remote, local, authenticated, csrf? }`, `POST /auth/login`,
+  `POST /auth/pair`, `POST /auth/logout`, `GET|PUT /remote`, `POST /remote/pairing`,
+  `DELETE /remote/devices/:id`.
+- Web: `AuthGate` shows the login screen (password or pairing code) when `authenticated` is false;
+  `api()`, uploads and the tutor stream send the CSRF header; a 401 re-checks the status.
+- URL ingest uses `guardedFetch` (packages/ingest/src/net-guard.ts): every redirect hop's host is
+  resolved and loopback, private, link-local, CGNAT and multicast addresses are refused.
+
+## Packaging
+
+- `bin/mnemo.mjs` parses `--port/--host/--data-dir/--open`, sets `MNEMO_*` env vars plus
+  `MNEMO_WEB_DIR`, registers tsx and imports the server's `main.ts`. It finds the server either in
+  `node_modules/@mnemo/server` (installed package) or `apps/server` (checkout).
+- The server serves `MNEMO_WEB_DIR` (`static.ts`): files under the build, SPA fallback to
+  `index.html` for extension-less paths, 404 for missing assets, `immutable` caching for
+  `/assets/*`, `no-cache` for the rest (service worker, manifest, index).
+- `scripts/release.mjs` builds the npm package `mnemo-app` in `release/mnemo-app/`: the runtime
+  workspace packages are copied as TypeScript sources into `node_modules/@mnemo/*` and listed in
+  `bundleDependencies`; their third-party dependencies (plus tsx) become the package's
+  dependencies. Sources rather than a bundle because providers, skills and ingest read files next
+  to their sources and mnemo-mcp runs as its own tsx process.
+- Docker: two-stage build (pnpm install + `release:build`, then `npm i -g` of the tarball on
+  `node:22-bookworm-slim`), `MNEMO_HOST=0.0.0.0`, data in `/data`, the `node` user's home as a
+  volume for agent CLI logins.
+- `pnpm e2e:smoke`: Playwright against the real server started by `bin/mnemo.mjs` in a fresh data
+  folder whose default provider is a scripted fake Ollama (`apps/web/e2e/smoke/fake-ollama.mjs`).
+
 ## Security
 
-The server binds to `127.0.0.1`. While bound to loopback it rejects requests whose `Host` isn't a
-loopback name (DNS rebinding) and any `Origin` that isn't loopback, including `null` (other web
-pages driving the API or WebSocket). LAN access with auth comes in Phase 7.
+The server binds to `127.0.0.1` by default. While bound to loopback it rejects requests whose `Host`
+isn't a loopback name (DNS rebinding) and any `Origin` that isn't loopback, including `null` (other
+web pages driving the API or WebSocket). With remote access on, the auth guard above replaces it.
 
 Local tools authenticate with the bearer token in `<dataRoot>/api.json` (256-bit, kept across
 restarts, mode 0600 where supported). A wrong token is rejected with 401; requests without one
-are still accepted on loopback (the web UI relies on the Host/Origin guard), and the token becomes
-mandatory for non-browser clients together with LAN access. Source text reaches agents marked as
-untrusted data, and the prompts, skills and tool descriptions say so.
+are accepted only from this machine (loopback guard, or "local" in the auth guard). `api.json`
+always points at loopback, also when Mnemo listens on `0.0.0.0`. Source text reaches agents marked
+as untrusted data, and the prompts, skills and tool descriptions say so.

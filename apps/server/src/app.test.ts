@@ -71,6 +71,7 @@ describe("readConfig", () => {
     ).toEqual({
       host: "0.0.0.0",
       hostFromEnv: true,
+      forceRemote: false,
       port: 5000,
       dataRoot: path.resolve("/tmp/m"),
     });
@@ -84,6 +85,10 @@ describe("readConfig", () => {
     expect(resolveListen(readConfig({ MNEMO_HOST: "127.0.0.1" }), on)).toEqual({
       host: "127.0.0.1",
       remote: false,
+    });
+    expect(resolveListen(readConfig({ MNEMO_REMOTE: "1" }), off)).toEqual({
+      host: "127.0.0.1",
+      remote: true,
     });
     expect(resolveListen(readConfig({ MNEMO_HOST: "0.0.0.0" }), off)).toEqual({
       host: "0.0.0.0",

@@ -61,7 +61,9 @@ export function mindmapSvg(
     };
   };
   const tree = build(root, 0);
-  colW.forEach((_w, d) => (colX[d] = d === 0 ? 0 : (colX[d - 1] ?? 0) + (colW[d - 1] ?? 0) + GAP_X));
+  colW.forEach(
+    (_w, d) => (colX[d] = d === 0 ? 0 : (colX[d - 1] ?? 0) + (colW[d - 1] ?? 0) + GAP_X),
+  );
 
   let cursor = 0;
   const place = (p: Placed): void => {
