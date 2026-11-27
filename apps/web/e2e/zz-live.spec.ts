@@ -16,12 +16,17 @@ test("live: review a deck card and rename a mind-map node", async ({ page, reque
     ([w, d, m]) =>
       localStorage.setItem(
         "mnemo-ui",
-        JSON.stringify({ state: { activeWorkspaceId: w, tabs: { [w as string]: { ids: [d, m], active: d } } }, version: 0 }),
+        JSON.stringify({
+          state: { activeWorkspaceId: w, tabs: { [w as string]: { ids: [d, m], active: d } } },
+          version: 0,
+        }),
       ),
     [ws.id, deck.id, map.id],
   );
   const srs = async () =>
-    JSON.stringify(await (await request.get(`/api/workspaces/${ws.id}/objects/${deck.id}/srs`)).json());
+    JSON.stringify(
+      await (await request.get(`/api/workspaces/${ws.id}/objects/${deck.id}/srs`)).json(),
+    );
   const before = await srs();
   await page.goto("/");
   await page.getByRole("button", { name: /^Study \d+ due$/ }).click();
@@ -30,7 +35,12 @@ test("live: review a deck card and rename a mind-map node", async ({ page, reque
   await page.keyboard.press("3");
   await expect.poll(srs).not.toBe(before);
   await page.keyboard.press("Escape");
-  await expect(page.getByText("Tomorrow").or(page.getByText(/^In \d+ days$/)).first()).toBeVisible();
+  await expect(
+    page
+      .getByText("Tomorrow")
+      .or(page.getByText(/^In \d+ days$/))
+      .first(),
+  ).toBeVisible();
 
   await page.getByRole("tab").nth(1).click();
   const node = page.getByTestId("mm-node").nth(1);
@@ -39,7 +49,11 @@ test("live: review a deck card and rename a mind-map node", async ({ page, reque
   await page.getByLabel("Node label").fill("Renamed live");
   await page.getByLabel("Node label").press("Enter");
   await expect
-    .poll(async () => JSON.stringify(await (await request.get(`/api/workspaces/${ws.id}/objects/${map.id}`)).json()))
+    .poll(async () =>
+      JSON.stringify(
+        await (await request.get(`/api/workspaces/${ws.id}/objects/${map.id}`)).json(),
+      ),
+    )
     .toContain("Renamed live");
   await page.screenshot({ path: info.outputPath("live-mindmap.png") });
 });
