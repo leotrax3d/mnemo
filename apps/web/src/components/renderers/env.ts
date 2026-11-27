@@ -42,6 +42,8 @@ export interface AgentRequest {
   text: string;
   action?: ChatAction;
   args?: Record<string, string>;
+  /** Ingested sources attached to the message. */
+  sources?: string[];
 }
 
 export interface RendererEnv {

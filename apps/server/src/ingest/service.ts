@@ -432,7 +432,10 @@ export class IngestService {
       if (states.length)
         scheduled += this.#o.reviews.importStates(job.dto.workspaceId, created.id, states);
     });
-    if (scheduled) job.dto.warnings.unshift(`Kept the review schedule of ${scheduled} cards.`);
+    if (scheduled)
+      job.dto.warnings.unshift(
+        `Kept the review schedule of ${scheduled} card${scheduled === 1 ? "" : "s"}.`,
+      );
   }
 
   #notion(job: Job, bytes: Uint8Array, name: string, progress: Progress): void {

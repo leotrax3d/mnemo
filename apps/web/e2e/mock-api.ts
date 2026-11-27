@@ -5,7 +5,11 @@ import { removeItems, updateItems, type LearningObject } from "@mnemo/core";
 export interface MockApi {
   /** Resolves once the app's event socket is connected; returns the newest one (StrictMode opens two). */
   socket: Promise<() => WebSocketRoute>;
-  sent: { text: string; action?: { name: string } }[];
+  sent: { text: string; action?: { name: string }; sources?: string[] }[];
+  /** Ingest requests: uploaded file name + size + content type, or a URL. */
+  uploads: { name: string; bytes: number; contentType: string }[];
+  /** Job ids whose cancel route was called. */
+  cancelled: string[];
   /** Makes the Photosynthesis deck exist (as if an agent created it). */
   addDeck(): void;
   /** POST /reviews bodies, in order. */
@@ -14,6 +18,28 @@ export interface MockApi {
   patches: { method: string; body: unknown }[];
   /** POST /tutor bodies. */
   tutorCalls: { objectId: string; itemId: string; answer?: string; provider?: string }[];
+}
+
+/** An ingest job as the server returns it; tests move it along with `ingest.job` events. */
+export function ingestJob(
+  id: string,
+  name: string,
+  kind: string,
+  patch: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    workspaceId: "ws1",
+    name,
+    kind,
+    status: "queued",
+    stage: "Waiting",
+    sources: [],
+    objects: [],
+    warnings: [],
+    createdAt: "2026-11-27T09:00:00Z",
+    ...patch,
+  };
 }
 
 /** Stats overview: 12 weeks with a few active days, a 5-day streak; `reviewed` counts today. */
@@ -125,6 +151,8 @@ export async function mockApi(
   const tutorCalls: MockApi["tutorCalls"] = [];
   let session: { id: string; title: string } | null = null;
   const entries: unknown[] = [];
+  const uploads: MockApi["uploads"] = [];
+  const cancelled: string[] = [];
 
   let latest: WebSocketRoute | null = null;
   let resolveSocket!: (get: () => WebSocketRoute) => void;
@@ -208,6 +236,9 @@ export async function mockApi(
         at: "2026-11-27T09:00:00Z",
         text: body.text,
         ...(body.action ? { action: body.action.name } : {}),
+        ...(body.sources?.length
+          ? { sources: body.sources.map((id) => ({ id, title: "Cell Biology", kind: "pdf" })) }
+          : {}),
       });
       return json({ turnId: "t1" }, 202);
     }
@@ -222,6 +253,24 @@ export async function mockApi(
         due: "2026-11-27T09:00:00Z",
       }));
       return json({ items, dueCount: 0, newCount: items.length });
+    }
+    if (path === "/workspaces/ws1/ingest/upload" && method === "POST") {
+      const name = url.searchParams.get("name") ?? "";
+      const n = uploads.push({
+        name,
+        bytes: route.request().postDataBuffer()?.length ?? 0,
+        contentType: route.request().headers()["content-type"] ?? "",
+      });
+      return json(ingestJob(`job${n}`, name, name.endsWith(".apkg") ? "anki" : "pdf"), 202);
+    }
+    if (path === "/workspaces/ws1/ingest/url" && method === "POST") {
+      const body = route.request().postDataJSON() as { url: string };
+      const n = uploads.push({ name: body.url, bytes: 0, contentType: "url" });
+      return json(ingestJob(`job${n}`, body.url, "web"), 202);
+    }
+    if (/^\/workspaces\/ws1\/ingest\/job\d+\/cancel$/.test(path)) {
+      cancelled.push(path.split("/")[4] ?? "");
+      return json(ingestJob(path.split("/")[4] ?? "", "x", "pdf"));
     }
     if (path === "/stats/overview") return json(overview(reviews.length, deck.cards.length));
     if (path === "/workspaces/ws1/tutor" && method === "POST") {
@@ -243,6 +292,8 @@ export async function mockApi(
   return {
     socket,
     sent,
+    uploads,
+    cancelled,
     reviews,
     patches,
     tutorCalls,

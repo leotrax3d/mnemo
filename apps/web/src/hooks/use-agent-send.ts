@@ -38,6 +38,7 @@ export function useAgentSend(wsId: string | undefined) {
         }
         await api("POST", `/workspaces/${wsId}/sessions/${id}/messages`, {
           text: msg.text,
+          ...(msg.sources?.length ? { sources: msg.sources } : {}),
           ...(msg.action
             ? { action: { name: msg.action, ...(msg.args ? { args: msg.args } : {}) } }
             : {}),

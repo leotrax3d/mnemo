@@ -183,7 +183,7 @@ describe("ingest", () => {
     expect(done.objects).toEqual([
       { id: expect.any(String) as string, type: "deck", title: "Default", count: 2 },
     ]);
-    expect(done.warnings[0]).toBe("Kept the review schedule of 1 cards.");
+    expect(done.warnings[0]).toBe("Kept the review schedule of 1 card.");
     const deck = ctx.store.getObject(ws.id, done.objects[0]?.id ?? "") as Deck;
     expect(deck.tags).toEqual(["bio"]);
     const due = (

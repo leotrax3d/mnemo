@@ -1,5 +1,5 @@
 import type { ObjectSummary, ToolCallDto, TranscriptEntry } from "@mnemo/core";
-import { CircleAlert, LoaderCircle, Paperclip } from "lucide-react";
+import { CircleAlert, FileText, LoaderCircle, Paperclip } from "lucide-react";
 import { Fragment } from "react";
 import { ToolChip } from "@/components/chat/tool-chip";
 import { t } from "@/i18n";
@@ -12,6 +12,12 @@ export function UserMessage({ entry }: { entry: Extract<TranscriptEntry, { kind:
       <div className="max-w-[85%] space-y-1.5 rounded-xl bg-muted px-4 py-2.5 text-sm leading-relaxed">
         {label && <p className="text-xs font-medium text-muted-foreground">{label}</p>}
         {entry.text && <p className="break-words whitespace-pre-wrap">{entry.text}</p>}
+        {entry.sources?.map((s) => (
+          <p key={s.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <FileText className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{s.title}</span>
+          </p>
+        ))}
         {entry.attachments?.map((a) => (
           <p key={a} className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Paperclip className="size-3.5" aria-hidden />

@@ -1,9 +1,10 @@
-import type { ChangeEvent, ChatEvent } from "@mnemo/core";
+import type { ChangeEvent, ChatEvent, IngestJobEvent } from "@mnemo/core";
 import { useEffect } from "react";
 import { qk, queryClient } from "@/lib/api";
 import { useChatLive } from "@/stores/chat-live";
+import { useIngest } from "@/stores/ingest";
 
-type ServerEvent = ChangeEvent | ChatEvent;
+type ServerEvent = ChangeEvent | ChatEvent | IngestJobEvent;
 
 /** Routes one `/api/events` message into the query cache and the live chat store. */
 export function handleServerEvent(e: ServerEvent): void {
@@ -49,6 +50,9 @@ export function handleServerEvent(e: ServerEvent): void {
       break;
     case "chat.event":
       live.apply(e.sessionId, e.turnId, e.event);
+      break;
+    case "ingest.job":
+      useIngest.getState().upsert(e.job);
       break;
     default:
       break;

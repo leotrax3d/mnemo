@@ -177,7 +177,11 @@ function ChatBody({
       : null;
 
   const { send: sendToAgent } = useAgentSend(wsId);
-  const send = async (msg: { text: string; action?: ChatAction }): Promise<boolean> => {
+  const send = async (msg: {
+    text: string;
+    action?: ChatAction;
+    sources?: string[];
+  }): Promise<boolean> => {
     const ok = await sendToAgent(msg);
     if (ok) requestAnimationFrame(() => bottom.current?.scrollIntoView({ block: "end" }));
     return ok;
@@ -249,7 +253,15 @@ function ChatBody({
           </div>
         )}
       </div>
-      <Composer running={running} blockedReason={blockedReason} onSend={send} onStop={stop} />
+      <Composer
+        wsId={wsId}
+        sessionId={sid}
+        running={running}
+        blockedReason={blockedReason}
+        onSend={send}
+        onStop={stop}
+        onOpen={open}
+      />
     </>
   );
 }
