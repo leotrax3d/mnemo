@@ -22,6 +22,9 @@ export function handleServerEvent(e: ServerEvent): void {
       void queryClient.invalidateQueries({ queryKey: qk.object(e.workspaceId, e.objectId) });
       void queryClient.invalidateQueries({ queryKey: qk.workspaces });
       break;
+    case "review.recorded":
+      void queryClient.invalidateQueries({ queryKey: qk.srs(e.workspaceId, e.objectId) });
+      break;
     case "chat.session":
       void queryClient.invalidateQueries({ queryKey: qk.sessions(e.workspaceId) });
       if (e.change !== "deleted") {

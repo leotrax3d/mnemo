@@ -109,6 +109,14 @@ export interface DueItem {
   due: string;
 }
 
+/** Stored schedule of one review unit (units never reviewed are absent). */
+export interface UnitState {
+  itemId: string;
+  direction: Direction;
+  due: string;
+  phase: SrsState["phase"];
+}
+
 export interface DueQueue {
   items: DueItem[];
   dueCount: number;

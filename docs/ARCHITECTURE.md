@@ -80,6 +80,7 @@ All routes are under `/api`. Bodies and queries are validated with the Zod schem
 | POST   | `/workspaces/:wsId/objects/:id/items`        | `{ items[], position? }` → `{ ok, id, count, ids }` |
 | PATCH  | `/workspaces/:wsId/objects/:id/items`        | `{ items: [{ id, ...fields }] }`                |
 | POST   | `/workspaces/:wsId/objects/:id/items/remove` | `{ ids[] }`                                     |
+| GET    | `/workspaces/:wsId/objects/:id/srs`          | stored schedule per reviewed unit (due labels)  |
 | GET    | `/workspaces/:wsId/due`                      | `?limit=100&newLimit=20&objectId=`              |
 | POST   | `/workspaces/:wsId/reviews`                  | `{ objectId, itemId, direction?, grade, durationMs? }` |
 | GET    | `/workspaces/:wsId/stats`                    | `?days=30` → daily rows, totals, streak         |
@@ -197,6 +198,24 @@ UI --POST /messages--> AgentService --send()--> AgentSession (provider)
   rejected with a hint.
 - **Credentials:** CLIs are only run (`--version`, `auth status`), never read. API keys live in
   `settings.json`, are sent only to their own API, and `GET /providers` returns `hasKey` instead.
+
+## Renderers (`apps/web/src/components/renderers`)
+
+- `ObjectView` picks one lazily loaded renderer per type (deck, vocab, mindmap, sheet, quiz,
+  animation); each is its own chunk (the mind map pulls in React Flow + ELK, sheets mermaid).
+- Renderers get a `RendererEnv` through context: `patch` (add / update / remove items — the only
+  way they edit), `review` (due queue, grading, unit states) and `ask` (a scoped agent request: an
+  MCP prompt such as `expand-node` plus a short text; null when no agent is ready).
+- `useRestEnv` backs it with the REST API. Patches apply optimistically with the same core item
+  operations the server runs (client-generated IDs, so both copies agree) and roll back on error.
+  `useLocalEnv` runs the same operations in memory with a local FSRS scheduler (dev gallery).
+- Review: `useReviewQueue` loads the object's due queue once, grades in the background, and shows a
+  card graded "Again" once more at the end. Desktop: Space/Enter reveals, 1-4 grade, Esc closes.
+  Phone: Framer Motion swipe stack (±120 px, left Again / right Good) with buttons as fallback.
+- Markdown: react-markdown + GFM + KaTeX, GitHub callouts (`remarkCallouts`), mermaid code blocks
+  (lazy, `securityLevel: "strict"`, SVG labels). Raw HTML is never rendered.
+- `/dev/gallery` (dev builds only): every renderer in filled / empty / loading / error states;
+  `?type=`, `?state=`, `?theme=` narrow it for screenshots.
 
 ## Security
 

@@ -151,3 +151,168 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ------------------------------------------------------------------ Markdown (sheets, cards) */
+@layer components {
+  .md {
+    @apply text-sm leading-relaxed break-words;
+  }
+  .md > :first-child {
+    margin-top: 0;
+  }
+  .md > :last-child {
+    margin-bottom: 0;
+  }
+  .md p,
+  .md ul,
+  .md ol,
+  .md pre,
+  .md table,
+  .md blockquote {
+    @apply my-3;
+  }
+  .md h1,
+  .md h2,
+  .md h3,
+  .md h4 {
+    @apply mt-6 mb-2 text-foreground;
+  }
+  .md h1 {
+    @apply text-xl;
+  }
+  .md h2 {
+    @apply text-lg;
+  }
+  .md h3 {
+    @apply text-base;
+  }
+  .md h4 {
+    @apply text-sm;
+  }
+  .md ul {
+    @apply list-disc pl-5;
+  }
+  .md ol {
+    @apply list-decimal pl-5;
+  }
+  .md li {
+    @apply my-1;
+  }
+  .md li > ul,
+  .md li > ol {
+    @apply my-1;
+  }
+  .md a {
+    @apply text-foreground underline underline-offset-4 hover:decoration-2;
+  }
+  .md strong {
+    @apply font-semibold text-foreground;
+  }
+  .md code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
+  }
+  .md pre {
+    @apply overflow-x-auto rounded-lg border bg-muted/40 p-3 font-mono text-[13px] leading-normal;
+  }
+  .md pre code {
+    @apply bg-transparent p-0;
+  }
+  .md blockquote:not([data-callout]) {
+    @apply border-l pl-4 text-muted-foreground italic;
+  }
+  .md hr {
+    @apply my-6;
+  }
+  .md table {
+    @apply block w-full border-collapse overflow-x-auto text-[13px];
+  }
+  .md th,
+  .md td {
+    @apply border px-3 py-1.5 text-left align-top;
+  }
+  .md th {
+    @apply bg-muted/40 font-medium;
+  }
+  .md img {
+    @apply max-w-full rounded-lg;
+  }
+  .md .katex-display {
+    @apply my-4 overflow-x-auto overflow-y-hidden py-1;
+  }
+  .md-card {
+    @apply text-[15px] leading-snug;
+  }
+  .md-card p {
+    @apply my-2;
+  }
+  .md-sm {
+    @apply text-[13px];
+  }
+}
+
+/* ------------------------------------------------------------------ mind map */
+.mm-flow {
+  --xy-background-color: transparent;
+  --mm-edge: oklch(0.871 0.006 286.286); /* zinc-300 */
+  --mm-dot: oklch(0.871 0.006 286.286);
+  background: color-mix(in oklab, var(--muted) 35%, var(--background));
+}
+.dark .mm-flow {
+  --mm-edge: oklch(0.37 0.013 285.805); /* zinc-700 */
+  --mm-dot: oklch(0.274 0.006 286.033);
+  background: var(--background);
+}
+.mm-flow .mm-edge path {
+  stroke: var(--mm-edge);
+  stroke-width: 1.5;
+}
+.mm-flow .mm-bg circle,
+.mm-flow .mm-bg pattern circle {
+  fill: var(--mm-dot);
+}
+.mm-flow .react-flow__node {
+  cursor: pointer;
+}
+.mm-flow .react-flow__node:focus-visible {
+  outline: none;
+}
+.mm-flow .react-flow__node:focus-visible > div[data-testid="mm-node"] {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
+/* ------------------------------------------------------------------ print (sheets) */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  [data-print-root],
+  [data-print-root] * {
+    visibility: visible;
+  }
+  [data-print-root] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: none !important;
+    color: black;
+  }
+  [data-print-root] .callout,
+  [data-print-root] pre,
+  [data-print-root] table,
+  [data-print-root] figure {
+    break-inside: avoid;
+  }
+  [data-print-root] h2 {
+    break-after: avoid;
+  }
+}

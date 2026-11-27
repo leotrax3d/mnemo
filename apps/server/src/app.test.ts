@@ -401,6 +401,19 @@ describe("reviews, due queue and stats", () => {
     });
     expect(after.body.newCount).toBe(4);
 
+    const srs = await call<unknown[]>({
+      method: "GET",
+      url: `/api/workspaces/${ws.id}/objects/${deck.id}/srs`,
+    });
+    expect(srs.body).toEqual([
+      {
+        itemId: first.itemId,
+        direction: first.direction,
+        due: expect.any(String),
+        phase: expect.any(String),
+      },
+    ]);
+
     const stats = await call<{ totals: { reviews: number }; daily: unknown[] }>({
       method: "GET",
       url: `/api/workspaces/${ws.id}/stats?days=14`,

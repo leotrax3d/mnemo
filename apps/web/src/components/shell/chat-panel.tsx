@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NewWorkspaceDialog } from "@/components/workspace-dialog";
+import { useAgentSend } from "@/hooks/use-agent-send";
 import { useChatTarget, type ChatTarget } from "@/hooks/use-chat-target";
 import { useActiveWorkspace, useObjects, useSession } from "@/hooks/use-data";
 import { t } from "@/i18n";
@@ -175,29 +176,11 @@ function ChatBody({
       ? t("chat.notReady", { provider: status?.label ?? target.provider })
       : null;
 
+  const { send: sendToAgent } = useAgentSend(wsId);
   const send = async (msg: { text: string; action?: ChatAction }): Promise<boolean> => {
-    if (!target) return false;
-    try {
-      let id = sid;
-      if (!id) {
-        const s = await api<SessionDto>("POST", `/workspaces/${wsId}/sessions`, {
-          provider: target.provider,
-          ...(target.model ? { model: target.model } : {}),
-        });
-        id = s.id;
-        setActive(wsId, id);
-      }
-      await api("POST", `/workspaces/${wsId}/sessions/${id}/messages`, {
-        text: msg.text,
-        ...(msg.action ? { action: { name: msg.action } } : {}),
-      });
-      void queryClient.invalidateQueries({ queryKey: qk.session(wsId, id) });
-      requestAnimationFrame(() => bottom.current?.scrollIntoView({ block: "end" }));
-      return true;
-    } catch (e) {
-      toast.error((e as Error).message);
-      return false;
-    }
+    const ok = await sendToAgent(msg);
+    if (ok) requestAnimationFrame(() => bottom.current?.scrollIntoView({ block: "end" }));
+    return ok;
   };
 
   const stop = () => {

@@ -75,6 +75,35 @@ Update this file at the end of every work session.
     10 Playwright (mocked API + WebSocket: send -> stream -> chip -> canvas, chips, settings; desktop
     and 390 px).
 
+- Phase 4: renderers (see docs/ARCHITECTURE.md -> Renderers)
+  - Six renderers replace the interim preview, every edit is an item patch (optimistic, rolled back
+    on error, undo toast on delete). **Deck**: 3-column grid / phone list, type badge, due label
+    ("Due now", "Tomorrow", "In 2 weeks"), cloze `[…]`, inline editor (kind, front/back, Ctrl+Enter),
+    "Study N due". **Review**: desktop card (Space, keys 1-4, Esc), phone swipe stack (Framer Motion,
+    ±120 px, rotation with drag, 2 cards behind at 0.97/0.94, Tap to reveal, Again / Tutor / Got it
+    buttons; Tutor is disabled until Phase 5), "Again" cards come back once, summary with check.
+    **Vocab**: list editor (term, translation, example, gender) + trainer (typed answers with
+    tolerant matching for case, accents, articles, one typo and alternatives; multiple choice; both
+    directions; graded into FSRS, or free practice when nothing is due). **Mind map**: React Flow +
+    ELK (root centered, branches split left/right), collapse/expand, inline rename (Edit, Enter, F2),
+    floating toolbar (Expand node -> new `expand-node` MCP prompt, Edit, Make cards -> make-flashcards,
+    Add child, Delete), zoom controls, 2 s emerald flash for new nodes. **Sheet**: Markdown + KaTeX +
+    mermaid + callouts at 720 px, section editor, print stylesheet. **Quiz**: one question per
+    screen (single / multi / true-false / short), feedback with explanation, results with retry of
+    wrong answers. **Animation**: declarative SVG scene (shapes move between steps by ID, highlight
+    dims the rest), play/pause, scrubber, step dots (timeline/process variants), arrow keys,
+    reduced motion.
+  - Server: `GET /workspaces/:ws/objects/:id/srs` (unit schedules for due labels). Core: `UnitState`,
+    `expand-node` chat action. MCP: `expand-node` prompt (uses the make-mindmap skill).
+  - `/dev/gallery` (dev only): all renderers in filled / empty / loading / error, light + dark,
+    editable in memory. Checked by screenshots at 1440 px and 390 px in both themes.
+  - Tests: 321 unit (matching, cloze, due labels, quiz scoring, scene geometry, mind-map helpers,
+    callouts, trainer items, gallery fixtures valid) + 26 Playwright (desktop review grading with
+    keys, phone swipe left/right/below threshold + buttons, inline edit patch, gallery in both
+    themes without console errors or horizontal overflow, mind-map toolbar/rename/collapse/flash,
+    vocab trainer, quiz, animation). Opt-in: `SHOTS_DIR=<dir>` screenshots, `LIVE=1 MNEMO_PORT=<p>`
+    against a real server (passed on the demo seed: review recorded, rename persisted).
+
 ## In progress
 
 -
@@ -88,7 +117,8 @@ Update this file at the end of every work session.
   `pnpm evals --provider ollama:<model>`.
 - Codex adapter is unverified (Codex isn't installed). Install it, `codex login`, then run a chat and
   `pnpm evals --provider codex` (the evals codex runner is still a stub; reuse `CodexSession`).
-- Phase 4 renderers replace the interim `ObjectPreview` (cloze, KaTeX, mermaid render raw for now).
+- Phase 4 leftovers: quiz and animation have no in-place editor yet (the agent edits them);
+  the ELK chunk is 1.5 MB (lazy, mind maps only) — move it to a Web Worker if layout feels slow.
 - The evals' claude-code runner duplicates the spawn logic; switch it to `@mnemo/providers`.
 - Attachments: the drop zone only lists files; upload + ingest come with Phase 6.
 - After v0.1 (Phase 7), Phase 8 (one-click install + setup wizard) has top priority, then Phases 9-14
@@ -137,6 +167,16 @@ Suggested MVP: Phases 0–4 + 2b + 8 + Phase 21 parts 2–5. Build that first, u
 - 2026-11-27: Internal-loop providers get prior turns as plain text (no native resume).
 - 2026-11-27: `ignoreWorkspaceCycles` in pnpm-workspace.yaml: server -> providers/mcp and mcp ->
   server (dev, test harness) form a cycle; packages are TS sources with no build step.
+
+- 2026-11-27: Renderers edit only through item patches, applied optimistically with core's pure
+  item ops; new item IDs are generated client-side so optimistic and stored copies match.
+- 2026-11-27: Mind-map buttons send MCP prompts (`expand-node`, `make-flashcards`) with a short
+  scoped text; the agent reads the node itself with `get_object` (no outline in the message).
+- 2026-11-27: Mermaid uses SVG text labels (`htmlLabels: false`); HTML labels got mis-measured.
+  React Flow attribution stays visible (MIT, requested by the authors).
+- 2026-11-27: New deps: framer-motion (swipe/motion), @xyflow/react + elkjs (mind map), katex,
+  mermaid, react-markdown + remark-gfm + remark-math + rehype-katex (Markdown); all in CLAUDE.md's
+  stack except the Markdown pipeline, which is needed to render KaTeX and callouts safely.
 
 ## Open questions
 

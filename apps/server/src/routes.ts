@@ -125,6 +125,11 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
     return reviews.weak(wsId, parse(WeakQuery, req.query).limit);
   });
 
+  api.get("/workspaces/:wsId/objects/:id/srs", (req) => {
+    const { wsId, id } = parse(ObjParams, req.params);
+    return reviews.unitStates(wsId, id);
+  });
+
   api.get("/workspaces/:wsId/due", (req) => {
     const { wsId } = parse(WsParams, req.params);
     return reviews.due(wsId, parse(DueQuery, req.query));

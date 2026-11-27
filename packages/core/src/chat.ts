@@ -19,6 +19,7 @@ export const CHAT_ACTIONS = [
   "make-quiz",
   "practice-weak-spots",
   "explain-mistake",
+  "expand-node",
 ] as const;
 export type ChatAction = (typeof CHAT_ACTIONS)[number];
 

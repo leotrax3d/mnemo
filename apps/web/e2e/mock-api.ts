@@ -1,4 +1,5 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
+import { removeItems, updateItems, type LearningObject } from "@mnemo/core";
 
 /** A tiny in-memory Mnemo API for UI tests (no server, no agent). */
 export interface MockApi {
@@ -7,7 +8,32 @@ export interface MockApi {
   sent: { text: string; action?: { name: string } }[];
   /** Makes the Photosynthesis deck exist (as if an agent created it). */
   addDeck(): void;
+  /** POST /reviews bodies, in order. */
+  reviews: { itemId: string; direction: string; grade: string }[];
+  /** Item patch requests: method + body. */
+  patches: { method: string; body: unknown }[];
 }
+
+/** A three-card deck for review tests. */
+export const REVIEW_DECK = {
+  id: "deck1",
+  type: "deck",
+  title: "Photosynthesis",
+  tags: [],
+  sourceRefs: [],
+  createdAt: "2026-11-27T09:00:00Z",
+  updatedAt: "2026-11-27T09:00:00Z",
+  cards: [
+    { id: "c1", kind: "basic", front: "Which pigment absorbs light?", back: "Chlorophyll" },
+    {
+      id: "c2",
+      kind: "basic",
+      front: "Where do the light reactions run?",
+      back: "Thylakoid membrane",
+    },
+    { id: "c3", kind: "cloze", front: "The Calvin cycle fixes {{c1::CO2}}.", back: "" },
+  ],
+};
 
 const WS = {
   id: "ws1",
@@ -57,9 +83,15 @@ const PROVIDERS = {
   ],
 };
 
-export async function mockApi(page: Page, opts: { withDeck?: boolean } = {}): Promise<MockApi> {
+export async function mockApi(
+  page: Page,
+  opts: { withDeck?: boolean; deck?: typeof REVIEW_DECK } = {},
+): Promise<MockApi> {
   const sent: MockApi["sent"] = [];
-  const objects: (typeof DECK)[] = opts.withDeck ? [DECK] : [];
+  let deck = opts.deck ?? DECK;
+  const objects: (typeof DECK)[] = opts.withDeck || opts.deck ? [deck] : [];
+  const reviews: MockApi["reviews"] = [];
+  const patches: MockApi["patches"] = [];
   let session: { id: string; title: string } | null = null;
   const entries: unknown[] = [];
 
@@ -100,7 +132,35 @@ export async function mockApi(page: Page, opts: { withDeck?: boolean } = {}): Pr
         })),
       );
     }
-    if (path === "/workspaces/ws1/objects/deck1") return json(DECK);
+    if (path === "/workspaces/ws1/objects/deck1") return json(deck);
+    if (path === "/workspaces/ws1/objects/deck1/srs") return json([]);
+    if (path === "/workspaces/ws1/due") {
+      const items = deck.cards.map((c) => ({
+        objectId: "deck1",
+        itemId: c.id,
+        direction: "fwd",
+        isNew: true,
+        due: "2026-11-27T09:00:00Z",
+      }));
+      return json({ items, dueCount: 0, newCount: items.length });
+    }
+    if (path === "/workspaces/ws1/reviews" && method === "POST") {
+      reviews.push(route.request().postDataJSON() as MockApi["reviews"][number]);
+      return json({ state: {}, preview: {} });
+    }
+    if (path.startsWith("/workspaces/ws1/objects/deck1/items")) {
+      const body = route.request().postDataJSON() as { items?: unknown[]; ids?: string[] };
+      patches.push({ method, body });
+      const now = new Date();
+      const obj = deck as unknown as LearningObject;
+      const res =
+        method === "PATCH"
+          ? updateItems(obj, body.items ?? [], now)
+          : removeItems(obj, body.ids ?? [], now);
+      deck = res.object as unknown as typeof deck;
+      objects[0] = deck;
+      return json({ ok: true, id: "deck1", count: res.ids.length, ids: res.ids });
+    }
     if (path === "/workspaces/ws1/sessions" && method === "GET")
       return json(session ? [sessionDto()] : []);
     if (path === "/workspaces/ws1/sessions" && method === "POST") {
@@ -124,7 +184,13 @@ export async function mockApi(page: Page, opts: { withDeck?: boolean } = {}): Pr
     return json({ error: `unmocked ${method} ${path}` }, 404);
   });
 
-  return { socket, sent, addDeck: () => void (objects.includes(DECK) || objects.push(DECK)) };
+  return {
+    socket,
+    sent,
+    reviews,
+    patches,
+    addDeck: () => void (objects.includes(deck) || objects.push(deck)),
+  };
 }
 
 /** Plays a streamed turn that creates the Photosynthesis deck. */

@@ -13,6 +13,7 @@ import {
   type Scheduler,
   type LearningObject,
   type SrsState,
+  type UnitState,
   type WeakItem,
   type WorkspaceStats,
 } from "@mnemo/core";
@@ -208,6 +209,23 @@ export class ReviewService {
         ...u,
         row: states.get(unitKey(o.id, u.itemId, u.direction)),
       })),
+    );
+  }
+
+  /** Stored schedule of every reviewed unit of one object, for due labels. */
+  unitStates(wsId: string, objectId: string): UnitState[] {
+    this.#store.getObject(wsId, objectId);
+    return this.#liveUnits(wsId, objectId).flatMap((u) =>
+      u.row
+        ? [
+            {
+              itemId: u.itemId,
+              direction: u.direction,
+              due: u.row.due,
+              phase: u.row.phase as UnitState["phase"],
+            },
+          ]
+        : [],
     );
   }
 

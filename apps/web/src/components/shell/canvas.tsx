@@ -1,12 +1,14 @@
-import { ArrowLeft, CircleAlert, Layers, X } from "lucide-react";
+import type { LearningObject, ObjectSummary } from "@mnemo/core";
+import { ArrowLeft, Layers, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { ObjectPreview } from "@/components/objects/object-preview";
 import { QualityBadge } from "@/components/quality-badge";
+import { ObjectView } from "@/components/renderers/object-view";
+import { RendererError, RendererSkeleton } from "@/components/renderers/states";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useActiveWorkspace, useObject, useObjects } from "@/hooks/use-data";
+import { useRestEnv } from "@/hooks/use-rest-env";
 import { t } from "@/i18n";
-import { OBJECT_ICONS, objectMeta } from "@/lib/objects";
+import { objectMeta } from "@/lib/objects";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -101,55 +103,40 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
 }
 
 function ObjectPane({ wsId, id }: { wsId: string; id: string }) {
-  const { data, isLoading, error } = useObject(wsId, id);
+  const { data, isLoading, error, refetch } = useObject(wsId, id);
   const { data: objects } = useObjects(wsId);
   const summary = objects?.find((o) => o.id === id);
 
-  if (isLoading) {
-    return (
-      <div className="space-y-4 px-5 py-8 sm:px-8" aria-busy="true">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-4 w-40" />
-        <div className="grid gap-4 sm:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-36" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  if (isLoading) return <RendererSkeleton type={summary?.type} />;
   if (error || !data) {
     return (
-      <EmptyState
-        icon={CircleAlert}
-        title={t("canvas.errorTitle")}
-        description={error?.message ?? t("canvas.errorBody")}
-        className="py-24"
+      <RendererError
+        message={error?.message ?? t("canvas.errorBody")}
+        onRetry={() => void refetch()}
       />
     );
   }
-  const Icon = OBJECT_ICONS[data.type];
+  return <LoadedObject key={data.id} wsId={wsId} object={data} summary={summary} />;
+}
+
+function LoadedObject({
+  wsId,
+  object,
+  summary,
+}: {
+  wsId: string;
+  object: LearningObject;
+  summary: ObjectSummary | undefined;
+}) {
+  const env = useRestEnv(wsId, object);
   return (
-    <div className="px-5 py-8 sm:px-8">
-      <header className="mb-8 flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 text-2xl">
-            <Icon
-              className="size-5 shrink-0 text-muted-foreground"
-              strokeWidth={1.75}
-              aria-hidden
-            />
-            <span className="truncate">{data.title}</span>
-          </h1>
-          {summary && (
-            <p className="mt-1 text-[13px] text-muted-foreground">
-              {objectMeta(data.type, summary.itemCount)}
-            </p>
-          )}
-        </div>
-        {summary && <QualityBadge score={summary.quality} />}
-      </header>
-      <ObjectPreview object={data} />
-    </div>
+    <ObjectView
+      object={object}
+      env={env}
+      header={{
+        ...(summary ? { meta: objectMeta(object.type, summary.itemCount) } : {}),
+        ...(summary ? { badge: <QualityBadge score={summary.quality} /> } : {}),
+      }}
+    />
   );
 }

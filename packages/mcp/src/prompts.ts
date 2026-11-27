@@ -16,6 +16,8 @@ export interface PromptDef {
   description: string;
   arguments: PromptArg[];
   task(args: Record<string, string>): string;
+  /** Skill to append; defaults to the skill with the prompt's name. */
+  skill?: string;
 }
 
 const sourceId: PromptArg = { name: "sourceId", description: "Source to use (optional)" };
@@ -90,6 +92,19 @@ export const PROMPTS: PromptDef[] = [
     task: (a) =>
       `Explain item ${a.itemId ?? "?"} of object ${a.objectId ?? "?"}.${a.answer ? ` I answered: "${a.answer}".` : ""}${a.language ? ` Answer in language "${a.language}".` : ""}`,
   },
+  {
+    name: "expand-node",
+    description: "Add child nodes under one mind-map node",
+    arguments: [
+      objectId(true),
+      { name: "nodeId", description: "Node to expand", required: true },
+      count,
+      language,
+    ],
+    skill: "make-mindmap",
+    task: (a) =>
+      `Expand node ${a.nodeId ?? "?"} of mind map ${a.objectId ?? "?"}: read it with get_object, then add ${a.count ?? "3-5"} child nodes under it with add_items (parentId ${a.nodeId ?? "?"}). Don't change other nodes.${a.language ? ` Write in language "${a.language}".` : ""}`,
+  },
 ];
 
 export function renderPrompt(name: string, args: Record<string, string>): GetPromptResult {
@@ -100,7 +115,7 @@ export function renderPrompt(name: string, args: Record<string, string>): GetPro
       throw new McpError(ErrorCode.InvalidParams, `${a.name}: required`);
     }
   }
-  const skill = getSkill(name);
+  const skill = getSkill(def.skill ?? name);
   const guide = skill ? `\n\n---\n\n${skill.body}` : "";
   return {
     description: def.description,

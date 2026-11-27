@@ -543,6 +543,7 @@ describe("prompts and resources", () => {
       "make-quiz",
       "practice-weak-spots",
       "explain-mistake",
+      "expand-node",
     ]);
     const res = await client.getPrompt({
       name: "make-flashcards",

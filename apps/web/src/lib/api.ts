@@ -48,6 +48,7 @@ export const qk = {
   workspaces: ["workspaces"] as const,
   objects: (ws: string) => ["objects", ws] as const,
   object: (ws: string, id: string) => ["object", ws, id] as const,
+  srs: (ws: string, id: string) => ["srs", ws, id] as const,
   sessions: (ws: string) => ["sessions", ws] as const,
   session: (ws: string, sid: string) => ["session", ws, sid] as const,
   providers: ["providers"] as const,
