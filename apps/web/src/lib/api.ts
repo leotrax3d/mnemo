@@ -52,4 +52,6 @@ export const qk = {
   sessions: (ws: string) => ["sessions", ws] as const,
   session: (ws: string, sid: string) => ["session", ws, sid] as const,
   providers: ["providers"] as const,
+  /** Stats page (global). */
+  overview: ["overview"] as const,
 };

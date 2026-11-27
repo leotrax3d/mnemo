@@ -5,6 +5,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import {
+  NO_TOOLS,
   ToolLoopSession,
   type BackendChunk,
   type BackendRequest,
@@ -147,7 +148,12 @@ export function createAnthropicProvider(o: ApiProviderOptions): AgentProvider {
       if (!key) throw new Error("Add an Anthropic API key first (Settings → Providers).");
       const model = opts.model ?? o.defaultModel() ?? DEFAULT_ANTHROPIC_MODEL;
       return Promise.resolve(
-        new ToolLoopSession(opts, new AnthropicBackend(key), o.tools(opts.workspaceDir), model),
+        new ToolLoopSession(
+          opts,
+          new AnthropicBackend(key),
+          opts.noTools ? NO_TOOLS : o.tools(opts.workspaceDir),
+          model,
+        ),
       );
     },
   };

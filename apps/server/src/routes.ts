@@ -2,6 +2,7 @@ import {
   AddItemsBody,
   CreateWorkspaceBody,
   DueQuery,
+  GlobalDueQuery,
   IdSchema,
   ImportTextSourceBody,
   ListObjectsQuery,
@@ -10,6 +11,7 @@ import {
   SearchQuery,
   SourceChunkQuery,
   StatsQuery,
+  TutorBody,
   UpdateItemsBody,
   UpdateWorkspaceBody,
   WeakQuery,
@@ -20,6 +22,8 @@ import { syncAgentFiles } from "./agent-files.js";
 import { registerAgentRoutes } from "./agents/routes.js";
 import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
+import { TutorService } from "./agents/tutor.js";
+import { Readable } from "node:stream";
 
 const WsParams = z.object({ wsId: IdSchema });
 const ObjParams = z.object({ wsId: IdSchema, id: IdSchema });
@@ -143,6 +147,40 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
   api.get("/workspaces/:wsId/stats", (req) => {
     const { wsId } = parse(WsParams, req.params);
     return reviews.stats(wsId, parse(StatsQuery, req.query).days);
+  });
+
+  /** Due queue across all workspaces (items carry their workspaceId). */
+  api.get("/due", (req) => reviews.globalDue(parse(GlobalDueQuery, req.query)));
+
+  /** Stats page: streak, today, retention, 12-week heatmap, 7-day forecast, workspaces. */
+  api.get("/stats/overview", (req) =>
+    reviews.overview({ newLimit: parse(GlobalDueQuery, req.query).newLimit }),
+  );
+
+  /* ---------------------------------------------------------- tutor */
+
+  const tutor = new TutorService({ store, sources, agents: ctx.agents });
+
+  /** Streams NDJSON lines (`TutorStreamLine`); closing the request stops the provider. */
+  api.post("/workspaces/:wsId/tutor", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    const body = parse(TutorBody, req.body);
+    const message = tutor.prepare(wsId, body);
+    const abort = new AbortController();
+    reply.raw.on("close", () => {
+      if (!reply.raw.writableFinished) abort.abort();
+    });
+    const lines = Readable.from(
+      (async function* () {
+        for await (const line of tutor.stream(message, body, abort.signal)) {
+          yield `${JSON.stringify(line)}\n`;
+        }
+      })(),
+    );
+    return reply
+      .header("content-type", "application/x-ndjson; charset=utf-8")
+      .header("cache-control", "no-store")
+      .send(lines);
   });
 
   api.get("/workspaces/:wsId/search", (req) => {

@@ -4,6 +4,7 @@
  */
 import { nanoid } from "nanoid";
 import {
+  NO_TOOLS,
   ToolLoopSession,
   httpError,
   readLines,
@@ -120,6 +121,7 @@ export async function checkOllamaModel(
   host: string,
   model: string,
   fetchImpl: typeof fetch = fetch,
+  needTools = true,
 ): Promise<void> {
   let res: Response;
   try {
@@ -135,7 +137,7 @@ export async function checkOllamaModel(
     throw new Error(`Ollama model "${model}" is not installed. Run "ollama pull ${model}".`);
   if (!res.ok) throw await httpError(res, "Ollama");
   const info = (await res.json()) as { capabilities?: string[] };
-  if (info.capabilities && !info.capabilities.includes("tools")) {
+  if (needTools && info.capabilities && !info.capabilities.includes("tools")) {
     throw new Error(
       `Ollama model "${model}" can't call tools, so it can't create learning objects. Pick a tools-capable model (e.g. qwen3, llama3.1).`,
     );
@@ -176,11 +178,11 @@ export function createOllamaProvider(o: OllamaProviderOptions): AgentProvider {
     async startSession(opts) {
       const model = opts.model ?? o.defaultModel();
       if (!model) throw new Error("Pick an Ollama model first (Settings → Providers).");
-      await checkOllamaModel(o.host(), model, f);
+      await checkOllamaModel(o.host(), model, f, !opts.noTools);
       return new ToolLoopSession(
         opts,
         new OllamaBackend(o.host(), f),
-        o.tools(opts.workspaceDir),
+        opts.noTools ? NO_TOOLS : o.tools(opts.workspaceDir),
         model,
       );
     },

@@ -38,6 +38,11 @@ export interface StartSessionOptions {
    * CLI providers ignore it and use `resumeId`.
    */
   history?: HistoryTurn[] | undefined;
+  /**
+   * One-shot text answer without any tools, MCP server or skills (tutor). `systemPrompt`
+   * replaces the provider's default prompt where possible, and nothing is persisted.
+   */
+  noTools?: boolean | undefined;
 }
 
 export interface SendMessage {

@@ -237,7 +237,7 @@ export class CodexSession implements AgentSession {
       approvalPolicy: "never",
       sandbox: "read-only",
       developerInstructions: this.#opts.systemPrompt,
-      config: codexMcpConfig(this.#opts.mcpConfigPath),
+      ...(this.#opts.noTools ? {} : { config: codexMcpConfig(this.#opts.mcpConfigPath) }),
       ...(this.#opts.model ? { model: this.#opts.model } : {}),
     };
     const res = this.#threadId

@@ -9,10 +9,23 @@ import {
 } from "@mnemo/core";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { AgentRequest, RendererEnv } from "@/components/renderers/env";
+import type { AgentRequest, RendererEnv, TutorFn } from "@/components/renderers/env";
 import { applyOps, withIds } from "@/lib/item-ops";
 
 const scheduler = createScheduler({ enableFuzz: false });
+
+const CANNED_TUTOR =
+  "This card tests the core idea, not the wording: recall *why* the answer holds, then the term follows. " +
+  "Link it to one example you already know.\n\nWhich detail of the answer would you explain to a friend first?";
+
+/** Offline tutor for the gallery: streams a canned answer word by word. */
+export const localTutor: TutorFn = async (_input, { signal, onDelta }) => {
+  for (const word of CANNED_TUTOR.split(/(?<= )/)) {
+    if (signal.aborted) return;
+    await new Promise((r) => setTimeout(r, 15));
+    onDelta(word);
+  }
+};
 
 /**
  * In-memory renderer env (dev gallery, tests): item patches run the core operations on local
@@ -51,6 +64,7 @@ export function useLocalEnv<T extends LearningObject>(
         remove: async (ids) => void run((o) => applyOps.remove(o, ids)),
       },
       review: {
+        tutor: localTutor,
         states,
         async queue() {
           const now = new Date();

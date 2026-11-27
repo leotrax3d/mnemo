@@ -1,6 +1,8 @@
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { ArrowLeft, ArrowRight, Lightbulb } from "lucide-react";
-import { useImperativeHandle, useRef, type Ref } from "react";
+import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
+import type { SessionViewProps } from "./review-session";
+import { TutorBox } from "./tutor-box";
 import { Markdown } from "@/components/markdown/markdown";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -17,10 +19,14 @@ interface TopCardHandle {
 
 /** Phone review: a Framer Motion swipe stack with buttons as fallback. */
 export function SwipeReview({
+  tutor,
+  onTutor,
+  onPractice,
+  emptyText,
   title,
   q,
   onClose,
-}: {
+}: SessionViewProps & {
   title: string;
   q: ReviewQueue;
   onClose: () => void;
@@ -49,10 +55,20 @@ export function SwipeReview({
               revealed={q.revealed}
               onReveal={q.reveal}
               onSwiped={(dir) => q.grade(dir > 0 ? "good" : "again")}
+              extra={
+                tutor.state ? (
+                  <TutorBox state={tutor.state} onClose={tutor.close} onRetry={tutor.retry} />
+                ) : null
+              }
             />
           </div>
         ) : (
-          <ReviewStatus q={q} onClose={onClose} />
+          <ReviewStatus
+            q={q}
+            onClose={onClose}
+            onPractice={onPractice}
+            {...(emptyText ? { emptyText } : {})}
+          />
         )}
       </div>
       {ready && (
@@ -78,9 +94,10 @@ export function SwipeReview({
             <Button
               variant="outline"
               className="size-14 rounded-xl"
-              disabled
-              aria-label={t("review.tutorSoon")}
-              title={t("review.tutorSoon")}
+              disabled={!tutor.available}
+              onClick={onTutor}
+              aria-label={tutor.available ? t("tutor.button") : t("tutor.unavailable")}
+              title={tutor.available ? t("tutor.button") : t("tutor.unavailable")}
             >
               <Lightbulb className="size-5" />
             </Button>
@@ -123,12 +140,14 @@ function TopCard({
   revealed,
   onReveal,
   onSwiped,
+  extra,
   ref,
 }: {
   unit: QueueUnit;
   revealed: boolean;
   onReveal: () => void;
   onSwiped: (dir: -1 | 1) => void;
+  extra: ReactNode;
   ref: Ref<TopCardHandle>;
 }) {
   const reduce = useReducedMotion();
@@ -194,6 +213,7 @@ function TopCard({
           </>
         )}
       </div>
+      {extra}
       {!revealed && (
         <Button
           variant="outline"

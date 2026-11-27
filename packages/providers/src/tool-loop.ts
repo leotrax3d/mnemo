@@ -25,6 +25,12 @@ export interface ToolHost {
   call(name: string, args: unknown): Promise<{ ok: boolean; text: string }>;
 }
 
+/** No tools at all (one-shot text answers such as the tutor). */
+export const NO_TOOLS: ToolHost = {
+  definitions: [],
+  call: (name) => Promise.resolve({ ok: false, text: `${name}: no tools in this session` }),
+};
+
 export interface LoopToolCall {
   id: string;
   name: string;
@@ -90,6 +96,7 @@ export class ToolLoopSession implements AgentSession {
 
   /** System prompt + the one skill that matches this request (none for plain chat). */
   #system(msg: SendMessage): string {
+    if (this.#opts.noTools) return this.#opts.systemPrompt;
     const bundle = loadSkillBundle();
     const skill = routeSkill(bundle.skills, { action: msg.action, text: msg.text });
     return skill ? `${this.#opts.systemPrompt}\n\n${skill.body}` : this.#opts.systemPrompt;

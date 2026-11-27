@@ -40,7 +40,32 @@ export function buildClaudeArgs(opts: {
   systemPromptPath: string;
   model?: string | undefined;
   resumeId?: string | undefined;
+  noTools?: boolean | undefined;
 }): string[] {
+  if (opts.noTools) {
+    // One-shot text (tutor): no MCP servers, no built-in tools, our prompt replaces the default
+    // one (far fewer tokens) and the session isn't saved.
+    return [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--include-partial-messages",
+      "--strict-mcp-config",
+      "--setting-sources",
+      "project",
+      "--tools",
+      "",
+      "--permission-mode",
+      "dontAsk",
+      "--system-prompt-file",
+      opts.systemPromptPath,
+      "--no-session-persistence",
+      ...(opts.model ? ["--model", opts.model] : []),
+    ];
+  }
   return [
     "-p",
     "--input-format",
@@ -216,6 +241,7 @@ export class ClaudeCodeSession implements AgentSession {
         systemPromptPath: this.#systemPromptPath,
         model: this.#opts.model,
         resumeId: this.#state.sessionId,
+        noTools: this.#opts.noTools,
       }),
       { cwd: this.#opts.workspaceDir, env, stdio: ["pipe", "pipe", "pipe"] },
     );

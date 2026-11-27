@@ -438,6 +438,30 @@ describe("reviews, due queue and stats", () => {
     expect(
       (await call({ method: "GET", url: `/api/workspaces/${ws.id}/stats?days=9999` })).status,
     ).toBe(400);
+    expect((await call({ method: "GET", url: "/api/due?limit=0" })).status).toBe(400);
+    expect((await call({ method: "GET", url: "/api/stats/overview?x=1" })).status).toBe(400);
+  });
+
+  it("serves the global due queue and the stats overview", async () => {
+    const a = await workspace("A");
+    const b = await workspace("B");
+    await object(a.id, "deck");
+    await object(b.id, "vocab");
+    const due = await call<{ items: { workspaceId: string }[]; newCount: number }>({
+      method: "GET",
+      url: "/api/due?newLimit=3",
+    });
+    expect(due.status).toBe(200);
+    expect(due.body.newCount).toBe(6);
+    expect(new Set(due.body.items.map((i) => i.workspaceId))).toEqual(new Set([a.id, b.id]));
+
+    const o = await call<{ heatmap: unknown[]; workspaces: { id: string; newCount: number }[] }>({
+      method: "GET",
+      url: "/api/stats/overview",
+    });
+    expect(o.status).toBe(200);
+    expect(o.body.heatmap).toHaveLength(84);
+    expect(o.body.workspaces.map((w) => w.id).sort()).toEqual([a.id, b.id].sort());
   });
 });
 

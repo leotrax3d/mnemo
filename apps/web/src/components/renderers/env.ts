@@ -13,7 +13,18 @@ export interface ItemPatcher {
   remove(ids: string[]): Promise<void>;
 }
 
+/**
+ * Streams the tutor's explanation of one unit into `onDelta`. Rejects with a one-line error;
+ * an aborted signal stops it quietly.
+ */
+export type TutorFn = (
+  input: { itemId: string; direction: DueItem["direction"]; answer?: string | undefined },
+  opts: { signal: AbortSignal; onDelta: (delta: string) => void },
+) => Promise<void>;
+
 export interface ReviewBackend {
+  /** Null when no provider can answer (the Tutor button is hidden). */
+  tutor: TutorFn | null;
   /** Stored schedules of this object's units (undefined while loading). */
   states: UnitState[] | undefined;
   /** Due and new units of this object, due first. */

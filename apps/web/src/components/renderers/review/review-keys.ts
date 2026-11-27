@@ -15,7 +15,12 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 /** Space reveals, 1-4 grade, Escape closes. */
-export function useReviewKeys(q: ReviewQueue, onClose: () => void, enabled = true) {
+export function useReviewKeys(
+  q: ReviewQueue,
+  onClose: () => void,
+  enabled = true,
+  onTutor?: () => void,
+) {
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -26,6 +31,11 @@ export function useReviewKeys(q: ReviewQueue, onClose: () => void, enabled = tru
         return;
       }
       if (q.status !== "ready") return;
+      if ((e.key === "t" || e.key === "T") && onTutor) {
+        e.preventDefault();
+        onTutor();
+        return;
+      }
       if ((e.key === " " || e.key === "Enter") && !q.revealed) {
         e.preventDefault();
         q.reveal();
@@ -39,5 +49,5 @@ export function useReviewKeys(q: ReviewQueue, onClose: () => void, enabled = tru
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [q, onClose, enabled]);
+  }, [q, onClose, enabled, onTutor]);
 }

@@ -140,6 +140,73 @@ describe("ReviewService", () => {
     }
     ctx = await testContext({ dataRoot: ctx.dataRoot, now: clock.now });
   });
+
+  it("builds a global queue: due reviews of all workspaces first, then new units", () => {
+    const ws2 = ctx.store.createWorkspace({ name: "French" }).id;
+    const vocabId = ctx.store.createObject(ws2, createBody("vocab")).id;
+    const r = ctx.reviews.record(ws2, {
+      objectId: vocabId,
+      itemId: ctx.reviews.due(ws2, { limit: 1, newLimit: 1 }).items[0]?.itemId ?? "",
+      direction: "fwd",
+      grade: "again",
+    });
+    clock.set(r.state.due);
+    const q = ctx.reviews.globalDue({ limit: 200, newLimit: 20 });
+    expect(q.dueCount).toBe(1);
+    expect(q.items[0]).toMatchObject({ workspaceId: ws2, objectId: vocabId, isNew: false });
+    expect(new Set(q.items.map((i) => i.workspaceId))).toEqual(new Set([wsId, ws2]));
+    expect(q.items.slice(1).every((i) => i.isNew)).toBe(true);
+    expect(q.newCount).toBe(q.items.length - 1);
+    expect(ctx.reviews.globalDue({ limit: 2, newLimit: 20 }).items).toHaveLength(2);
+  });
+
+  it("overview: streaks, heatmap, retention, forecast and workspaces", () => {
+    const at = (iso: string) => clock.set(iso);
+    const grade = (itemId: string, g: "again" | "good" | "easy", direction = "fwd" as const) =>
+      ctx.reviews.record(wsId, { objectId: deckId, itemId, direction, grade: g });
+    // Best run: 3 days (Nov 10-12); current run: 2 days (Nov 25-26).
+    for (const d of ["10", "11", "12", "20", "25"]) {
+      at(`2026-11-${d}T09:00:00.000Z`);
+      grade("c4", "again");
+    }
+    at("2026-11-26T09:00:00.000Z");
+    const first = grade("c1", "good");
+    at(first.state.due);
+    grade("c1", "easy"); // a review-phase review that was remembered
+    const o = ctx.reviews.overview({ newLimit: 20 });
+    expect(o.bestStreak).toBe(3);
+    expect(o.heatmap).toHaveLength(84);
+    expect(o.heatmap.at(-1)?.day).toBe(localDay(clock.now()));
+    expect(o.heatmap.reduce((n, d) => n + d.reviews, 0)).toBe(7);
+    expect(o.today.reviewed).toBe(o.heatmap.at(-1)?.reviews);
+    expect(o.forecast).toHaveLength(7);
+    expect(o.forecast[0]?.day).toBe(localDay(clock.now()));
+    expect(o.workspaces).toEqual([
+      expect.objectContaining({ id: wsId, name: "Bio", due: o.today.due }),
+    ]);
+    expect(o.today.newCount).toBeGreaterThan(0);
+  });
+
+  it("retention counts only review-phase reviews of the last 30 days", () => {
+    const rec = (itemId: string, grade: "again" | "good" | "easy") =>
+      ctx.reviews.record(wsId, { objectId: deckId, itemId, direction: "fwd", grade });
+    rec("c1", "easy");
+    rec("c3", "easy"); // both now in review phase; first reviews don't count
+    expect(ctx.reviews.overview({ newLimit: 20 }).retention).toBeNull();
+    clock.advance(60 * DAY);
+    rec("c1", "again");
+    rec("c3", "good");
+    expect(ctx.reviews.overview({ newLimit: 20 }).retention).toBe(0.5);
+    clock.advance(31 * DAY);
+    expect(ctx.reviews.overview({ newLimit: 20 }).retention).toBeNull();
+  });
+
+  it("overview without any reviews", () => {
+    const o = ctx.reviews.overview({ newLimit: 20 });
+    expect(o).toMatchObject({ streak: 0, bestStreak: 0, retention: null });
+    expect(o.today).toEqual({ due: 0, newCount: 5, reviewed: 0 });
+    expect(o.forecast.every((f) => f.due === 0)).toBe(true);
+  });
 });
 
 describe("SessionIndex", () => {

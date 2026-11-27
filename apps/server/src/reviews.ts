@@ -7,8 +7,14 @@ import {
   type DailyStat,
   type Direction,
   type DueItem,
+  FORECAST_DAYS,
+  HEATMAP_DAYS,
   type DueQueue,
+  type GlobalDueQueue,
   type Grade,
+  type QueueItem,
+  type StatsOverview,
+  type WorkspaceDueSummary,
   type ReviewResult,
   type Scheduler,
   type LearningObject,
@@ -41,6 +47,12 @@ export function localDay(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+/** Local midnight of a YYYY-MM-DD day. */
+function dayDate(day: string): Date {
+  const [y = 1970, m = 1, d = 1] = day.split("-").map(Number);
+  return new Date(y, m - 1, d);
 }
 
 function addDays(date: Date, days: number): Date {
@@ -369,23 +381,142 @@ export class ReviewService {
       .map((s) => s.item);
   }
 
-  #streak(wsId: string, now: Date): number {
-    const days = new Set(
+  /** Due units of every workspace: reviews (oldest due first), then new units. */
+  globalDue(opts: { limit: number; newLimit: number }): GlobalDueQueue {
+    const per = this.#store.listWorkspaces().map((ws) => ({
+      ws,
+      q: this.due(ws.id, { limit: 1000, newLimit: opts.newLimit }),
+    }));
+    const tag = (wsId: string, items: DueItem[]): QueueItem[] =>
+      items.map((i) => ({ ...i, workspaceId: wsId }));
+    const due = per
+      .flatMap(({ ws, q }) =>
+        tag(
+          ws.id,
+          q.items.filter((i) => !i.isNew),
+        ),
+      )
+      .sort((a, b) => a.due.localeCompare(b.due));
+    const fresh = per.flatMap(({ ws, q }) =>
+      tag(
+        ws.id,
+        q.items.filter((i) => i.isNew),
+      ),
+    );
+    return {
+      items: [...due, ...fresh].slice(0, opts.limit),
+      dueCount: due.length,
+      newCount: fresh.length,
+    };
+  }
+
+  /** Everything the stats page shows, across all workspaces. */
+  overview(opts: { newLimit: number }): StatsOverview {
+    const now = this.#now();
+    const today = localDay(now);
+    const from = localDay(addDays(now, -(HEATMAP_DAYS - 1)));
+    const perDay = new Map(
       (
         this.#db
-          .prepare(
-            "SELECT day FROM daily_stats WHERE workspace_id = ? AND reviews > 0 ORDER BY day DESC LIMIT 400",
-          )
-          .all(wsId) as { day: string }[]
-      ).map((r) => r.day),
+          .prepare("SELECT day, SUM(reviews) AS n FROM daily_stats WHERE day >= ? GROUP BY day")
+          .all(from) as { day: string; n: number }[]
+      ).map((r) => [r.day, r.n]),
     );
+    const heatmap = Array.from({ length: HEATMAP_DAYS }, (_, i) => {
+      const day = localDay(addDays(now, i - (HEATMAP_DAYS - 1)));
+      return { day, reviews: perDay.get(day) ?? 0 };
+    });
+
+    const since = addDays(now, -30).toISOString();
+    const ret = this.#db
+      .prepare(
+        `SELECT COUNT(*) AS n, SUM(CASE WHEN grade = 'again' THEN 1 ELSE 0 END) AS failed
+         FROM review_log WHERE reviewed_at >= ? AND json_extract(prev_state, '$.phase') = 'review'`,
+      )
+      .get(since) as { n: number; failed: number | null };
+    const retention = ret.n > 0 ? (ret.n - (ret.failed ?? 0)) / ret.n : null;
+
+    const reviewedToday = new Map(
+      (
+        this.#db
+          .prepare("SELECT workspace_id, reviews FROM daily_stats WHERE day = ?")
+          .all(today) as { workspace_id: string; reviews: number }[]
+      ).map((r) => [r.workspace_id, r.reviews]),
+    );
+
+    // Forecast buckets: day 0 = today incl. overdue, then by local due day.
+    const dayIndex = new Map(
+      Array.from({ length: FORECAST_DAYS }, (_, i) => [localDay(addDays(now, i)), i]),
+    );
+    const forecastCounts: number[] = Array.from({ length: FORECAST_DAYS }, () => 0);
+    const nowIso = now.toISOString();
+
+    const workspaces: WorkspaceDueSummary[] = this.#store.listWorkspaces().map((ws) => {
+      const q = this.due(ws.id, { limit: 1, newLimit: opts.newLimit });
+      for (const u of this.#liveUnits(ws.id)) {
+        if (!u.row) continue;
+        const idx = u.row.due <= nowIso ? 0 : dayIndex.get(localDay(new Date(u.row.due)));
+        if (idx !== undefined) forecastCounts[idx] = (forecastCounts[idx] ?? 0) + 1;
+      }
+      return {
+        id: ws.id,
+        name: ws.name,
+        color: ws.color,
+        due: q.dueCount,
+        newCount: q.newCount,
+        reviewedToday: reviewedToday.get(ws.id) ?? 0,
+      };
+    });
+
+    const { current, best } = this.#streaks(null, now);
+    return {
+      streak: current,
+      bestStreak: best,
+      today: {
+        due: workspaces.reduce((n, w) => n + w.due, 0),
+        newCount: workspaces.reduce((n, w) => n + w.newCount, 0),
+        reviewed: [...reviewedToday.values()].reduce((n, v) => n + v, 0),
+      },
+      retention,
+      heatmap,
+      forecast: [...dayIndex.keys()].map((day, i) => ({ day, due: forecastCounts[i] ?? 0 })),
+      workspaces,
+    };
+  }
+
+  /** Current and best streak over the days with reviews (one workspace, or all with null). */
+  #streaks(wsId: string | null, now: Date): { current: number; best: number } {
+    const rows = (
+      wsId
+        ? this.#db
+            .prepare(
+              "SELECT DISTINCT day FROM daily_stats WHERE workspace_id = ? AND reviews > 0 ORDER BY day",
+            )
+            .all(wsId)
+        : this.#db
+            .prepare("SELECT DISTINCT day FROM daily_stats WHERE reviews > 0 ORDER BY day")
+            .all()
+    ) as { day: string }[];
+    const days = new Set(rows.map((r) => r.day));
+    let best = 0;
+    let run = 0;
+    let prev: string | null = null;
+    for (const { day } of rows) {
+      run = prev !== null && localDay(addDays(dayDate(prev), 1)) === day ? run + 1 : 1;
+      best = Math.max(best, run);
+      prev = day;
+    }
     // Today not reviewed yet doesn't break the streak; it starts counting from yesterday.
     let cursor = days.has(localDay(now)) ? now : addDays(now, -1);
-    let streak = 0;
+    let current = 0;
     while (days.has(localDay(cursor))) {
-      streak++;
+      current++;
       cursor = addDays(cursor, -1);
     }
-    return streak;
+    return { current, best };
+  }
+
+  #streak(wsId: string, now: Date): number {
+    return this.#streaks(wsId, now).current;
   }
 }

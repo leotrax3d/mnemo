@@ -66,6 +66,25 @@ export const UpdateProviderSettingsBody = z.strictObject({
 });
 export type UpdateProviderSettingsBody = z.infer<typeof UpdateProviderSettingsBody>;
 
+/**
+ * Tutor request: the server sends only this unit, the learner's answer and the linked source
+ * chunk to the provider (no tools, no chat history). Without `provider` the default is used.
+ */
+export const TutorBody = z.strictObject({
+  objectId: IdSchema,
+  itemId: IdSchema,
+  direction: z.enum(["fwd", "rev"]).default("fwd"),
+  /** What the learner answered or how they graded it ("again"). */
+  answer: z.string().trim().max(500).optional(),
+  provider: z.enum(PROVIDER_IDS).optional(),
+  model: ModelName.optional(),
+});
+export type TutorBody = z.infer<typeof TutorBody>;
+
+/** One NDJSON line of the tutor response stream. */
+export type TutorStreamLine =
+  { type: "text"; delta: string } | { type: "done" } | { type: "error"; message: string };
+
 export const ProvidersQuery = z.strictObject({
   refresh: z.enum(["0", "1"]).optional(),
 });

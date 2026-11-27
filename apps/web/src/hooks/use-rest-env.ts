@@ -7,6 +7,7 @@ import type { ItemInput, ItemPatch, RendererEnv } from "@/components/renderers/e
 import { useAgentSend } from "@/hooks/use-agent-send";
 import { api, qk, queryClient } from "@/lib/api";
 import { applyOps, withIds } from "@/lib/item-ops";
+import { streamTutor } from "@/lib/tutor";
 
 /**
  * Renderer env backed by the REST API. Item patches apply optimistically with the same core
@@ -20,7 +21,9 @@ export function useRestEnv(wsId: string, object: LearningObject): RendererEnv {
     queryFn: () => api<UnitState[]>("GET", `/workspaces/${wsId}/objects/${id}/srs`),
     enabled: reviewable,
   });
-  const { send, ready } = useAgentSend(wsId);
+  const { send, ready, target } = useAgentSend(wsId);
+  const tutorProvider = target?.provider;
+  const tutorModel = target?.model ?? null;
 
   return useMemo<RendererEnv>(() => {
     const base = `/workspaces/${wsId}/objects/${id}`;
@@ -80,6 +83,14 @@ export function useRestEnv(wsId: string, object: LearningObject): RendererEnv {
         },
       },
       review: {
+        tutor: ready
+          ? (input, opts) =>
+              streamTutor(
+                wsId,
+                { objectId: id, ...input, provider: tutorProvider, model: tutorModel },
+                opts,
+              )
+          : null,
         states: states.data,
         async queue() {
           const q = await api<DueQueue>(
@@ -95,5 +106,5 @@ export function useRestEnv(wsId: string, object: LearningObject): RendererEnv {
       },
       ask: ready ? send : null,
     };
-  }, [wsId, id, states.data, ready, send]);
+  }, [wsId, id, states.data, ready, send, tutorProvider, tutorModel]);
 }

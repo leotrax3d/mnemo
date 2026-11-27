@@ -3,6 +3,7 @@
  * Completions with SSE streaming; tool call arguments arrive in fragments keyed by index.
  */
 import {
+  NO_TOOLS,
   ToolLoopSession,
   httpError,
   readSse,
@@ -162,7 +163,7 @@ export function createOpenAiProvider(
         new ToolLoopSession(
           opts,
           new OpenAiBackend(key, o.baseUrl() ?? DEFAULT_OPENAI_BASE_URL),
-          o.tools(opts.workspaceDir),
+          opts.noTools ? NO_TOOLS : o.tools(opts.workspaceDir),
           model,
         ),
       );

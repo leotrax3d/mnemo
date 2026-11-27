@@ -1,13 +1,9 @@
-import type { DueItem, Grade, LearningObject } from "@mnemo/core";
+import type { Grade } from "@mnemo/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { ReviewBackend } from "../env";
-import { unitFace, type UnitFace } from "./unit-face";
+import type { QueueUnit, ReviewSource } from "./review-source";
 
-export interface QueueUnit extends DueItem {
-  face: UnitFace;
-  key: string;
-}
+export type { QueueUnit } from "./review-source";
 
 export interface ReviewQueue {
   status: "loading" | "error" | "ready" | "done";
@@ -22,39 +18,42 @@ export interface ReviewQueue {
   grade(g: Grade): void;
   counts: Record<Grade, number>;
   reviewed: number;
+  /** The last unit graded "Again" while the next one is shown (cleared by the next grade). */
+  lastMissed: QueueUnit | null;
+  /** Time spent on graded cards, ms. */
+  timeMs: number;
   reload(): void;
 }
 
+const ZERO: Record<Grade, number> = { again: 0, hard: 0, good: 0, easy: 0 };
+
 /**
- * One review session over an object's due queue. Grading moves on at once; the request runs in
- * the background. "Again" shows the unit once more at the end of the session.
+ * One review session over a source's queue. Grading moves on at once; the request runs in the
+ * background. "Again" shows the unit once more at the end of the session.
  */
-export function useReviewQueue(object: LearningObject, backend: ReviewBackend): ReviewQueue {
+export function useReviewQueue(source: ReviewSource): ReviewQueue {
   const [units, setUnits] = useState<QueueUnit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  const [counts, setCounts] = useState<Record<Grade, number>>({
-    again: 0,
-    hard: 0,
-    good: 0,
-    easy: 0,
-  });
+  const [counts, setCounts] = useState<Record<Grade, number>>(ZERO);
+  const [lastMissed, setLastMissed] = useState<QueueUnit | null>(null);
+  const [timeMs, setTimeMs] = useState(0);
   const [attempt, setAttempt] = useState(0);
   /** When the current card appeared (set when the queue loads and on every grade). */
   const shownAt = useRef(0);
   const requeued = useRef(new Set<string>());
-  const { queue, grade: send } = backend;
+  // The latest source; the queue loads once per session, later edits don't reshuffle it.
+  const src = useRef(source);
+  useEffect(() => {
+    src.current = source;
+  }, [source]);
 
   useEffect(() => {
     let cancelled = false;
-    queue().then(
-      (items) => {
+    src.current.load().then(
+      (list) => {
         if (cancelled) return;
-        const list = items.flatMap((u): QueueUnit[] => {
-          const face = unitFace(object, u.itemId, u.direction);
-          return face ? [{ ...u, face, key: `${u.itemId}:${u.direction}:0` }] : [];
-        });
         setUnits(list);
         setIndex(0);
         setRevealed(false);
@@ -65,8 +64,6 @@ export function useReviewQueue(object: LearningObject, backend: ReviewBackend): 
     return () => {
       cancelled = true;
     };
-    // Load once per session (and on retry); later object edits don't reshuffle the queue.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
   const current = units?.[index];
@@ -75,11 +72,13 @@ export function useReviewQueue(object: LearningObject, backend: ReviewBackend): 
     (g: Grade) => {
       if (!current || !units) return;
       const durationMs = Math.min(3_600_000, Date.now() - shownAt.current);
-      send({ itemId: current.itemId, direction: current.direction, grade: g, durationMs }).catch(
-        (e: unknown) => toast.error((e as Error).message),
-      );
+      src.current
+        .grade(current, { grade: g, durationMs })
+        .catch((e: unknown) => toast.error((e as Error).message));
       setCounts((c) => ({ ...c, [g]: c[g] + 1 }));
-      const base = `${current.itemId}:${current.direction}`;
+      setTimeMs((ms) => ms + durationMs);
+      setLastMissed(g === "again" ? current : null);
+      const base = `${current.objectId}:${current.itemId}:${current.direction}`;
       if (g === "again" && !requeued.current.has(base)) {
         requeued.current.add(base);
         setUnits([...units, { ...current, key: `${base}:1` }]);
@@ -88,14 +87,16 @@ export function useReviewQueue(object: LearningObject, backend: ReviewBackend): 
       setRevealed(false);
       shownAt.current = Date.now();
     },
-    [current, units, send],
+    [current, units],
   );
 
   const reveal = useCallback(() => setRevealed(true), []);
   const reload = useCallback(() => {
     setError(null);
     setUnits(null);
-    setCounts({ again: 0, hard: 0, good: 0, easy: 0 });
+    setCounts(ZERO);
+    setLastMissed(null);
+    setTimeMs(0);
     requeued.current.clear();
     setAttempt((a) => a + 1);
   }, []);
@@ -116,7 +117,9 @@ export function useReviewQueue(object: LearningObject, backend: ReviewBackend): 
       grade,
       counts,
       reviewed,
+      lastMissed,
+      timeMs,
       reload,
     };
-  }, [units, error, index, current, revealed, reveal, grade, counts, reload]);
+  }, [units, error, index, current, revealed, reveal, grade, counts, lastMissed, timeMs, reload]);
 }

@@ -62,6 +62,12 @@ export const DueQuery = z.strictObject({
   objectId: IdSchema.optional(),
 });
 
+/** Due queue across all workspaces (each applies its own daily new-item budget). */
+export const GlobalDueQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(1000).default(200),
+  newLimit: z.coerce.number().int().min(0).max(1000).default(20),
+});
+
 export const StatsQuery = z.strictObject({
   days: z.coerce.number().int().min(1).max(366).default(30),
 });
@@ -159,6 +165,48 @@ export interface WorkspaceStats {
   totals: { items: number; learned: number; due: number; reviews: number };
   /** Consecutive days with at least one review, ending today or yesterday. */
   streak: number;
+}
+
+/** A due item of the global queue: the workspace is part of its identity. */
+export interface QueueItem extends DueItem {
+  workspaceId: string;
+}
+
+export interface GlobalDueQueue {
+  items: QueueItem[];
+  dueCount: number;
+  newCount: number;
+}
+
+/** Days shown in the stats heatmap: 12 weeks. */
+export const HEATMAP_DAYS = 84;
+/** Days in the due forecast, starting today. */
+export const FORECAST_DAYS = 7;
+
+export interface WorkspaceDueSummary {
+  id: string;
+  name: string;
+  color: Workspace["color"];
+  /** Reviews due now. */
+  due: number;
+  /** New items available today (within the daily budget). */
+  newCount: number;
+  reviewedToday: number;
+}
+
+/** Stats page across all workspaces. */
+export interface StatsOverview {
+  /** Consecutive days with a review, ending today or yesterday. */
+  streak: number;
+  bestStreak: number;
+  today: { due: number; newCount: number; reviewed: number };
+  /** Share of review-phase cards remembered (not "again") in the last 30 days; null without data. */
+  retention: number | null;
+  /** One entry per local day, oldest first, ending today (`HEATMAP_DAYS` long). */
+  heatmap: { day: string; reviews: number }[];
+  /** Units due per day from today (`FORECAST_DAYS` long); today includes overdue units. */
+  forecast: { day: string; due: number }[];
+  workspaces: WorkspaceDueSummary[];
 }
 
 export interface SearchHit {

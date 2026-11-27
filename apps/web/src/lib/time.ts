@@ -16,3 +16,13 @@ export function relativeTime(iso: string, now: Date = new Date(), locale = "en")
   }
   return fmt.format(0, "second");
 }
+
+/** Short duration: "45 s", "4 min", "1 h 5 min". */
+export function shortDuration(ms: number): string {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} s`;
+  const min = Math.round(s / 60);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
+}

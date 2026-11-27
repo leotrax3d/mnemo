@@ -106,6 +106,24 @@ describe("claude-code mapping", () => {
     );
   });
 
+  it("builds tool-free one-shot args (tutor)", () => {
+    const args = buildClaudeArgs({
+      mcpConfigPath: "/x/mcp.json",
+      systemPromptPath: "/x/sp.md",
+      model: "haiku",
+      resumeId: "abc",
+      noTools: true,
+    });
+    expect(args[args.indexOf("--tools") + 1]).toBe("");
+    expect(args).toContain("--strict-mcp-config");
+    expect(args).not.toContain("--mcp-config");
+    expect(args).not.toContain("--allowedTools");
+    expect(args).not.toContain("--resume");
+    expect(args[args.indexOf("--system-prompt-file") + 1]).toBe("/x/sp.md");
+    expect(args).toContain("--no-session-persistence");
+    expect(args.slice(-2)).toEqual(["--model", "haiku"]);
+  });
+
   it("writes stream-json user lines with attachments", () => {
     const line = JSON.parse(userLine({ text: "hi", attachments: ["a.pdf"] })) as {
       message: { content: { text: string }[] };

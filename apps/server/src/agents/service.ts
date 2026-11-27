@@ -36,6 +36,7 @@ import {
   createOllamaProvider,
   createOpenAiProvider,
   loadSystemPrompt,
+  type AgentEvent,
   type AgentProvider,
   type AgentSession,
   type DetectResult,
@@ -506,6 +507,51 @@ export class AgentService {
       turnId: turn.id,
       status: "idle",
     });
+  }
+
+  /* ---------------------------------------------------------- one-shot */
+
+  /**
+   * One text answer without tools, MCP or history (tutor). Runs in a scratch dir under
+   * `.runtime/oneshot/`, which is removed afterwards; `signal` interrupts the provider.
+   */
+  async *oneShot(opts: {
+    provider?: ProviderId | undefined;
+    model?: string | undefined;
+    systemPrompt: string;
+    text: string;
+    signal?: AbortSignal | undefined;
+  }): AsyncIterable<AgentEvent> {
+    const id = opts.provider ?? this.settings.get().defaultProvider;
+    const provider = this.#providers.get(id);
+    if (!provider) throw new ValidationError(`provider: "${id}" is not enabled`);
+    const sid = newId();
+    const dir = safeJoin(this.#o.dataRoot, ".runtime", "oneshot", sid);
+    fs.mkdirSync(dir, { recursive: true });
+    const model = opts.model ?? this.settings.provider(id).model;
+    let session: AgentSession | null = null;
+    const stop = () => void session?.interrupt();
+    opts.signal?.addEventListener("abort", stop, { once: true });
+    try {
+      session = await provider.startSession({
+        sessionId: sid,
+        workspaceDir: dir,
+        mcpConfigPath: path.join(dir, "mcp.json"),
+        systemPrompt: opts.systemPrompt,
+        ...(model ? { model } : {}),
+        noTools: true,
+      });
+      if (opts.signal?.aborted) return;
+      for await (const ev of session.send({ text: opts.text })) {
+        if (opts.signal?.aborted) break;
+        yield ev;
+        if (ev.type === "done") break;
+      }
+    } finally {
+      opts.signal?.removeEventListener("abort", stop);
+      await session?.close().catch(() => undefined);
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
   }
 
   async interrupt(wsId: string, sid: string): Promise<void> {
