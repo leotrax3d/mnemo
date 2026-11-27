@@ -30,7 +30,7 @@ export function TabletShell() {
         <SheetContent side="left" className="w-60 gap-0 p-0 sm:max-w-60 [&>button]:hidden">
           <SheetTitle className="sr-only">{t("sidebar.workspaces")}</SheetTitle>
           <SheetDescription className="sr-only">{t("sidebar.open")}</SheetDescription>
-          <Sidebar className="w-full border-r-0" />
+          <Sidebar className="w-full border-r-0" onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
       <ChatCanvasSplit chatDefault={360} onOpenSidebar={() => setOpen(true)} />

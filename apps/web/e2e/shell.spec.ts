@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { mockApi } from "./mock-api";
 
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`${scheme} mode`, () => {
     test.use({ colorScheme: scheme });
 
     test("renders the shell", async ({ page }, testInfo) => {
+      await mockApi(page);
       await page.goto("/");
       const html = page.locator("html");
       if (scheme === "dark") await expect(html).toHaveClass(/dark/);
@@ -29,6 +31,7 @@ for (const scheme of ["light", "dark"] as const) {
         await expect(page.getByText("No reviews yet")).toBeVisible();
       } else {
         await expect(page.getByRole("complementary", { name: "Workspaces" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Biology" })).toBeVisible();
         await expect(page.getByRole("region", { name: "Chat" })).toBeVisible();
         await expect(page.getByText("Nothing open")).toBeVisible();
 

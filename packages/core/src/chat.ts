@@ -120,6 +120,22 @@ export interface ToolCallDto {
   objectId?: string;
 }
 
+export type AssistantPart = { type: "text"; text: string } | { type: "tool"; id: string };
+
+/** Appends a stream event to an ordered part list (merges consecutive text). */
+export function appendPart(
+  parts: AssistantPart[],
+  ev: { type: "text"; delta: string } | { type: "tool"; id: string },
+): void {
+  if (ev.type === "tool") {
+    parts.push(ev);
+    return;
+  }
+  const last = parts.at(-1);
+  if (last?.type === "text") last.text += ev.delta;
+  else parts.push({ type: "text", text: ev.delta });
+}
+
 export type TranscriptEntry =
   | {
       kind: "user";
@@ -135,6 +151,8 @@ export type TranscriptEntry =
       at: string;
       text: string;
       tools: ToolCallDto[];
+      /** Display order: text runs and tool calls (by id) as they happened. */
+      parts?: AssistantPart[];
       error?: string;
       interrupted?: boolean;
       usage?: { input: number; output: number };

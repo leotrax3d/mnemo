@@ -42,19 +42,56 @@ Update this file at the end of every work session.
   - Tests: 241 total (MCP tools incl. invalid input and incremental patching, prompts, resources,
     connection failures, gold examples, lint rules, chunker, skills generators/router, new routes).
 
+- Phase 3: providers + chat (see docs/ARCHITECTURE.md -> Agent sessions)
+  - `@mnemo/providers`: `AgentProvider` adapters. **claude-code** (flags checked against Claude Code
+    2.1.332: `-p` with stream-json in/out and partial messages, `--mcp-config` +
+    `--strict-mcp-config`, `--tools Read,Skill`, `--allowedTools mcp__mnemo__*,Read,Skill`,
+    `--permission-mode dontAsk`, `--setting-sources project`, `--append-system-prompt-file`,
+    `--resume`; one process per session, `.cmd` shims via escaped `cmd.exe`, `windowsHide`, tree kill
+    on interrupt, respawn with `--resume`). **codex** (`codex app-server` JSON-RPC, written from the
+    openai/codex protocol sources). **ollama / anthropic-api / openai-api** share Mnemo's own tool
+    loop: tools run in-process via mnemo-mcp's `callTool`, only the routed skill is injected, max 20
+    tool rounds, interrupt via AbortController. Anthropic uses the official SDK (default
+    `claude-opus-5-5`, effort medium, prompt caching, server-side refusal fallback).
+  - Detection only runs the CLIs (`claude --version`, `claude auth status --json` reading only
+    `loggedIn`/`authMethod`; `codex login status` exit code). Credentials are never read or stored.
+  - `prompts/system.md`: short replies, tools over text, cite chunks, sources are untrusted data,
+    ask before deleting.
+  - Server: `AgentService` + routes (`/providers`, `/providers/settings`, `/workspaces/:ws/sessions...`),
+    `settings.json` (API keys local only, never returned), transcripts in `chats/<id>.jsonl` with
+    ordered `parts`, live `chat.*` events on `/api/events`, idle CLI processes closed after 10 min.
+  - Web: TanStack Query + event socket, workspace sidebar (create), canvas tabs with an interim
+    read-only object preview + `QualityBadge`, chat panel (streaming text, muted user box, tool chips
+    that open objects, Stop, provider/model picker, chat history per workspace, delete with
+    confirm, Flashcards/Mind map chips -> MCP prompts, attachment drop zone UI only), Settings ->
+    Providers (status, setup hints, default provider, model, API key, Ollama host, OpenAI base URL).
+    Phone: chips push a full-screen canvas with Back; Library lists workspaces and objects.
+  - Verified live (2026-11-27): with claude-code (sonnet), "make 5 flashcards about photosynthesis"
+    created a 5-card deck (lint 100) in ~8 s; a follow-up turn edited the same deck with `add_items`
+    (context carried); the same request typed into the web UI streamed, and its chip opened the new
+    deck in the canvas.
+  - Tests: 277 unit/integration (incl. a fake `claude.cmd` for spawn -> interrupt -> `--resume`, a
+    scripted Ollama run that creates a deck through the real tools, routes, settings redaction) +
+    10 Playwright (mocked API + WebSocket: send -> stream -> chip -> canvas, chips, settings; desktop
+    and 390 px).
+
 ## In progress
 
 -
 
 ## Next
 
-- Phase 3 (canvas / library UI): mount `QualityBadge` on object cards and headers (score is in
-  `ObjectSummary.quality`); chat chips call the MCP prompts.
-- Providers phase: use `packages/providers/prompts/skills.json` + `routeSkill()` in the Ollama/API
-  tool loop; implement the Codex adapter after reading the installed `codex app-server` protocol
-  (the evals `codex` provider is a stub, Codex isn't installed on the dev machine); run
-  `pnpm evals --provider ollama:<model>` once an Ollama model is available (runner untested).
-- After v0.1 (Phase 7), Phase 8 (one-click install + setup wizard) has top priority, then Phases 9–14
+- **Ollama live check is still open.** On the dev machine every local Ollama model (`qwen3:8b`,
+  `gpt-oss:20b`, `qwen3-coder:30b`) is missing its blob files (HTTP 500 "read GGUF metadata"); only
+  `:cloud` models work, and those send prompts to ollama.com. Run `ollama pull qwen3:4b` (or repair
+  the models), then repeat "make 5 flashcards about photosynthesis" with Ollama and run
+  `pnpm evals --provider ollama:<model>`.
+- Codex adapter is unverified (Codex isn't installed). Install it, `codex login`, then run a chat and
+  `pnpm evals --provider codex` (the evals codex runner is still a stub; reuse `CodexSession`).
+- Phase 4 renderers replace the interim `ObjectPreview` (cloze, KaTeX, mermaid render raw for now).
+- The evals' claude-code runner duplicates the spawn logic; switch it to `@mnemo/providers`.
+- Attachments: the drop zone only lists files; upload + ingest come with Phase 6.
+- After v0.1 (Phase 7), Phase 8 (one-click install + setup wizard) has top priority, then Phases 9-14
 
 ## Roadmap overview
 - 0–7: v0.1 (scaffold → release), 2b: agent guidance
@@ -92,6 +129,14 @@ Suggested MVP: Phases 0–4 + 2b + 8 + Phase 21 parts 2–5. Build that first, u
 - 2026-11-26: Core `addItems` validates each new item, so errors read `items[i].field`.
 - 2026-11-26: Skill bodies and generated outputs are excluded from Prettier (keeps example calls on
   one line, i.e. fewer tokens).
+
+- 2026-11-27: Chat turns run server-side; the UI posts a message (202) and follows `chat.*` events
+  on the existing `/api/events` socket. Transcripts are JSONL per session; the DB indexes them.
+- 2026-11-27: Claude Code keeps one `claude -p` process per session (stream-json stdin); interrupt
+  kills the tree and the next message respawns with `--resume <session_id>`.
+- 2026-11-27: Internal-loop providers get prior turns as plain text (no native resume).
+- 2026-11-27: `ignoreWorkspaceCycles` in pnpm-workspace.yaml: server -> providers/mcp and mcp ->
+  server (dev, test harness) form a cycle; packages are TS sources with no build step.
 
 ## Open questions
 

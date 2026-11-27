@@ -1,21 +1,31 @@
-import { PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Plus, Settings } from "lucide-react";
+import { useState } from "react";
 import { Logo, LogoMark } from "@/components/logo";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { NewWorkspaceDialog } from "@/components/workspace-dialog";
+import { useActiveWorkspace, useWorkspaces } from "@/hooks/use-data";
 import { t } from "@/i18n";
+import { WORKSPACE_DOT } from "@/lib/objects";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui";
 
 interface SidebarProps {
   collapsed?: boolean;
   onToggle?: () => void;
+  /** Called after a workspace was picked (tablet closes its Sheet). */
+  onNavigate?: () => void;
   className?: string;
 }
 
 /** Workspace sidebar. Expanded: 240 px. Collapsed: a 56 px icon rail. */
-export function Sidebar({ collapsed = false, onToggle, className }: SidebarProps) {
+export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: SidebarProps) {
   const toggleLabel = collapsed ? t("sidebar.expand") : t("sidebar.collapse");
+  const [creating, setCreating] = useState(false);
+  const openSettings = useUiStore((s) => s.setSettingsOpen);
 
   return (
     <aside
@@ -56,14 +66,23 @@ export function Sidebar({ collapsed = false, onToggle, className }: SidebarProps
         {collapsed ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="outline" size="icon" aria-label={t("sidebar.newWorkspace")}>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label={t("sidebar.newWorkspace")}
+                onClick={() => setCreating(true)}
+              >
                 <Plus />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="right">{t("sidebar.newWorkspace")}</TooltipContent>
           </Tooltip>
         ) : (
-          <Button variant="outline" className="w-full justify-start">
+          <Button
+            variant="outline"
+            className="w-full justify-start"
+            onClick={() => setCreating(true)}
+          >
             <Plus />
             {t("sidebar.newWorkspace")}
           </Button>
@@ -71,16 +90,7 @@ export function Sidebar({ collapsed = false, onToggle, className }: SidebarProps
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
-        {!collapsed && (
-          <div className="px-3 py-3">
-            <h2 className="px-2 pb-2 text-xs font-medium tracking-normal text-muted-foreground">
-              {t("sidebar.workspaces")}
-            </h2>
-            <p className="px-2 text-[13px] leading-relaxed text-muted-foreground">
-              {t("sidebar.empty")}
-            </p>
-          </div>
-        )}
+        <WorkspaceList collapsed={collapsed} {...(onNavigate ? { onNavigate } : {})} />
       </ScrollArea>
 
       <div
@@ -94,8 +104,131 @@ export function Sidebar({ collapsed = false, onToggle, className }: SidebarProps
         ) : (
           <span className="text-xs text-muted-foreground">{t("app.stage")}</span>
         )}
-        <ThemeMenu />
+        <div className={cn("flex items-center", collapsed && "flex-col gap-1")}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("settings.title")}
+                onClick={() => openSettings(true)}
+              >
+                <Settings />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side={collapsed ? "right" : "top"}>
+              {t("settings.title")}
+            </TooltipContent>
+          </Tooltip>
+          <ThemeMenu />
+        </div>
       </div>
+      <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />
     </aside>
+  );
+}
+
+export function WorkspaceList({
+  collapsed = false,
+  onNavigate,
+  large = false,
+}: {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+  /** Phone: 44 px rows. */
+  large?: boolean;
+}) {
+  const { data, isLoading, error } = useWorkspaces();
+  const { workspace } = useActiveWorkspace();
+  const setWorkspace = useUiStore((s) => s.setWorkspace);
+
+  if (isLoading) {
+    return (
+      <div className={cn("space-y-2 py-3", collapsed ? "px-2" : "px-3")} aria-busy="true">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-8 w-full" />
+        ))}
+      </div>
+    );
+  }
+  if (error) {
+    return collapsed ? null : (
+      <p role="alert" className="px-5 py-3 text-[13px] text-muted-foreground">
+        {t("sidebar.error")}
+      </p>
+    );
+  }
+  if (!data?.length) {
+    return collapsed ? null : (
+      <div className="px-3 py-3">
+        <p className="px-2 text-[13px] leading-relaxed text-muted-foreground">
+          {t("sidebar.empty")}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <nav aria-label={t("sidebar.workspaces")} className={cn("py-3", collapsed ? "px-2" : "px-3")}>
+      {!collapsed && !large && (
+        <h2 className="px-2 pb-2 text-xs font-medium tracking-normal text-muted-foreground">
+          {t("sidebar.workspaces")}
+        </h2>
+      )}
+      <ul className="space-y-0.5">
+        {data.map((w) => {
+          const active = w.id === workspace?.id;
+          const dot = (
+            <span
+              aria-hidden
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                WORKSPACE_DOT[w.color] ?? "bg-zinc-400",
+              )}
+            />
+          );
+          return (
+            <li key={w.id}>
+              {collapsed ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={w.name}
+                      aria-current={active ? "true" : undefined}
+                      className={cn(active && "bg-sidebar-accent")}
+                      onClick={() => {
+                        setWorkspace(w.id);
+                        onNavigate?.();
+                      }}
+                    >
+                      {dot}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{w.name}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <button
+                  type="button"
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => {
+                    setWorkspace(w.id);
+                    onNavigate?.();
+                  }}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                    large ? "h-11" : "h-8",
+                    active && "bg-sidebar-accent font-medium",
+                  )}
+                >
+                  {dot}
+                  <span className="truncate">{w.name}</span>
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }

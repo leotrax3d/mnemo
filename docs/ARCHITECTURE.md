@@ -7,6 +7,7 @@
 | `@mnemo/core`   | Zod schemas + types for all learning objects, item patch ops, FSRS wrapper, REST contract, stable JSON     |
 | `@mnemo/server` | Fastify REST + WebSocket, file storage, SQLite index, file watcher, CLIs (`rebuild-index`, `seed:demo`)    |
 | `@mnemo/mcp`    | `mnemo-mcp` stdio MCP server: tools, prompts, resources; talks to the running server over REST              |
+| `@mnemo/providers` | `AgentProvider` adapters (claude-code, codex, ollama, anthropic-api, openai-api), Mnemo's own tool loop, system prompt |
 | `@mnemo/skills` | Agent skills (source of truth) + generators for Claude Code, Codex and the Ollama/API prompt bundle         |
 | `evals/`        | Agent evals against real providers (`pnpm evals`), Markdown reports in `evals/reports/`                     |
 
@@ -24,7 +25,10 @@
     sources/<id>/                source.json (meta), extracted.md, chunks.json
     .claude/skills/<name>/SKILL.md   generated Claude Code skills
     AGENTS.md                    generated Codex guidance
+    chats/<sessionId>.jsonl      chat transcript (user + assistant entries)
   api.json                       { url, token, pid } of the running server (local tools read it)
+  settings.json                  default provider, per-provider model/host/base URL/API key (0600)
+  .runtime/sessions/<id>/        generated mcp.json + system prompt for a live agent session
 ```
 
 - **Files are the source of truth.** The `Store` keeps parsed objects in memory and mirrors metadata
@@ -85,7 +89,16 @@ All routes are under `/api`. Bodies and queries are validated with the Zod schem
 | POST   | `/workspaces/:wsId/sources`                  | `{ title, text, kind? }` Markdown import → 201  |
 | GET    | `/workspaces/:wsId/sources/:id`              | table of contents; `?chunk=n` → chunk text      |
 | GET    | `/search`                                    | `?q=&limit=` across workspaces                  |
-| WS     | `/events`                                    | server → client `ChangeEvent` JSON              |
+| GET    | `/providers`                                 | `?refresh=1` → `ProvidersDto` (detection cached 60 s) |
+| PUT    | `/providers/settings`                        | `{ defaultProvider?, providers?: { <id>: { model?, apiKey?, host?, baseUrl? } } }` |
+| GET    | `/workspaces/:wsId/sessions`                 | → `SessionDto[]`                                |
+| POST   | `/workspaces/:wsId/sessions`                 | `{ provider, model? }` → 201                    |
+| GET    | `/workspaces/:wsId/sessions/:sid`            | → `{ session, entries }`                        |
+| PATCH  | `/workspaces/:wsId/sessions/:sid`            | `{ title?, model? }`                            |
+| DELETE | `/workspaces/:wsId/sessions/:sid`            | transcript removed, objects stay                |
+| POST   | `/workspaces/:wsId/sessions/:sid/messages`   | `{ text, attachments?, action?: { name, args? } }` → 202 `{ turnId }` |
+| POST   | `/workspaces/:wsId/sessions/:sid/interrupt`  |                                                 |
+| WS     | `/events`                                    | server → client `ChangeEvent` + `ChatEvent` JSON |
 
 Mind-map items are nodes: add with `{ parentId, label, note?, children? }`, update `{ id, label?, note? }`,
 remove deletes the subtree (never the root).
@@ -151,6 +164,39 @@ installed CLI the way a Mnemo session will (stream-json, `--strict-mcp-config`, 
 `--setting-sources project`); `ollama:<model>` uses Mnemo's own tool loop with the routed skill.
 Reports go to `evals/reports/` (Markdown + JSON); `--baseline` writes `baseline-<provider>.*`, which
 later runs compare against. Not part of CI. See `evals/README.md`.
+
+## Agent sessions (`packages/providers`, `apps/server/src/agents`)
+
+```
+UI --POST /messages--> AgentService --send()--> AgentSession (provider)
+ ^                        | transcript chats/<id>.jsonl          | tool calls
+ +-- /api/events <-- chat.turn / chat.event <-- AgentEvent stream +
+                                                     |
+                     mnemo-mcp (stdio, CLI agents) or callTool() in-process (own loop)
+                                                     | REST
+                                               Store -> object.* events -> canvas
+```
+
+- **Turn lifecycle:** `send` appends the user entry, emits `chat.turn running`, starts the provider
+  session if needed (writes `.runtime/sessions/<id>/mcp.json` + the system prompt), and streams
+  `chat.event` (`text`, `tool_call`, `tool_result` with `objectId` parsed from the compact result,
+  `error`). The finished assistant entry (text, tools, ordered `parts`, usage, error/interrupted)
+  is appended and `chat.turn idle` emitted. One turn per session at a time (409 otherwise).
+- **claude-code:** one `claude -p` process per session reading stream-json from stdin. Text comes
+  from partial `text_delta` events, tool calls from assistant messages (only `mcp__mnemo__*` are
+  shown), results from user messages; the turn ends at `result`. Interrupt kills the process tree,
+  and the next message respawns with `--resume <session_id>`. Windows `.cmd` shims run through
+  `cmd.exe /d /s /c` with cross-spawn-style escaping.
+- **codex:** `codex app-server` JSON-RPC (`initialize` → `thread/start|resume` with `cwd`,
+  `approvalPolicy: never`, `sandbox: read-only`, `developerInstructions`, mnemo-mcp as
+  `mcp_servers.mnemo.*` config → `turn/start`; `item/agentMessage/delta`, `item/started|completed`
+  for `mcpToolCall`, `turn/completed`; `turn/interrupt`). Approval requests are declined.
+- **Own tool loop (ollama, anthropic-api, openai-api):** system prompt + the one routed skill,
+  mnemo tool definitions, results fed back until the model answers (max 20 rounds). Earlier turns
+  come from the transcript as plain text. Ollama models without the `tools` capability are
+  rejected with a hint.
+- **Credentials:** CLIs are only run (`--version`, `auth status`), never read. API keys live in
+  `settings.json`, are sent only to their own API, and `GET /providers` returns `hasKey` instead.
 
 ## Security
 

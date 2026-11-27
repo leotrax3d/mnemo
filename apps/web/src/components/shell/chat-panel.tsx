@@ -1,13 +1,23 @@
-import { ArrowUp, Menu, MessageSquare, Paperclip } from "lucide-react";
-import { useState } from "react";
+import type { ChatAction, ProviderId, SessionDto } from "@mnemo/core";
+import { FolderPlus, Menu, MessageSquare, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Composer } from "@/components/chat/composer";
+import { AssistantMessage, UserMessage } from "@/components/chat/message-list";
+import { ProviderPicker } from "@/components/chat/provider-picker";
+import { SessionMenu } from "@/components/chat/session-menu";
 import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Textarea } from "@/components/ui/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Skeleton } from "@/components/ui/skeleton";
+import { NewWorkspaceDialog } from "@/components/workspace-dialog";
+import { useChatTarget, type ChatTarget } from "@/hooks/use-chat-target";
+import { useActiveWorkspace, useObjects, useSession } from "@/hooks/use-data";
 import { t } from "@/i18n";
+import { api, qk, queryClient } from "@/lib/api";
+import { viewFromEntry, viewFromLive } from "@/lib/chat-view";
 import { cn } from "@/lib/utils";
+import { useChatLive } from "@/stores/chat-live";
+import { useUiStore } from "@/stores/ui";
 
 interface ChatPanelProps {
   /** Shown on tablet, where the sidebar lives in a Sheet. */
@@ -17,13 +27,46 @@ interface ChatPanelProps {
   className?: string;
 }
 
+/** Active chat of the active workspace: session id, its detail and live state. */
+function useActiveChat() {
+  const { workspace, loading } = useActiveWorkspace();
+  const wsId = workspace?.id;
+  const sid = useUiStore((s) => (wsId ? (s.activeSession[wsId] ?? null) : null));
+  const detail = useSession(wsId, sid);
+  const live = useChatLive((s) => (sid ? s.turns[sid] : undefined));
+  return { workspace, loading, wsId, sid, detail, live };
+}
+
+/** Picking a provider/model: same provider → change the session's model, else a new chat. */
+function usePick(wsId: string | undefined, session: SessionDto | undefined) {
+  const setNextChat = useUiStore((s) => s.setNextChat);
+  const setActive = useUiStore((s) => s.setActiveSession);
+  return async (provider: ProviderId, model: string | null) => {
+    if (wsId && session && session.provider === provider) {
+      try {
+        await api("PATCH", `/workspaces/${wsId}/sessions/${session.id}`, { model });
+        await queryClient.invalidateQueries({ queryKey: qk.session(wsId, session.id) });
+      } catch (e) {
+        toast.error((e as Error).message);
+      }
+      return;
+    }
+    setNextChat({ provider, model });
+    if (wsId && session) setActive(wsId, null);
+  };
+}
+
 export function ChatPanel({ onOpenSidebar, showHeader = true, className }: ChatPanelProps) {
-  const [draft, setDraft] = useState("");
+  const { workspace, loading, wsId, sid, detail, live } = useActiveChat();
+  const session = detail.data?.session;
+  const target = useChatTarget(session);
+  const pick = usePick(wsId, session);
+  const running = Boolean(live?.running ?? session?.running);
 
   return (
     <section aria-label={t("chat.title")} className={cn("flex h-full min-w-0 flex-col", className)}>
       {showHeader && (
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+        <header className="flex h-14 shrink-0 items-center gap-1 border-b px-3">
           {onOpenSidebar && (
             <Button
               variant="ghost"
@@ -34,85 +77,196 @@ export function ChatPanel({ onOpenSidebar, showHeader = true, className }: ChatP
               <Menu />
             </Button>
           )}
-          <h1 className="text-sm">{t("chat.title")}</h1>
-          <AgentBadge className="ml-auto" />
+          <h1 className="truncate px-1 text-sm">{session?.title || t("chat.title")}</h1>
+          {wsId && <SessionMenu wsId={wsId} active={session} />}
+          <ProviderPicker
+            target={target}
+            disabled={running}
+            onPick={(p, m) => void pick(p, m)}
+            className="ml-auto"
+          />
         </header>
       )}
-
-      <ScrollArea className="min-h-0 flex-1">
-        <EmptyState
-          icon={MessageSquare}
-          title={t("chat.emptyTitle")}
-          description={t("chat.emptyBody")}
-          className="py-16"
-        />
-      </ScrollArea>
-
-      <form className="shrink-0 p-4 pt-0" onSubmit={(e) => e.preventDefault()}>
-        <div className="rounded-xl border bg-background p-2 focus-within:ring-[3px] focus-within:ring-ring/50">
-          <Textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={t("chat.placeholder")}
-            aria-label={t("chat.placeholder")}
-            rows={2}
-            className="min-h-0 resize-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 dark:bg-transparent"
+      {!showHeader && wsId && (
+        <div className="flex shrink-0 items-center gap-1 px-3 pb-1">
+          <SessionMenu wsId={wsId} active={session} />
+          <ProviderPicker
+            target={target}
+            disabled={running}
+            onPick={(p, m) => void pick(p, m)}
+            className="ml-auto"
           />
-          <div className="flex items-center gap-2 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              className="pointer-coarse:size-11"
-              aria-label={t("chat.attach")}
-            >
-              <Paperclip />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rounded-full font-normal pointer-coarse:h-11"
-            >
-              {t("chat.chipFlashcards")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rounded-full font-normal pointer-coarse:h-11"
-            >
-              {t("chat.chipMindmap")}
-            </Button>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                {/* The wrapper keeps the tooltip reachable while the button is disabled. */}
-                <span className="ml-auto rounded-md" tabIndex={0}>
-                  <Button
-                    type="submit"
-                    size="icon-sm"
-                    className="pointer-coarse:size-11"
-                    disabled
-                    aria-label={t("chat.send")}
-                  >
-                    <ArrowUp />
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t("chat.sendDisabled")}</TooltipContent>
-            </Tooltip>
-          </div>
         </div>
-      </form>
+      )}
+      {loading ? (
+        <div className="flex-1 space-y-4 p-4" aria-busy="true">
+          <Skeleton className="ml-auto h-12 w-2/3" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+      ) : !workspace ? (
+        <NoWorkspace />
+      ) : (
+        <ChatBody wsId={workspace.id} sid={sid} target={target} running={running} />
+      )}
     </section>
   );
 }
 
-export function AgentBadge({ className }: { className?: string }) {
+function NoWorkspace() {
+  const [open, setOpen] = useState(false);
   return (
-    <Badge variant="outline" className={cn("gap-1.5 font-normal text-muted-foreground", className)}>
-      <span className="size-1.5 rounded-full bg-muted-foreground/40" aria-hidden="true" />
-      {t("chat.noAgent")}
-    </Badge>
+    <div className="flex flex-1 items-center justify-center">
+      <EmptyState
+        icon={FolderPlus}
+        title={t("chat.noWorkspaceTitle")}
+        description={t("chat.noWorkspaceBody")}
+        action={
+          <Button variant="outline" onClick={() => setOpen(true)} className="pointer-coarse:h-11">
+            {t("sidebar.newWorkspace")}
+          </Button>
+        }
+      />
+      <NewWorkspaceDialog open={open} onOpenChange={setOpen} />
+    </div>
+  );
+}
+
+function ChatBody({
+  wsId,
+  sid,
+  target,
+  running,
+}: {
+  wsId: string;
+  sid: string | null;
+  target: ChatTarget | null;
+  running: boolean;
+}) {
+  const detail = useSession(wsId, sid);
+  const live = useChatLive((s) => (sid ? s.turns[sid] : undefined));
+  const { data: objects } = useObjects(wsId);
+  const setActive = useUiStore((s) => s.setActiveSession);
+  const openObject = useUiStore((s) => s.openObject);
+  const openSettings = useUiStore((s) => s.setSettingsOpen);
+  const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  // A stored session that no longer exists (deleted elsewhere): fall back to a new chat.
+  useEffect(() => {
+    if (sid && detail.error) setActive(wsId, null);
+  }, [sid, detail.error, setActive, wsId]);
+
+  const entries = detail.data?.entries ?? [];
+  const lastPart = live?.parts.at(-1);
+  const liveText = live
+    ? live.parts.length + Object.keys(live.tools).length + live.errors.length
+    : 0;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+    if (nearBottom) bottom.current?.scrollIntoView({ block: "end" });
+  }, [entries.length, liveText, lastPart]);
+
+  const status = target?.status;
+  const blockedReason = !target
+    ? t("chat.providersLoading")
+    : !status?.available
+      ? t("chat.notReady", { provider: status?.label ?? target.provider })
+      : null;
+
+  const send = async (msg: { text: string; action?: ChatAction }): Promise<boolean> => {
+    if (!target) return false;
+    try {
+      let id = sid;
+      if (!id) {
+        const s = await api<SessionDto>("POST", `/workspaces/${wsId}/sessions`, {
+          provider: target.provider,
+          ...(target.model ? { model: target.model } : {}),
+        });
+        id = s.id;
+        setActive(wsId, id);
+      }
+      await api("POST", `/workspaces/${wsId}/sessions/${id}/messages`, {
+        text: msg.text,
+        ...(msg.action ? { action: { name: msg.action } } : {}),
+      });
+      void queryClient.invalidateQueries({ queryKey: qk.session(wsId, id) });
+      requestAnimationFrame(() => bottom.current?.scrollIntoView({ block: "end" }));
+      return true;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+  };
+
+  const stop = () => {
+    if (sid)
+      void api("POST", `/workspaces/${wsId}/sessions/${sid}/interrupt`).catch((e: Error) =>
+        toast.error(e.message),
+      );
+  };
+
+  const open = (id: string) => openObject(wsId, id);
+  // While a live reply exists it stands in for the saved reply to the latest message.
+  const lastUser = entries.map((e) => e.kind).lastIndexOf("user");
+  const shown = live ? entries.filter((e, i) => e.kind === "user" || i < lastUser) : entries;
+
+  return (
+    <>
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+        {sid && detail.isLoading ? (
+          <div className="space-y-4 p-4" aria-busy="true">
+            <Skeleton className="ml-auto h-12 w-2/3" />
+            <Skeleton className="h-20 w-full" />
+          </div>
+        ) : entries.length === 0 && !live ? (
+          <div className="flex h-full flex-col items-center justify-center">
+            <EmptyState
+              icon={MessageSquare}
+              title={t("chat.emptyTitle")}
+              description={t("chat.emptyBody")}
+              className="py-16"
+            />
+            {status && !status.available && (
+              <div className="mx-4 mb-6 flex max-w-sm items-start gap-2 rounded-lg border px-3 py-2.5 text-[13px]">
+                <TriangleAlert
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+                <div className="space-y-1">
+                  <p>{t("chat.notReady", { provider: status.label })}</p>
+                  <button
+                    type="button"
+                    className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                    onClick={() => openSettings(true)}
+                  >
+                    {t("chat.providerSettings")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-6 px-4 py-5">
+            {shown.map((e) =>
+              e.kind === "user" ? (
+                <UserMessage key={e.id} entry={e} />
+              ) : (
+                <AssistantMessage
+                  key={e.id}
+                  view={viewFromEntry(e)}
+                  objects={objects}
+                  onOpen={open}
+                />
+              ),
+            )}
+            {live && <AssistantMessage view={viewFromLive(live)} objects={objects} onOpen={open} />}
+            <div ref={bottom} />
+          </div>
+        )}
+      </div>
+      <Composer running={running} blockedReason={blockedReason} onSend={send} onStop={stop} />
+    </>
   );
 }

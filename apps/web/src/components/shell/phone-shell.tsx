@@ -4,15 +4,21 @@ import {
   Library,
   MessageSquare,
   Plus,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Logo } from "@/components/logo";
-import { AgentBadge, ChatPanel } from "@/components/shell/chat-panel";
+import { Canvas } from "@/components/shell/canvas";
+import { ChatPanel } from "@/components/shell/chat-panel";
+import { WorkspaceList } from "@/components/shell/sidebar";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
+import { NewWorkspaceDialog } from "@/components/workspace-dialog";
+import { useActiveWorkspace, useObjects } from "@/hooks/use-data";
 import { t, type MessageKey } from "@/i18n";
+import { OBJECT_ICONS, objectMeta } from "@/lib/objects";
 import { cn } from "@/lib/utils";
 import { useUiStore, type MobileTab } from "@/stores/ui";
 
@@ -27,49 +33,56 @@ const TABS: { id: MobileTab; label: MessageKey; Icon: LucideIcon }[] = [
 export function PhoneShell() {
   const tab = useUiStore((s) => s.mobileTab);
   const setTab = useUiStore((s) => s.setMobileTab);
+  const objectOpen = useUiStore((s) => s.phoneObjectOpen);
+  const setObjectOpen = useUiStore((s) => s.setPhoneObjectOpen);
+  const openSettings = useUiStore((s) => s.setSettingsOpen);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
-      <header className="flex h-14 shrink-0 items-center justify-between border-b pr-3 pl-5">
-        <Logo />
-        <div className="flex items-center gap-1">
-          {tab === "chat" && <AgentBadge />}
-          <ThemeMenu align="end" />
-        </div>
-      </header>
+      {!objectOpen && (
+        <header className="flex h-14 shrink-0 items-center justify-between border-b pr-2 pl-5">
+          <Logo />
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              aria-label={t("settings.title")}
+              onClick={() => openSettings(true)}
+            >
+              <Settings />
+            </Button>
+            <ThemeMenu align="end" />
+          </div>
+        </header>
+      )}
 
       <main className="min-h-0 flex-1">
-        {tab === "chat" && <ChatPanel showHeader={false} className="pt-2" />}
-        {tab === "library" && (
-          <Screen title={t("library.title")}>
-            <Button variant="outline" className="h-11 w-full justify-start">
-              <Plus />
-              {t("sidebar.newWorkspace")}
-            </Button>
-            <EmptyState
-              icon={Library}
-              title={t("library.emptyTitle")}
-              description={t("library.emptyBody")}
-            />
-          </Screen>
-        )}
-        {tab === "review" && (
-          <Screen title={t("review.title")}>
-            <EmptyState
-              icon={GalleryVerticalEnd}
-              title={t("review.emptyTitle")}
-              description={t("review.emptyBody")}
-            />
-          </Screen>
-        )}
-        {tab === "stats" && (
-          <Screen title={t("stats.title")}>
-            <EmptyState
-              icon={ChartColumn}
-              title={t("stats.emptyTitle")}
-              description={t("stats.emptyBody")}
-            />
-          </Screen>
+        {objectOpen ? (
+          <Canvas onBack={() => setObjectOpen(false)} />
+        ) : (
+          <>
+            {tab === "chat" && <ChatPanel showHeader={false} className="pt-2" />}
+            {tab === "library" && <LibraryScreen />}
+            {tab === "review" && (
+              <Screen title={t("review.title")}>
+                <EmptyState
+                  icon={GalleryVerticalEnd}
+                  title={t("review.emptyTitle")}
+                  description={t("review.emptyBody")}
+                />
+              </Screen>
+            )}
+            {tab === "stats" && (
+              <Screen title={t("stats.title")}>
+                <EmptyState
+                  icon={ChartColumn}
+                  title={t("stats.emptyTitle")}
+                  description={t("stats.emptyBody")}
+                />
+              </Screen>
+            )}
+          </>
         )}
       </main>
 
@@ -78,7 +91,7 @@ export function PhoneShell() {
         className="grid shrink-0 grid-cols-4 border-t bg-background pb-[env(safe-area-inset-bottom)]"
       >
         {TABS.map(({ id, label, Icon }) => {
-          const active = id === tab;
+          const active = id === tab && !objectOpen;
           return (
             <Button
               key={id}
@@ -97,6 +110,65 @@ export function PhoneShell() {
         })}
       </nav>
     </div>
+  );
+}
+
+function LibraryScreen() {
+  const [creating, setCreating] = useState(false);
+  const { workspace } = useActiveWorkspace();
+  const { data: objects, isLoading } = useObjects(workspace?.id);
+  const openObject = useUiStore((s) => s.openObject);
+  return (
+    <Screen title={t("library.title")}>
+      <Button
+        variant="outline"
+        className="h-11 w-full justify-start"
+        onClick={() => setCreating(true)}
+      >
+        <Plus />
+        {t("sidebar.newWorkspace")}
+      </Button>
+      <div className="-mx-3">
+        <WorkspaceList large />
+      </div>
+      {workspace && (
+        <section aria-labelledby="lib-objects" className="space-y-2">
+          <h2 id="lib-objects" className="text-xs font-medium text-muted-foreground">
+            {t("library.objects", { workspace: workspace.name })}
+          </h2>
+          {!isLoading && !objects?.length && (
+            <EmptyState
+              icon={Library}
+              title={t("library.emptyTitle")}
+              description={t("library.emptyBody")}
+            />
+          )}
+          <ul className="space-y-2">
+            {objects?.map((o) => {
+              const Icon = OBJECT_ICONS[o.type];
+              return (
+                <li key={o.id}>
+                  <button
+                    type="button"
+                    onClick={() => openObject(workspace.id, o.id)}
+                    className="flex min-h-14 w-full items-center gap-3 rounded-xl border p-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{o.title}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {objectMeta(o.type, o.itemCount)}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />
+    </Screen>
   );
 }
 

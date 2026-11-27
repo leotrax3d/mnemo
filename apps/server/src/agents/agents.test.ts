@@ -216,6 +216,11 @@ describe("agent sessions", () => {
       text: "Creating the deck. Made 5 cards.",
       tools: [{ name: "create_deck", ok: true, objectId: deckId }],
       usage: { input: 220, output: 55 },
+      parts: [
+        { type: "text", text: "Creating the deck. " },
+        { type: "tool", id: expect.any(String) },
+        { type: "text", text: "Made 5 cards." },
+      ],
     });
     const file = path.join(server.ctx.store.workspaceDir(ws), "chats", `${sid}.jsonl`);
     expect(fs.readFileSync(file, "utf8").trim().split("\n")).toHaveLength(2);

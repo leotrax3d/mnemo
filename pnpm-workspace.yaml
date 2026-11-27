@@ -4,3 +4,6 @@ packages:
   - evals
 allowBuilds:
   esbuild: true
+# server → providers/mcp (agent sessions) and mcp → server (dev: test harness) form a cycle.
+# Packages are consumed as TypeScript sources with no build step, so task order doesn't matter.
+ignoreWorkspaceCycles: true

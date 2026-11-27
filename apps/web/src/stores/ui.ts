@@ -1,13 +1,51 @@
+import type { ProviderId } from "@mnemo/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type MobileTab = "chat" | "library" | "review" | "stats";
 
+export interface CanvasTabs {
+  ids: string[];
+  active: string | null;
+}
+
 interface UiState {
   sidebarCollapsed: boolean;
   mobileTab: MobileTab;
+  activeWorkspaceId: string | null;
+  /** Open canvas tabs per workspace. */
+  tabs: Record<string, CanvasTabs>;
+  /** Selected chat per workspace (null: a new chat starts on the next message). */
+  activeSession: Record<string, string | null>;
+  /** Provider + model for the next new chat; falls back to the server's default. */
+  nextChat: { provider: ProviderId; model: string | null } | null;
+  settingsOpen: boolean;
+  /** Phone: an object opened from a chip shows full screen. */
+  phoneObjectOpen: boolean;
   toggleSidebar: () => void;
   setMobileTab: (tab: MobileTab) => void;
+  setWorkspace: (id: string | null) => void;
+  openObject: (ws: string, id: string) => void;
+  closeObject: (ws: string, id: string) => void;
+  setActiveTab: (ws: string, id: string) => void;
+  setActiveSession: (ws: string, sid: string | null) => void;
+  setNextChat: (v: { provider: ProviderId; model: string | null }) => void;
+  setSettingsOpen: (open: boolean) => void;
+  setPhoneObjectOpen: (open: boolean) => void;
+}
+
+/** Pure tab helpers, exported for tests. */
+export function withOpened(t: CanvasTabs | undefined, id: string): CanvasTabs {
+  const ids = t?.ids.includes(id) ? t.ids : [...(t?.ids ?? []), id];
+  return { ids, active: id };
+}
+
+export function withClosed(t: CanvasTabs | undefined, id: string): CanvasTabs {
+  if (!t) return { ids: [], active: null };
+  const i = t.ids.indexOf(id);
+  const ids = t.ids.filter((x) => x !== id);
+  const active = t.active === id ? (ids[Math.min(i, ids.length - 1)] ?? null) : t.active;
+  return { ids, active };
 }
 
 /** UI-only state (layout, navigation). Server data goes through TanStack Query. */
@@ -16,12 +54,39 @@ export const useUiStore = create<UiState>()(
     (set) => ({
       sidebarCollapsed: false,
       mobileTab: "chat",
+      activeWorkspaceId: null,
+      tabs: {},
+      activeSession: {},
+      nextChat: null,
+      settingsOpen: false,
+      phoneObjectOpen: false,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
-      setMobileTab: (mobileTab) => set({ mobileTab }),
+      setMobileTab: (mobileTab) => set({ mobileTab, phoneObjectOpen: false }),
+      setWorkspace: (activeWorkspaceId) => set({ activeWorkspaceId, phoneObjectOpen: false }),
+      openObject: (ws, id) =>
+        set((s) => ({
+          tabs: { ...s.tabs, [ws]: withOpened(s.tabs[ws], id) },
+          phoneObjectOpen: true,
+        })),
+      closeObject: (ws, id) =>
+        set((s) => ({ tabs: { ...s.tabs, [ws]: withClosed(s.tabs[ws], id) } })),
+      setActiveTab: (ws, id) =>
+        set((s) => ({ tabs: { ...s.tabs, [ws]: { ids: s.tabs[ws]?.ids ?? [id], active: id } } })),
+      setActiveSession: (ws, sid) =>
+        set((s) => ({ activeSession: { ...s.activeSession, [ws]: sid } })),
+      setNextChat: (nextChat) => set({ nextChat }),
+      setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+      setPhoneObjectOpen: (phoneObjectOpen) => set({ phoneObjectOpen }),
     }),
     {
       name: "mnemo-ui",
-      partialize: (s) => ({ sidebarCollapsed: s.sidebarCollapsed }),
+      partialize: (s) => ({
+        sidebarCollapsed: s.sidebarCollapsed,
+        activeWorkspaceId: s.activeWorkspaceId,
+        tabs: s.tabs,
+        activeSession: s.activeSession,
+        nextChat: s.nextChat,
+      }),
     },
   ),
 );

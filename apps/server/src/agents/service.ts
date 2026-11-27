@@ -8,7 +8,9 @@ import {
   NotFoundError,
   ValidationError,
   newId,
+  appendPart,
   objectIdFromSummary,
+  type AssistantPart,
   type ChatStreamEvent,
   type CreateSessionBody,
   type ProviderId,
@@ -400,6 +402,7 @@ export class AgentService {
     const wsId = rec.workspaceId;
     const sid = rec.id;
     let text = "";
+    const parts: AssistantPart[] = [];
     const tools = new Map<string, ToolCallDto>();
     const errors: string[] = [];
     let usage: { input: number; output: number } | undefined;
@@ -428,10 +431,12 @@ export class AgentService {
         switch (ev.type) {
           case "text":
             text += ev.delta;
+            appendPart(parts, ev);
             emit(ev);
             break;
           case "tool_call":
             tools.set(ev.id, { id: ev.id, name: ev.name, input: ev.input });
+            appendPart(parts, { type: "tool", id: ev.id });
             emit(ev);
             break;
           case "tool_result": {
@@ -468,6 +473,7 @@ export class AgentService {
       at: this.#o.now().toISOString(),
       text,
       tools: [...tools.values()],
+      ...(parts.length ? { parts } : {}),
       ...(errors.length ? { error: errors.join(" · ") } : {}),
       ...(turn.interrupted ? { interrupted: true } : {}),
       ...(usage ? { usage } : {}),
