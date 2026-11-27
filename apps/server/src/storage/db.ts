@@ -85,6 +85,18 @@ const MIGRATIONS: string[] = [
   `,
   // 2: chat sessions remember their model (Phase 3).
   `ALTER TABLE sessions ADD COLUMN model TEXT;`,
+  // 3: logged-in remote devices (Phase 7). Only a SHA-256 of each session token is stored.
+  `
+  CREATE TABLE auth_sessions (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    csrf TEXT NOT NULL,
+    label TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

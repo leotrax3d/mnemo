@@ -1,8 +1,10 @@
 import { syncAgentFiles } from "./agent-files.js";
 import { loadOrCreateToken, writeApiInfo } from "./api-token.js";
 import { buildApp } from "./app.js";
-import { isLoopbackHost, readConfig } from "./config.js";
+import { readConfig, resolveListen } from "./config.js";
 import { createContext } from "./context.js";
+import { AuthService } from "./remote/auth.js";
+import { RemoteStore } from "./remote/settings.js";
 
 const config = readConfig();
 const ctx = await createContext({
@@ -10,12 +12,29 @@ const ctx = await createContext({
   watch: { onError: (err) => app.log.warn({ err }, "file watcher error") },
 });
 const apiToken = loadOrCreateToken(ctx.dataRoot);
+const remoteStore = new RemoteStore(ctx.dataRoot);
+const auth = new AuthService({ db: ctx.db, store: remoteStore });
+const listen = resolveListen(config, remoteStore.get());
+// MNEMO_PASSWORD (Docker, headless servers) sets the remote access password at start.
+const envPassword = process.env.MNEMO_PASSWORD;
+if (envPassword && !(await auth.checkPassword(envPassword))) await auth.setPassword(envPassword);
+
 const app = buildApp({
   ctx,
   logger: true,
-  loopbackOnly: isLoopbackHost(config.host),
+  remote: listen.remote,
   apiToken,
+  auth,
+  listen: { host: listen.host, port: config.port },
+  ...(config.webDir ? { webDir: config.webDir } : {}),
 });
+if (listen.remote) {
+  app.log.info({ host: listen.host }, "remote access on: other devices must log in");
+  if (!auth.passwordSet())
+    app.log.warn(
+      "remote access is on but no password is set: set one in Settings → Remote access on this machine, or start with MNEMO_PASSWORD",
+    );
+}
 
 app.log.info(
   {
@@ -69,8 +88,11 @@ ctx.bus.on((ev) => {
 });
 
 try {
-  await app.listen({ host: config.host, port: config.port });
-  const host = config.host.includes(":") ? `[${config.host}]` : config.host;
+  await app.listen({ host: listen.host, port: config.port });
+  // Local tools (mnemo-mcp) always talk to loopback, also when Mnemo listens on all interfaces.
+  const wildcard = listen.host === "0.0.0.0" || listen.host === "::";
+  const bound = wildcard ? "127.0.0.1" : listen.host;
+  const host = bound.includes(":") ? `[${bound}]` : bound;
   writeApiInfo(ctx.dataRoot, {
     url: `http://${host}:${config.port}`,
     token: apiToken,

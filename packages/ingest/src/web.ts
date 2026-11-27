@@ -3,6 +3,7 @@
  * plain text behind a URL go to the matching extractor. Downloads are capped and time out.
  */
 import { extractArticle } from "./html.js";
+import { guardedFetch } from "./net-guard.js";
 import { extractYoutube, youtubeId, type FetchLike } from "./youtube.js";
 import type { Extracted, Progress } from "./types.js";
 
@@ -48,7 +49,8 @@ export async function fetchUrl(
   const u = new URL(url);
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("url: only http(s) links");
   if (youtubeId(url)) return { kind: "youtube", extracted: await extractYoutube(url, opts) };
-  const fetchFn = opts.fetch ?? fetch;
+  // Default fetch refuses local network addresses (see net-guard.ts); tests inject their own.
+  const fetchFn = opts.fetch ?? guardedFetch();
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
   opts.onProgress?.({ stage: "Downloading the page" });

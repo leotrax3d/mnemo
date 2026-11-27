@@ -1,4 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
+import { AuthGate } from "@/components/auth/auth-gate";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { AppShell } from "@/components/shell/app-shell";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -17,9 +18,11 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <TooltipProvider delayDuration={300}>
-          <LiveUpdates />
-          <AppShell />
-          <SettingsDialog />
+          <AuthGate>
+            <LiveUpdates />
+            <AppShell />
+            <SettingsDialog />
+          </AuthGate>
           <Toaster />
         </TooltipProvider>
       </ThemeProvider>

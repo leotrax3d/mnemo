@@ -11,7 +11,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
 import { DEMO_WORKSPACE_NAME, seedDemo } from "./cli/seed.js";
-import { readConfig } from "./config.js";
+import { readConfig, resolveListen } from "./config.js";
 import { createBody, testContext, waitFor } from "./test-utils.js";
 
 let ctx: Awaited<ReturnType<typeof testContext>>;
@@ -70,8 +70,24 @@ describe("readConfig", () => {
       readConfig({ MNEMO_HOST: "0.0.0.0", MNEMO_PORT: "5000", MNEMO_DATA_DIR: "/tmp/m" }),
     ).toEqual({
       host: "0.0.0.0",
+      hostFromEnv: true,
       port: 5000,
       dataRoot: path.resolve("/tmp/m"),
+    });
+  });
+
+  it("listens on the network only when MNEMO_HOST or the Remote access setting says so", () => {
+    const off = { enabled: false, host: "0.0.0.0" };
+    const on = { enabled: true, host: "0.0.0.0" };
+    expect(resolveListen(readConfig({}), off)).toEqual({ host: "127.0.0.1", remote: false });
+    expect(resolveListen(readConfig({}), on)).toEqual({ host: "0.0.0.0", remote: true });
+    expect(resolveListen(readConfig({ MNEMO_HOST: "127.0.0.1" }), on)).toEqual({
+      host: "127.0.0.1",
+      remote: false,
+    });
+    expect(resolveListen(readConfig({ MNEMO_HOST: "0.0.0.0" }), off)).toEqual({
+      host: "0.0.0.0",
+      remote: true,
     });
   });
 

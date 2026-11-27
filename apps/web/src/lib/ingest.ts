@@ -5,7 +5,7 @@ import {
   type IngestJobKind,
 } from "@mnemo/core";
 import { t } from "@/i18n";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, authHeaders, onUnauthorized } from "@/lib/api";
 
 /** Pasted text longer than this becomes a text source instead of landing in the message box. */
 export const LONG_PASTE = 4000;
@@ -43,7 +43,7 @@ export async function uploadFile(
   try {
     res = await fetch(`/api/workspaces/${wsId}/ingest/upload?${q.toString()}`, {
       method: "POST",
-      headers: { "content-type": "application/octet-stream" },
+      headers: { ...authHeaders("POST"), "content-type": "application/octet-stream" },
       body: file,
     });
   } catch {
@@ -51,7 +51,10 @@ export async function uploadFile(
   }
   const data = (await res.json().catch(() => null)) as
     (IngestJobDto & { error?: undefined }) | { error?: string } | null;
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    onUnauthorized(res.status);
+    throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`);
+  }
   return data as IngestJobDto;
 }
 

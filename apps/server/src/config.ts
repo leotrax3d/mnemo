@@ -3,12 +3,17 @@ import path from "node:path";
 
 export interface ServerConfig {
   host: string;
+  /** MNEMO_HOST was set: it wins over the Remote access setting. */
+  hostFromEnv: boolean;
   port: number;
   /** Folder holding mnemo.db and workspaces/. */
   dataRoot: string;
+  /** Built web app to serve (MNEMO_WEB_DIR); unset in development (Vite serves it). */
+  webDir?: string;
 }
 
 export const DEFAULT_PORT = 4321;
+export const LOOPBACK_HOST = "127.0.0.1";
 
 export function defaultDataRoot(): string {
   return path.join(os.homedir(), "Mnemo");
@@ -16,7 +21,7 @@ export function defaultDataRoot(): string {
 
 /** Reads server config from env. Binds to loopback unless explicitly overridden. */
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  const host = env.MNEMO_HOST?.trim() || "127.0.0.1";
+  const envHost = env.MNEMO_HOST?.trim();
   const rawPort = env.MNEMO_PORT?.trim();
   const port = rawPort ? Number(rawPort) : DEFAULT_PORT;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -24,7 +29,26 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   const rawRoot = env.MNEMO_DATA_DIR?.trim();
   const dataRoot = path.resolve(rawRoot || defaultDataRoot());
-  return { host, port, dataRoot };
+  const webDir = env.MNEMO_WEB_DIR?.trim();
+  return {
+    host: envHost || LOOPBACK_HOST,
+    hostFromEnv: Boolean(envHost),
+    port,
+    dataRoot,
+    ...(webDir ? { webDir: path.resolve(webDir) } : {}),
+  };
+}
+
+/**
+ * Where to listen: MNEMO_HOST if set, else the Remote access setting (0.0.0.0 when on), else
+ * loopback. Any non-loopback address turns on the login guard.
+ */
+export function resolveListen(
+  config: ServerConfig,
+  remote: { enabled: boolean; host: string },
+): { host: string; remote: boolean } {
+  const host = config.hostFromEnv ? config.host : remote.enabled ? remote.host : LOOPBACK_HOST;
+  return { host, remote: !isLoopbackHost(host) };
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);

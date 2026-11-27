@@ -7,6 +7,7 @@ export * from "./ingest.js";
 export * from "./items.js";
 export * from "./lint.js";
 export * from "./object-types.js";
+export * from "./remote.js";
 export * from "./review.js";
 export * from "./schemas.js";
 export * from "./sources.js";

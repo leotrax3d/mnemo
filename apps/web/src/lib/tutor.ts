@@ -1,5 +1,5 @@
 import type { Direction, ProviderId, TutorStreamLine } from "@mnemo/core";
-import { ApiError } from "@/lib/api";
+import { ApiError, authHeaders } from "@/lib/api";
 
 /** Splits a byte stream into JSON lines; a partial last line waits for the next chunk. */
 export async function readNdjson<T>(
@@ -62,7 +62,7 @@ export async function streamTutor(
   try {
     res = await fetch(`/api/workspaces/${wsId}/tutor`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { ...authHeaders("POST"), "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: opts.signal,
     });

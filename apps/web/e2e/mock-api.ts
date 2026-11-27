@@ -18,6 +18,8 @@ export interface MockApi {
   patches: { method: string; body: unknown }[];
   /** POST /tutor bodies. */
   tutorCalls: { objectId: string; itemId: string; answer?: string; provider?: string }[];
+  /** Headers of write requests (to check the CSRF header). */
+  writeHeaders: Record<string, string>[];
 }
 
 /** An ingest job as the server returns it; tests move it along with `ingest.job` events. */
@@ -141,8 +143,31 @@ const PROVIDERS = {
 
 export async function mockApi(
   page: Page,
-  opts: { withDeck?: boolean; deck?: typeof REVIEW_DECK } = {},
+  opts: {
+    withDeck?: boolean;
+    deck?: typeof REVIEW_DECK;
+    /** Simulate a remote device that still has to log in (password "correct horse battery"). */
+    remoteLogin?: boolean;
+  } = {},
 ): Promise<MockApi> {
+  let authenticated = !opts.remoteLogin;
+  const remote = {
+    enabled: false,
+    active: false,
+    restartNeeded: false,
+    passwordSet: false,
+    host: "127.0.0.1",
+    port: 4321,
+    urls: [] as string[],
+    devices: [] as {
+      id: string;
+      label: string;
+      createdAt: string;
+      lastSeen: string;
+      current: boolean;
+    }[],
+  };
+  const writeHeaders: Record<string, string>[] = [];
   const sent: MockApi["sent"] = [];
   let deck = opts.deck ?? DECK;
   const objects: (typeof DECK)[] = opts.withDeck || opts.deck ? [deck] : [];
@@ -167,6 +192,37 @@ export async function mockApi(
     const method = route.request().method();
     const path = url.pathname.replace(/^\/api/, "");
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
+    if (method !== "GET") writeHeaders.push(route.request().headers());
+    if (path === "/auth/status")
+      return json(
+        opts.remoteLogin
+          ? {
+              remote: true,
+              local: false,
+              authenticated,
+              ...(authenticated ? { csrf: "csrf-1" } : {}),
+            }
+          : { remote: false, local: true, authenticated: true },
+      );
+    if (path === "/auth/login" && method === "POST") {
+      const { password } = route.request().postDataJSON() as { password: string };
+      if (password !== "correct horse battery") return json({ error: "wrong password" }, 401);
+      authenticated = true;
+      return json({ ok: true, csrf: "csrf-1" });
+    }
+    if (!authenticated) return json({ error: "login required" }, 401);
+    if (path === "/remote" && method === "GET") return json(remote);
+    if (path === "/remote" && method === "PUT") {
+      const body = route.request().postDataJSON() as { enabled?: boolean; password?: string };
+      if (body.password) remote.passwordSet = true;
+      if (body.enabled !== undefined) {
+        remote.enabled = body.enabled;
+        remote.restartNeeded = remote.enabled !== remote.active;
+      }
+      return json(remote);
+    }
+    if (path === "/remote/pairing")
+      return json({ code: "K7QX-M2PA", expiresAt: new Date(Date.now() + 600_000).toISOString() });
     const sessionDto = () => ({
       ...session,
       workspaceId: "ws1",
@@ -297,6 +353,7 @@ export async function mockApi(
     reviews,
     patches,
     tutorCalls,
+    writeHeaders,
     addDeck: () => void (objects.includes(deck) || objects.push(deck)),
   };
 }

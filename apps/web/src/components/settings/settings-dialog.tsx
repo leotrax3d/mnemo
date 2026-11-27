@@ -19,24 +19,45 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RemotePage } from "./remote-page";
 import { useProviders } from "@/hooks/use-data";
 import { t } from "@/i18n";
 import { api, qk, queryClient } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
-/** Settings. Phase 3 has one page: Providers. */
+/** Settings: Providers and Remote access. */
 export function SettingsDialog() {
   const open = useUiStore((s) => s.settingsOpen);
   const setOpen = useUiStore((s) => s.setSettingsOpen);
+  const [page, setPage] = useState("providers");
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl">
-        <DialogHeader className="border-b px-6 py-4">
-          <DialogTitle>{t("settings.title")}</DialogTitle>
-          <DialogDescription>{t("providers.intro")}</DialogDescription>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{open && <ProvidersPage />}</div>
+        <Tabs value={page} onValueChange={setPage} className="flex min-h-0 flex-1 flex-col gap-0">
+          <DialogHeader className="space-y-3 border-b px-6 py-4">
+            <DialogTitle>{t("settings.title")}</DialogTitle>
+            <DialogDescription className="sr-only">{t("providers.intro")}</DialogDescription>
+            <TabsList className="w-fit">
+              <TabsTrigger value="providers">{t("settings.providers")}</TabsTrigger>
+              <TabsTrigger value="remote">{t("settings.remote")}</TabsTrigger>
+            </TabsList>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            {open && (
+              <>
+                <TabsContent value="providers" className="space-y-3">
+                  <p className="text-[13px] text-muted-foreground">{t("providers.intro")}</p>
+                  <ProvidersPage />
+                </TabsContent>
+                <TabsContent value="remote">
+                  <RemotePage />
+                </TabsContent>
+              </>
+            )}
+          </div>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

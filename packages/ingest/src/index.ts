@@ -4,6 +4,7 @@ export * from "./anki.js";
 export * from "./docx.js";
 export * from "./html.js";
 export * from "./image.js";
+export * from "./net-guard.js";
 export * from "./notion.js";
 export * from "./pdf.js";
 export * from "./tesseract.js";
