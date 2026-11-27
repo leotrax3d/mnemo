@@ -1,6 +1,6 @@
 {
   "name": "@mnemo/skills",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Agent skills (source of truth) and generators for Claude Code, Codex and Ollama/API.",
   "license": "MIT",

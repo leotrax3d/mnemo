@@ -1,5 +1,5 @@
 /**
- * PDF export with pdfkit and the embedded Geist font (the app's own, from the `geist` package;
+ * PDF export with pdfkit and the embedded Geist font (the app's own, vendored in fonts/;
  * nothing is fetched). Sheets: headings, paragraphs, lists, tables, code, callouts; math and
  * mermaid are printed as their source (no browser to render them). Decks and vocab: printable
  * card sheets, 2 × 5 cards per A4 page, each fronts page followed by its backs page mirrored for
@@ -18,6 +18,7 @@ import {
 } from "@mnemo/core";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
 import { mindmapSvg } from "./mindmap-svg.js";
 
@@ -35,12 +36,13 @@ const SVGtoPDF = require("svg-to-pdfkit") as (
   },
 ) => void;
 
-const FONT_DIR = path.join(path.dirname(require.resolve("geist/font/sans")), "fonts");
+// Vendored Geist TTFs (SIL OFL, see fonts/OFL.txt): the `geist` npm package would pull in Next.js.
+const FONT_DIR = fileURLToPath(new URL("../fonts/", import.meta.url));
 const FONTS = {
-  regular: path.join(FONT_DIR, "geist-sans", "Geist-Regular.ttf"),
-  bold: path.join(FONT_DIR, "geist-sans", "Geist-SemiBold.ttf"),
-  italic: path.join(FONT_DIR, "geist-sans", "Geist-Italic.ttf"),
-  mono: path.join(FONT_DIR, "geist-mono", "GeistMono-Regular.ttf"),
+  regular: path.join(FONT_DIR, "Geist-Regular.ttf"),
+  bold: path.join(FONT_DIR, "Geist-SemiBold.ttf"),
+  italic: path.join(FONT_DIR, "Geist-Italic.ttf"),
+  mono: path.join(FONT_DIR, "GeistMono-Regular.ttf"),
 } as const;
 type Font = keyof typeof FONTS;
 

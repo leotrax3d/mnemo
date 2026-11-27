@@ -1,0 +1,27 @@
+# docker compose up -d   →   http://<server-ip>:4321 (log in with MNEMO_PASSWORD)
+#
+# Inside Docker every request comes from the network, so remote access (login) is always on.
+# Put Mnemo behind your VPN (NetBird, Tailscale) or an HTTPS reverse proxy; don't expose it to
+# the internet without one. See docs/remote-access.md.
+services:
+  mnemo:
+    build: .
+    image: mnemo:0.1.0
+    restart: unless-stopped
+    ports:
+      - "4321:4321"
+    environment:
+      # Required: password for the login screen (at least 10 characters).
+      MNEMO_PASSWORD: ${MNEMO_PASSWORD:?set MNEMO_PASSWORD in .env}
+      # Optional: allow URL ingest of intranet pages.
+      # MNEMO_ALLOW_PRIVATE_URLS: "1"
+    volumes:
+      - mnemo-data:/data
+      # Claude Code / Codex logins, if you install them in the container:
+      #   docker compose exec mnemo npm i -g @anthropic-ai/claude-code   (needs a root shell, or
+      #   extend the image) and run `claude` once to log in. Their config lives here:
+      - agent-home:/home/node
+
+volumes:
+  mnemo-data:
+  agent-home:

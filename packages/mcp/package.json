@@ -1,6 +1,6 @@
 {
   "name": "@mnemo/mcp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "mnemo-mcp stdio server exposing learning tools, prompts and resources.",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@mnemo/evals",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Agent evals: tool correctness, retries, tokens and lint score per provider/model.",
   "license": "MIT",

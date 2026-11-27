@@ -1,6 +1,6 @@
 {
   "name": "mnemo",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Local-first learning harness on top of the AI agents you already have.",
   "license": "MIT",
@@ -9,8 +9,13 @@
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "mnemo": "bin/mnemo.mjs"
+  },
   "scripts": {
     "dev": "pnpm --parallel --filter @mnemo/server --filter @mnemo/web dev",
+    "start": "pnpm --filter @mnemo/web build && node bin/mnemo.mjs",
+    "release:build": "node scripts/release.mjs",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
@@ -20,6 +25,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "pnpm --filter @mnemo/web e2e",
+    "e2e:smoke": "pnpm --filter @mnemo/web build && pnpm --filter @mnemo/web exec playwright test -c playwright.smoke.config.ts",
     "seed:demo": "pnpm --filter @mnemo/server seed:demo",
     "rebuild-index": "pnpm --filter @mnemo/server rebuild-index",
     "mcp": "pnpm --silent --filter @mnemo/mcp start",

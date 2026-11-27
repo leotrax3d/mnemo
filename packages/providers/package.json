@@ -1,6 +1,6 @@
 {
   "name": "@mnemo/providers",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "AgentProvider adapters (Claude Code, Codex, Ollama, API keys).",
   "license": "MIT",

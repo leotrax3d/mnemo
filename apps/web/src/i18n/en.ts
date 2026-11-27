@@ -1,7 +1,7 @@
 /** English UI strings. Add a sibling file with the same keys to add a language. */
 export const en = {
   "app.name": "mnemo",
-  "app.stage": "Pre-alpha",
+  "app.stage": "v0.1 · alpha",
   "nav.chat": "Chat",
   "nav.library": "Library",
   "nav.review": "Review",
