@@ -22,3 +22,4 @@ export * from "./plugins.js";
 export * from "./migrations.js";
 export * from "./palette.js";
 export * from "./subject-structure.js";
+export * from "./styles.js";
