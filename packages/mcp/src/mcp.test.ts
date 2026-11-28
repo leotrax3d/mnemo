@@ -308,6 +308,43 @@ describe("create tools", () => {
     });
     expect(big.text).toMatch(/^root: 62 nodes, max 60 per call/);
   });
+
+  it("creates named mind-map hues and edits node and incoming connector styles through items", async () => {
+    const created = await call("create_mindmap", {
+      title: "Styled map",
+      root: { label: "Concept", color: "blue", children: [{ label: "Example", color: "teal" }] },
+    });
+    expect(created.isError).toBe(false);
+    const id = String(created.json.id);
+    const map = stored(id);
+    if (map.type !== "mindmap") throw new Error("expected a mind map");
+    const node = map.root.children[0];
+    expect(map.root.color).toBe("blue");
+    expect(node?.color).toBe("teal");
+    expect(node?.id).toBeDefined();
+    const changed = await call("update_items", {
+      id,
+      items: [
+        {
+          id: node?.id,
+          style: { shape: "note" },
+          edgeStyle: { line: "dotted", ends: "dot" },
+        },
+      ],
+    });
+    expect(changed.isError).toBe(false);
+    expect(stored(id)).toMatchObject({
+      root: {
+        children: [
+          {
+            color: "teal",
+            style: { shape: "note" },
+            edgeStyle: { line: "dotted", ends: "dot" },
+          },
+        ],
+      },
+    });
+  });
 });
 
 describe("incremental edits", () => {

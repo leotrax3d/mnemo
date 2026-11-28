@@ -8,6 +8,8 @@ import {
   CARD_KINDS,
   GENDERS,
   OCCLUSION_MODES,
+  PaletteHueSchema,
+  type PaletteHue,
   LearningObjectSchema,
   OBJECT_TYPES,
   QUESTION_KINDS,
@@ -154,12 +156,14 @@ const Entry = z.strictObject({
 interface NodeIn {
   label: string;
   note?: string | undefined;
+  color?: PaletteHue | undefined;
   children?: NodeIn[] | undefined;
 }
 const Node: z.ZodType<NodeIn> = z.lazy(() =>
   z.strictObject({
     label: str(),
     note: z.string().optional(),
+    color: PaletteHueSchema.optional(),
     children: z.array(Node).optional(),
   }),
 );

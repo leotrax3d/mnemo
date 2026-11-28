@@ -1,4 +1,4 @@
-import type { ObjectType } from "@mnemo/core";
+import type { ObjectType, PaletteHue } from "@mnemo/core";
 import type { ReactNode } from "react";
 import { OBJECT_ICONS } from "@/lib/objects";
 import { cn } from "@/lib/utils";
@@ -7,6 +7,7 @@ import { ExportMenu } from "./export-menu";
 export interface HeaderInfo {
   type: ObjectType;
   title: string;
+  workspaceHue?: PaletteHue;
   /** "Deck · 24 cards"; renderers may append their own parts. */
   meta?: string;
   /** Quality badge or other trailing info. */

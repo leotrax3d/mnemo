@@ -254,18 +254,27 @@
 /* ------------------------------------------------------------------ mind map */
 .mm-flow {
   --xy-background-color: transparent;
-  --mm-edge: oklch(0.871 0.006 286.286); /* zinc-300 */
   --mm-dot: oklch(0.871 0.006 286.286);
   background: color-mix(in oklab, var(--muted) 35%, var(--background));
 }
 .dark .mm-flow {
-  --mm-edge: oklch(0.37 0.013 285.805); /* zinc-700 */
   --mm-dot: oklch(0.274 0.006 286.033);
   background: var(--background);
 }
-.mm-flow .mm-edge path {
-  stroke: var(--mm-edge);
-  stroke-width: 1.5;
+@keyframes mm-dash-7 {
+  to {
+    stroke-dashoffset: -7;
+  }
+}
+@keyframes mm-dash-13 {
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+.mm-node-surface :is(circle, path, rect) {
+  transition:
+    fill 200ms ease-out,
+    stroke 200ms ease-out;
 }
 .mm-flow .mm-bg circle,
 .mm-flow .mm-bg pattern circle {

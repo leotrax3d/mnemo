@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EdgeStyleSchema, NodeStyleSchema } from "./styles.js";
 import { NotFoundError, ValidationError, parseOrThrow } from "./errors.js";
 import { newId } from "./ids.js";
 import {
@@ -13,6 +14,7 @@ import {
   IdSchema,
   LearningObjectSchema,
   MindmapNodeSchema,
+  PaletteHueSchema,
   QuizQuestionBaseSchema,
   QuizQuestionSchema,
   SheetSectionBaseSchema,
@@ -64,6 +66,9 @@ const MindmapPatchSchema = z.strictObject({
   id: IdSchema,
   label: z.string().optional(),
   note: z.string().optional(),
+  color: PaletteHueSchema.nullable().optional(),
+  style: NodeStyleSchema.nullable().optional(),
+  edgeStyle: EdgeStyleSchema.nullable().optional(),
 });
 
 function isListType(type: ObjectType): type is ListType {
@@ -193,6 +198,9 @@ export function updateItems(
       if (!hit) throw new NotFoundError(`items[${i}].id: node "${patch.id}" not found`);
       if (patch.label !== undefined) hit.node.label = patch.label;
       if (patch.note !== undefined) hit.node.note = patch.note || undefined;
+      if (patch.color !== undefined) hit.node.color = patch.color ?? undefined;
+      if (patch.style !== undefined) hit.node.style = patch.style ?? undefined;
+      if (patch.edgeStyle !== undefined) hit.node.edgeStyle = patch.edgeStyle ?? undefined;
       return patch.id;
     });
     return { object: revalidate({ ...obj, root }, now), ids };

@@ -29,6 +29,24 @@ describe("mind map helpers", () => {
     expect(nodes.find((n) => n.id === "b")?.collapsed).toBe(false);
   });
 
+  it("rotates workspace hues by branch and preserves inheritance when a branch collapses", () => {
+    const styled = {
+      ...root,
+      children: root.children.map((node) =>
+        node.id === "a" ? { ...node, color: "teal" as const } : node,
+      ),
+    };
+    const expanded = visibleTree(styled, new Set(), "blue").nodes;
+    expect(expanded.find(({ id }) => id === "r")?.hue).toBe("blue");
+    expect(expanded.find(({ id }) => id === "a1")?.hue).toBe("teal");
+    const b = expanded.find(({ id }) => id === "b")?.hue;
+    expect(b).toBeDefined();
+    expect(b).not.toBe(expanded.find(({ id }) => id === "c")?.hue);
+    expect(
+      visibleTree(styled, new Set(["a"]), "blue").nodes.find(({ id }) => id === "b")?.hue,
+    ).toBe(b);
+  });
+
   it("reports added node ids", () => {
     const before = nodeIds(root);
     const after = new Set([...before, "new1"]);

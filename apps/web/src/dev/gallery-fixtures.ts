@@ -119,6 +119,7 @@ export const mindmap: Mindmap = {
   id: "g-map",
   type: "mindmap",
   title: "Cell respiration: overview",
+  color: "indigo",
   root: {
     id: "m0",
     label: "Cell respiration",
@@ -126,16 +127,22 @@ export const mindmap: Mindmap = {
       {
         id: "m1",
         label: "Glycolysis",
+        color: "teal",
+        style: { icon: "flask-conical" },
         children: [leaf("m11", "Cytoplasm"), leaf("m12", "2 ATP net"), leaf("m13", "2 pyruvate")],
       },
       {
         id: "m2",
         label: "Citric acid cycle",
+        color: "amber",
+        style: { shape: "note", fill: "outline" },
         children: [leaf("m21", "Mitochondrial matrix"), leaf("m22", "NADH + FADH₂")],
       },
       {
         id: "m3",
         label: "Respiratory chain",
+        color: "blue",
+        edgeStyle: { ends: "arrow", weight: "bold", animated: true },
         children: [
           leaf("m31", "Inner membrane"),
           leaf("m32", "Proton gradient"),
@@ -145,6 +152,8 @@ export const mindmap: Mindmap = {
       {
         id: "m4",
         label: "Fermentation",
+        color: "violet",
+        edgeStyle: { line: "dashed" },
         children: [leaf("m41", "No oxygen"), leaf("m42", "Lactate or ethanol")],
       },
     ],

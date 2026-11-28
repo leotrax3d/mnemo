@@ -71,6 +71,32 @@ test("mind map: select a node, Expand node sends a scoped agent request, rename 
   await expect(map.locator("[data-flash]")).toHaveCount(1);
 });
 
+test("mind map: workspace palette and editable node colors, shapes and theme", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "Nested menu hover is exercised on desktop.");
+  await page.goto("/dev/gallery?type=mindmap&state=filled");
+  const map = page.getByTestId("mindmap-filled");
+  const node = map.getByTestId("mm-node").filter({ hasText: "Citric acid cycle" });
+  await expect(node).toHaveAttribute("data-hue", "amber");
+  await expect(node).toHaveAttribute("data-shape", "note");
+  await node.click();
+  await page.getByRole("button", { name: "Node style" }).click();
+  await page.getByRole("menuitem", { name: "Color", exact: true }).hover();
+  await page.getByRole("menuitemradio", { name: "Pink", exact: true }).click();
+  await expect(node).toHaveAttribute("data-hue", "pink");
+  await expect(
+    map.getByTestId("mm-node").filter({ hasText: "Mitochondrial matrix" }),
+  ).toHaveAttribute("data-hue", "pink");
+
+  await map.getByRole("button", { name: "Style", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Theme", exact: true }).hover();
+  await page.getByRole("menuitemradio", { name: "Sketch", exact: true }).click();
+  const root = map.getByTestId("mm-node").filter({ hasText: "Cell respiration" });
+  await expect(root).toHaveAttribute("data-shape", "rounded");
+  await expect(map.locator(".react-flow__edge-path")).toHaveCount(14);
+});
+
 test("vocab trainer accepts answers without accents or articles", async ({ page }) => {
   await page.goto("/dev/gallery?type=vocab&state=filled");
   await page.getByRole("button", { name: /Practice/ }).click();

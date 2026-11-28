@@ -126,6 +126,47 @@ describe("updateItems", () => {
     if (object.type !== "mindmap") throw new Error("type");
     expect(object.root.children[0]?.children[0]?.label).toBe("Photolysis");
   });
+
+  it("adds visual overrides, preserves them on rename and clears each field explicitly", () => {
+    const annotated = addItems(
+      load("mindmap"),
+      [
+        {
+          id: "style-node",
+          parentId: "n2",
+          label: "Compare",
+          color: "teal",
+          style: { shape: "diamond", icon: "check" },
+          edgeStyle: { ends: "arrow" },
+        },
+      ],
+      NOW,
+    ).object;
+    const edited = updateItems(
+      annotated,
+      [{ id: "style-node", label: "Compare results", style: { shape: "note" } }],
+      NOW,
+    ).object;
+    if (edited.type !== "mindmap") throw new Error("type");
+    expect(edited.root.children[1]?.children.at(-1)).toMatchObject({
+      label: "Compare results",
+      color: "teal",
+      style: { shape: "note" },
+      edgeStyle: { ends: "arrow" },
+    });
+    expect(() => updateItems(edited, [{ id: "style-node", color: "#0ff" }], NOW)).toThrow(
+      ValidationError,
+    );
+    const cleared = updateItems(
+      edited,
+      [{ id: "style-node", color: null, style: null, edgeStyle: null }],
+      NOW,
+    ).object;
+    if (cleared.type !== "mindmap") throw new Error("type");
+    expect(cleared.root.children[1]?.children.at(-1)?.color).toBeUndefined();
+    expect(cleared.root.children[1]?.children.at(-1)?.style).toBeUndefined();
+    expect(cleared.root.children[1]?.children.at(-1)?.edgeStyle).toBeUndefined();
+  });
 });
 
 describe("removeItems", () => {

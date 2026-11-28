@@ -1,4 +1,4 @@
-import type { ObjectType } from "@mnemo/core";
+import type { ObjectType, PaletteHue, WorkspaceColor } from "@mnemo/core";
 import {
   Calculator,
   Clapperboard,
@@ -53,4 +53,15 @@ export function typeLabel(type: ObjectType): string {
 export function objectMeta(type: ObjectType, count: number): string {
   const [one, many] = ITEM_LABEL[type];
   return `${typeLabel(type)} · ${count} ${t(count === 1 ? one : many)}`;
+}
+
+/** Map workspace colors written before the visual palette was introduced. */
+export function workspaceHue(color: WorkspaceColor): PaletteHue {
+  return color === "zinc"
+    ? "slate"
+    : color === "emerald"
+      ? "green"
+      : color === "sky"
+        ? "cyan"
+        : color;
 }

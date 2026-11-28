@@ -4,7 +4,20 @@
  * - mnemo://guide/<skill>: the skill body
  * - mnemo://workspace/summary: objects and sources at a glance
  */
-import { OBJECT_TYPES, isObjectType, type ObjectType } from "@mnemo/core";
+import {
+  EDGE_ENDS,
+  EDGE_LINES,
+  EDGE_SHAPES,
+  EDGE_WEIGHTS,
+  NODE_EMPHASES,
+  NODE_FILLS,
+  NODE_SHAPES,
+  OBJECT_TYPES,
+  PALETTE_HUES,
+  VISUAL_ICONS,
+  isObjectType,
+  type ObjectType,
+} from "@mnemo/core";
 import { SKILL_NAMES, getSkill, loadSkills } from "@mnemo/skills";
 import {
   ErrorCode,
@@ -24,8 +37,11 @@ export const SCHEMA_TEXT: Record<ObjectType, string> = {
 - back ≤ 25 words; details in extra.`,
   vocab: `vocab: { ${META}, langFrom, langTo, entries[]: { term, translation, example?, gender?: m|f|n|c, notes? } }
 - langFrom/langTo are language tags ("de", "pt-BR"); entries train both directions.`,
-  mindmap: `mindmap: { ${META}, root: { label, note?, children[]: node } }
-- create: nested nodes without ids. add_items: { parentId, label, note?, children? }.
+  mindmap: `mindmap: { ${META}, root: { label, note?, color?, children[]: node } }
+- Create nested nodes without ids. add_items uses { parentId, label, note?, color?, style?, edgeStyle?, children? }. update_items uses the node id and changed fields; null clears a visual override.
+- Color: ${PALETTE_HUES.join("|")}. Use the same hue for related nodes and at most five hues per map.
+- Node style: { shape?: ${NODE_SHAPES.join("|")}, fill?: ${NODE_FILLS.join("|")}, emphasis?: ${NODE_EMPHASES.join("|")}, icon?: ${VISUAL_ICONS.join("|")} }.
+- Incoming edge style: { line?: ${EDGE_LINES.join("|")}, weight?: ${EDGE_WEIGHTS.join("|")}, ends?: ${EDGE_ENDS.join("|")}, shape?: ${EDGE_SHAPES.join("|")}, animated?: boolean }. Arrows are cause or sequence, dashed is weak or optional, dotted is example, bold is core.
 - ≤ 3 levels below root, ≤ 7 children per node, keyword labels.`,
   sheet: `sheet: { ${META}, sections[]: { heading, markdown } }
 - markdown: GFM, callouts "> [!NOTE|TIP|WARNING|IMPORTANT]", KaTeX $…$ / $$…$$, \`\`\`mermaid blocks.`,

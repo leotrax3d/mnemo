@@ -1,10 +1,10 @@
 import { paletteVariable, type WorkspaceColor } from "@mnemo/core";
 import { BookOpen } from "lucide-react";
+import { workspaceHue } from "@/lib/objects";
 
 /** Legacy workspace color names share the nearest semantic hue. */
 export function WorkspaceTile({ color }: { color: WorkspaceColor }) {
-  const hue =
-    color === "zinc" ? "slate" : color === "emerald" ? "green" : color === "sky" ? "cyan" : color;
+  const hue = workspaceHue(color);
   return (
     <span
       aria-hidden

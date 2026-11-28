@@ -2,6 +2,14 @@ import { z } from "zod";
 import { ID_PATTERN } from "./ids.js";
 import { MAX_EXPRESSION_LENGTH, templateProblems } from "./math.js";
 import { OBJECT_TYPES } from "./object-types.js";
+import { PALETTE_HUES, type PaletteHue } from "./palette.js";
+import {
+  EdgeStyleSchema,
+  NodeStyleSchema,
+  ObjectStyleSchema,
+  type EdgeStyle,
+  type NodeStyle,
+} from "./styles.js";
 
 /* ------------------------------------------------------------------ primitives */
 
@@ -126,13 +134,22 @@ export type Vocab = z.infer<typeof VocabSchema>;
 
 /* ------------------------------------------------------------------ mindmap */
 
-export interface MindmapNode {
+export const PaletteHueSchema = z.enum(PALETTE_HUES);
+
+interface MindmapAppearance {
+  color?: PaletteHue | undefined;
+  style?: NodeStyle | undefined;
+  /** Style for the connector from this node's parent. */
+  edgeStyle?: EdgeStyle | undefined;
+}
+
+export interface MindmapNode extends MindmapAppearance {
   id: string;
   label: string;
   note?: string | undefined;
   children: MindmapNode[];
 }
-export interface MindmapNodeInput {
+export interface MindmapNodeInput extends MindmapAppearance {
   id: string;
   label: string;
   note?: string | undefined;
@@ -147,6 +164,9 @@ export const MindmapNodeSchema: z.ZodType<MindmapNode, MindmapNodeInput> = z.laz
     id: IdSchema,
     label: text(200),
     note: optText(2000),
+    color: PaletteHueSchema.optional(),
+    style: NodeStyleSchema.optional(),
+    edgeStyle: EdgeStyleSchema.optional(),
     children: z.array(MindmapNodeSchema).max(50).default([]),
   }),
 );
@@ -167,6 +187,8 @@ export const MindmapSchema = z
     ...metaShape,
     type: z.literal("mindmap"),
     root: MindmapNodeSchema,
+    color: PaletteHueSchema.optional(),
+    style: ObjectStyleSchema.optional(),
   })
   .superRefine((o, ctx) => {
     const seen = new Set<string>();

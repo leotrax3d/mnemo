@@ -1,5 +1,5 @@
 import { ConfusionSuggestions } from "@/components/study/learning-aids";
-import type { LearningObject, ObjectSummary } from "@mnemo/core";
+import type { LearningObject, ObjectSummary, WorkspaceColor } from "@mnemo/core";
 import { ArrowLeft, Layers, Plus, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { QualityBadge } from "@/components/quality-badge";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useActiveWorkspace, useObject, useObjects } from "@/hooks/use-data";
 import { useRestEnv } from "@/hooks/use-rest-env";
 import { t } from "@/i18n";
-import { objectMeta } from "@/lib/objects";
+import { objectMeta, workspaceHue } from "@/lib/objects";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -107,7 +107,7 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
         {wsId && active ? (
-          <ObjectPane wsId={wsId} id={active} />
+          <ObjectPane wsId={wsId} id={active} color={workspace?.color} />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-6 p-6">
             {wsId && <ConfusionSuggestions wsId={wsId} className="w-full max-w-md" />}
@@ -131,7 +131,7 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
   );
 }
 
-function ObjectPane({ wsId, id }: { wsId: string; id: string }) {
+function ObjectPane({ wsId, id, color }: { wsId: string; id: string; color?: WorkspaceColor }) {
   const { data, isLoading, error, refetch } = useObject(wsId, id);
   const { data: objects } = useObjects(wsId);
   const summary = objects?.find((o) => o.id === id);
@@ -145,17 +145,19 @@ function ObjectPane({ wsId, id }: { wsId: string; id: string }) {
       />
     );
   }
-  return <LoadedObject key={data.id} wsId={wsId} object={data} summary={summary} />;
+  return <LoadedObject key={data.id} wsId={wsId} object={data} summary={summary} color={color} />;
 }
 
 function LoadedObject({
   wsId,
   object,
   summary,
+  color,
 }: {
   wsId: string;
   object: LearningObject;
   summary: ObjectSummary | undefined;
+  color?: WorkspaceColor;
 }) {
   const env = useRestEnv(wsId, object);
   return (
@@ -164,6 +166,7 @@ function LoadedObject({
       env={env}
       header={{
         exportBase: `/api/workspaces/${wsId}/objects/${object.id}/export`,
+        ...(color ? { workspaceHue: workspaceHue(color) } : {}),
         ...(summary ? { meta: objectMeta(object.type, summary.itemCount) } : {}),
         ...(summary ? { badge: <QualityBadge score={summary.quality} /> } : {}),
       }}

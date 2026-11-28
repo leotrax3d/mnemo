@@ -1,5 +1,14 @@
 import "@xyflow/react/dist/base.css";
-import type { Mindmap } from "@mnemo/core";
+import {
+  paletteVariable,
+  resolveEdgeStyle,
+  resolveNodeStyle,
+  resolveObjectStyle,
+  type MapLayout,
+  type Mindmap,
+  type PaletteHue,
+  type ResolvedNodeStyle,
+} from "@mnemo/core";
 import {
   Background,
   BackgroundVariant,
@@ -10,12 +19,11 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
-  type Edge,
   type Node,
   type NodeProps,
 } from "@xyflow/react";
 import { Copy, ListPlus, Maximize, Minus, Pencil, Plus, Trash2 } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/hooks/use-theme";
 import { t } from "@/i18n";
@@ -24,10 +32,16 @@ import { cn } from "@/lib/utils";
 import { useRendererEnv } from "../env";
 import { ObjectHeader, type HeaderInfo } from "../object-header";
 import { layoutMindmap, type Placed } from "./layout";
+import { MINDMAP_ICONS } from "./icons";
+import { MapStyles, NodeStyles } from "./style-menu";
+import { MindmapEdge, MindmapMarkers, MindmapSurface, type MindmapEdgeType } from "./visuals";
 
 interface MindData extends Record<string, unknown> {
   node: FlatNode;
-  side: Placed["side"];
+  outward: Position;
+  appearance: ResolvedNodeStyle;
+  width: number;
+  height: number;
   flashing: boolean;
 }
 type MindNodeType = Node<MindData, "mind">;
@@ -38,6 +52,7 @@ interface MapActions {
   setEditing: (id: string | null) => void;
   rename: (id: string, label: string) => void;
   toggle: (id: string) => void;
+  saveStyle: (id: string, fields: Record<string, unknown>) => void;
   expand: ((id: string) => void) | null;
   makeCards: ((id: string) => void) | null;
   addChild: (id: string) => void;
@@ -51,6 +66,24 @@ const useActions = () => {
 };
 
 const nodeTypes = { mind: MindNode };
+const edgeTypes = { mindmap: MindmapEdge };
+const HANDLE_POSITIONS = [Position.Left, Position.Right, Position.Top, Position.Bottom];
+const OPPOSITE = {
+  [Position.Left]: Position.Right,
+  [Position.Right]: Position.Left,
+  [Position.Top]: Position.Bottom,
+  [Position.Bottom]: Position.Top,
+} as const;
+
+function outbound(from: Placed, to: Placed, layout: MapLayout): Position {
+  if (layout === "tree-down") return Position.Bottom;
+  if (layout === "tree-right") return Position.Right;
+  const dx = to.x + to.width / 2 - from.x - from.width / 2;
+  const dy = to.y + to.height / 2 - from.y - from.height / 2;
+  if (layout === "organic" && Math.abs(dy) > Math.abs(dx))
+    return dy < 0 ? Position.Top : Position.Bottom;
+  return dx < 0 ? Position.Left : Position.Right;
+}
 
 /** Mind map: ELK auto layout, collapse/expand, inline rename and a floating node toolbar. */
 export function MindmapView({ object, header }: { object: Mindmap; header: HeaderInfo }) {
@@ -61,26 +94,32 @@ export function MindmapView({ object, header }: { object: Mindmap; header: Heade
         info={header}
         className="px-5 py-5 sm:px-8"
         actions={
-          env.ask && object.root.children.length > 0 ? (
-            <Button
-              variant="outline"
-              onClick={() =>
-                void env.ask?.({
-                  action: "make-flashcards",
-                  text: t("mindmap.askMapCards", { id: object.id, title: object.title }),
-                })
-              }
-            >
-              <Copy />
-              {t("mindmap.makeCardsFromMap")}
-            </Button>
-          ) : undefined
+          <>
+            <MapStyles
+              style={object.style}
+              save={(style) => void env.patchObject({ style }).catch(() => undefined)}
+            />
+            {env.ask && object.root.children.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  void env.ask?.({
+                    action: "make-flashcards",
+                    text: t("mindmap.askMapCards", { id: object.id, title: object.title }),
+                  })
+                }
+              >
+                <Copy />
+                {t("mindmap.makeCardsFromMap")}
+              </Button>
+            )}
+          </>
         }
       />
       <div className="relative min-h-[420px] flex-1 border-t">
         <div className="absolute inset-0">
           <ReactFlowProvider>
-            <MapCanvas object={object} />
+            <MapCanvas object={object} workspaceHue={header.workspaceHue} />
           </ReactFlowProvider>
         </div>
       </div>
@@ -88,7 +127,7 @@ export function MindmapView({ object, header }: { object: Mindmap; header: Heade
   );
 }
 
-function MapCanvas({ object }: { object: Mindmap }) {
+function MapCanvas({ object, workspaceHue }: { object: Mindmap; workspaceHue?: PaletteHue }) {
   const env = useRendererEnv();
   const { resolvedTheme } = useTheme();
   const flow = useReactFlow();
@@ -100,6 +139,10 @@ function MapCanvas({ object }: { object: Mindmap }) {
   const prevIds = useRef<Set<string> | null>(null);
   const fitted = useRef(false);
   const root = object.root;
+  const markerPrefix = `map-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
+  const appearance = useMemo(() => resolveObjectStyle(object.style), [object.style]);
+  const baseHue = object.color ?? workspaceHue;
+  const lastLayout = useRef(appearance.layout);
 
   // Flash new nodes for 2 s and make sure their parents are expanded.
   useEffect(() => {
@@ -122,13 +165,28 @@ function MapCanvas({ object }: { object: Mindmap }) {
     return () => clearTimeout(timer);
   }, [root]);
 
-  const tree = useMemo(() => visibleTree(root, collapsed), [root, collapsed]);
-  const shape = JSON.stringify(tree.nodes.map((n) => [n.id, n.label, n.parentId]));
+  const tree = useMemo(() => visibleTree(root, collapsed, baseHue), [root, collapsed, baseHue]);
+  const shape = JSON.stringify([
+    appearance.node.shape,
+    appearance.node.icon,
+    tree.nodes.map((node) => [
+      node.id,
+      node.label,
+      node.parentId,
+      node.style?.shape,
+      node.style?.icon,
+    ]),
+  ]);
 
   useEffect(() => {
     let cancelled = false;
-    layoutMindmap(root, tree.nodes, tree.edges).then(
-      (p) => !cancelled && setPlaced(p),
+    layoutMindmap(root, tree.nodes, tree.edges, appearance.layout, appearance.node).then(
+      (p) => {
+        if (cancelled) return;
+        if (lastLayout.current !== appearance.layout) fitted.current = false;
+        lastLayout.current = appearance.layout;
+        setPlaced(p);
+      },
       () => undefined,
     );
     return () => {
@@ -136,7 +194,7 @@ function MapCanvas({ object }: { object: Mindmap }) {
     };
     // Re-layout only when the visible structure or labels change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape]);
+  }, [shape, appearance.layout]);
 
   useEffect(() => {
     if (placed && !fitted.current) {
@@ -145,39 +203,61 @@ function MapCanvas({ object }: { object: Mindmap }) {
     }
   }, [placed, flow]);
 
-  const flat = new Map(tree.nodes.map((n) => [n.id, n]));
-  const nodes: MindNodeType[] = (placed ?? []).flatMap((p) => {
-    const n = flat.get(p.id);
-    if (!n) return [];
+  const flat = new Map(tree.nodes.map((node) => [node.id, node]));
+  const placement = new Map((placed ?? []).map((node) => [node.id, node]));
+  const incoming = new Map<string, Position>();
+  const outgoing = new Map<string, Position>();
+  const markerHues = new Set<PaletteHue>();
+  const edges: MindmapEdgeType[] = tree.edges.flatMap((edge) => {
+    const from = placement.get(edge.source);
+    const to = placement.get(edge.target);
+    const node = flat.get(edge.target);
+    if (!from || !to || !node) return [];
+    const direction = outbound(from, to, appearance.layout);
+    const connector = resolveEdgeStyle(node.edgeStyle, appearance.edge);
+    if (connector.ends !== "none") markerHues.add(node.hue);
+    incoming.set(edge.target, direction);
+    if (!outgoing.has(edge.source)) outgoing.set(edge.source, direction);
     return [
       {
-        id: p.id,
-        type: "mind" as const,
-        position: { x: p.x, y: p.y },
-        width: p.width,
-        height: p.height,
-        selected: p.id === selected,
-        draggable: false,
-        data: { node: n, side: p.side, flashing: flash.has(p.id) },
+        ...edge,
+        type: "mindmap",
+        sourceHandle: `s-${direction}`,
+        targetHandle: `t-${OPPOSITE[direction]}`,
+        selectable: false,
+        focusable: false,
+        data: {
+          hue: node.hue,
+          appearance: connector,
+          rough: appearance.stroke === "rough",
+          markerPrefix,
+        },
       },
     ];
   });
-  const sideById = new Map((placed ?? []).map((p) => [p.id, p.side]));
-  const edges: Edge[] = tree.edges.flatMap((e) =>
-    sideById.has(e.target)
-      ? [
-          {
-            ...e,
-            type: "default",
-            sourceHandle: sideById.get(e.target) === "left" ? "l" : "r",
-            targetHandle: sideById.get(e.target) === "left" ? "tr" : "tl",
-            className: "mm-edge",
-            selectable: false,
-            focusable: false,
-          },
-        ]
-      : [],
-  );
+  const nodes: MindNodeType[] = (placed ?? []).flatMap((place) => {
+    const node = flat.get(place.id);
+    if (!node) return [];
+    return [
+      {
+        id: place.id,
+        type: "mind",
+        position: { x: place.x, y: place.y },
+        width: place.width,
+        height: place.height,
+        selected: place.id === selected,
+        draggable: false,
+        data: {
+          node,
+          outward: outgoing.get(place.id) ?? incoming.get(place.id) ?? Position.Right,
+          appearance: resolveNodeStyle(node.style, appearance.node),
+          flashing: flash.has(place.id),
+          width: place.width,
+          height: place.height,
+        },
+      },
+    ];
+  });
 
   const actions: MapActions = {
     editing,
@@ -189,6 +269,7 @@ function MapCanvas({ object }: { object: Mindmap }) {
         void env.patch.update([{ id, label: label.trim() }]).catch(() => undefined);
       }
     },
+    saveStyle: (id, fields) => void env.patch.update([{ ...fields, id }]).catch(() => undefined),
     toggle: (id) =>
       setCollapsed((c) => {
         const next = new Set(c);
@@ -240,10 +321,12 @@ function MapCanvas({ object }: { object: Mindmap }) {
 
   return (
     <ActionsContext value={actions}>
-      <ReactFlow<MindNodeType>
+      <MindmapMarkers prefix={markerPrefix} hues={markerHues} />
+      <ReactFlow<MindNodeType, MindmapEdgeType>
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         forceColorMode={resolvedTheme}
         nodesConnectable={false}
         nodesDraggable={false}
@@ -272,7 +355,13 @@ function MapCanvas({ object }: { object: Mindmap }) {
         className="mm-flow"
         aria-label={t("mindmap.canvas")}
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} className="mm-bg" />
+        <Background
+          variant={appearance.canvas === "grid" ? BackgroundVariant.Lines : BackgroundVariant.Dots}
+          gap={20}
+          size={1.2}
+          color="var(--mm-dot)"
+          className="mm-bg"
+        />
         <ZoomControls />
       </ReactFlow>
     </ActionsContext>
@@ -320,10 +409,10 @@ const HIDDEN_HANDLE = "!pointer-events-none !size-px !min-h-0 !min-w-0 !border-0
 
 function MindNode({ id, data, selected }: NodeProps<MindNodeType>) {
   const a = useActions();
-  const { node, side, flashing } = data;
-  const isRoot = side === "root";
+  const { node, outward, flashing, appearance, width, height } = data;
+  const isRoot = node.parentId === null;
   const editing = a.editing === id;
-  const outward = side === "left" ? "left" : "right";
+  const Icon = appearance.icon ? MINDMAP_ICONS[appearance.icon] : undefined;
 
   return (
     <>
@@ -354,6 +443,7 @@ function MindNode({ id, data, selected }: NodeProps<MindNodeType>) {
             iconOnly
             onClick={() => a.addChild(id)}
           />
+          <NodeStyles node={node} save={(patch) => a.saveStyle(id, { ...patch })} />
           {!isRoot && (
             <ToolbarButton
               icon={Trash2}
@@ -364,73 +454,66 @@ function MindNode({ id, data, selected }: NodeProps<MindNodeType>) {
           )}
         </div>
       </NodeToolbar>
-      <Handle
-        id="tl"
-        type="target"
-        position={Position.Left}
-        className={HIDDEN_HANDLE}
-        isConnectable={false}
-      />
-      <Handle
-        id="tr"
-        type="target"
-        position={Position.Right}
-        className={HIDDEN_HANDLE}
-        isConnectable={false}
-      />
+      {HANDLE_POSITIONS.map((position) => (
+        <Handle
+          key={`target-${position}`}
+          id={`t-${position}`}
+          type="target"
+          position={position}
+          className={HIDDEN_HANDLE}
+          isConnectable={false}
+        />
+      ))}
+      {HANDLE_POSITIONS.map((position) => (
+        <Handle
+          key={`source-${position}`}
+          id={`s-${position}`}
+          type="source"
+          position={position}
+          className={HIDDEN_HANDLE}
+          isConnectable={false}
+        />
+      ))}
       <div
         className={cn(
-          "flex h-full w-full items-center justify-center rounded-xl border px-4 text-center text-sm leading-5 font-medium transition-[background-color,box-shadow,border-color] duration-500",
-          isRoot
-            ? "border-foreground bg-foreground text-[15px] font-semibold text-background"
-            : "bg-background text-foreground",
-          selected && !isRoot && "border-2 border-foreground ring-4 ring-ring/25",
-          selected && isRoot && "ring-4 ring-ring/40",
-          flashing && !isRoot && "bg-emerald-50 dark:bg-emerald-950",
+          "relative flex h-full w-full items-center justify-center gap-1.5 text-center text-sm leading-5 font-medium",
+          appearance.shape === "diamond"
+            ? "px-[23%]"
+            : appearance.shape === "circle"
+              ? "px-[15%]"
+              : "px-4",
+          appearance.emphasis === "highlight" && "scale-[1.03]",
+          isRoot && "text-[15px] font-semibold",
         )}
+        style={{ color: paletteVariable(node.hue, "text") }}
         title={node.note}
         data-testid="mm-node"
+        data-hue={node.hue}
+        data-shape={appearance.shape}
         data-flash={flashing || undefined}
       >
+        <MindmapSurface
+          appearance={appearance}
+          width={width}
+          height={height}
+          root={isRoot}
+          hue={node.hue}
+          selected={selected ?? false}
+          flashing={flashing}
+        />
+        {Icon && <Icon aria-hidden className="relative size-3.5 shrink-0" />}
         {editing ? (
           <RenameInput
             initial={node.label}
             onDone={(v) => a.rename(id, v)}
             onCancel={() => a.setEditing(null)}
-            dark={isRoot}
           />
         ) : (
-          <span className="line-clamp-3" onDoubleClick={() => a.setEditing(id)}>
+          <span className="relative line-clamp-3" onDoubleClick={() => a.setEditing(id)}>
             {node.label}
           </span>
         )}
       </div>
-      {isRoot ? (
-        <>
-          <Handle
-            id="l"
-            type="source"
-            position={Position.Left}
-            className={HIDDEN_HANDLE}
-            isConnectable={false}
-          />
-          <Handle
-            id="r"
-            type="source"
-            position={Position.Right}
-            className={HIDDEN_HANDLE}
-            isConnectable={false}
-          />
-        </>
-      ) : (
-        <Handle
-          id={outward === "left" ? "l" : "r"}
-          type="source"
-          position={outward === "left" ? Position.Left : Position.Right}
-          className={HIDDEN_HANDLE}
-          isConnectable={false}
-        />
-      )}
       {!isRoot && node.childCount > 0 && (
         <button
           type="button"
@@ -439,8 +522,11 @@ function MindNode({ id, data, selected }: NodeProps<MindNodeType>) {
             a.toggle(id);
           }}
           className={cn(
-            "nodrag absolute top-1/2 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-full border bg-background px-1 text-[10px] font-medium text-muted-foreground tabular-nums hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-            outward === "right" ? "-right-2.5 translate-x-1/2" : "-left-2.5 -translate-x-1/2",
+            "nodrag absolute flex h-5 min-w-5 items-center justify-center rounded-full border bg-background px-1 text-[10px] font-medium text-muted-foreground tabular-nums hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+            outward === Position.Right && "top-1/2 -right-2.5 -translate-y-1/2",
+            outward === Position.Left && "top-1/2 -left-2.5 -translate-y-1/2",
+            outward === Position.Top && "-top-2.5 left-1/2 -translate-x-1/2",
+            outward === Position.Bottom && "-bottom-2.5 left-1/2 -translate-x-1/2",
             "after:absolute after:-inset-3 after:content-['']",
           )}
           aria-label={
@@ -490,12 +576,10 @@ function RenameInput({
   initial,
   onDone,
   onCancel,
-  dark,
 }: {
   initial: string;
   onDone: (v: string) => void;
   onCancel: () => void;
-  dark: boolean;
 }) {
   const [value, setValue] = useState(initial);
   const done = useRef(false);
@@ -507,10 +591,7 @@ function RenameInput({
   };
   return (
     <input
-      className={cn(
-        "nodrag nopan w-full min-w-0 bg-transparent text-center outline-none",
-        dark ? "text-background placeholder:text-background/60" : "text-foreground",
-      )}
+      className="nodrag nopan relative w-full min-w-0 bg-transparent text-center text-current outline-none"
       autoFocus
       value={value}
       maxLength={200}

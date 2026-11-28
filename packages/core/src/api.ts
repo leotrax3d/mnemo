@@ -3,12 +3,14 @@
  * responses are plain types.
  */
 import { z } from "zod";
+import { ObjectStyleSchema } from "./styles.js";
 import type { ExamResultDto, PlanSummary } from "./study.js";
 import { OBJECT_TYPES, type ObjectType } from "./object-types.js";
 import { DIRECTIONS, GRADES, type Direction, type SrsState } from "./review.js";
 import {
   IdSchema,
   OCCLUSION_MODES,
+  PaletteHueSchema,
   SourceRefSchema,
   WORKSPACE_COLORS,
   type Workspace,
@@ -38,6 +40,9 @@ export const PatchObjectBody = z
     sourceRefs: z.array(SourceRefSchema).optional(),
     /** image_occlusion only (the object schema rejects it elsewhere). */
     mode: z.enum(OCCLUSION_MODES).optional(),
+    /** mindmap only (the object schema rejects these elsewhere). */
+    color: PaletteHueSchema.optional(),
+    style: ObjectStyleSchema.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, "nothing to change");
 
