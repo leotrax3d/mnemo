@@ -20,6 +20,8 @@ const HELP = `mnemo ${pkg.version}: local-first learning tools on top of the AI 
 
 Usage: mnemo [options]
        mnemo doctor [--zip <file>] [--json]   check Node, port, data folder, agents, MCP, Ollama
+       mnemo backup [--list]                  create a snapshot or list backups
+       mnemo restore <id> --to <folder>       restore a backup into a new folder
        mnemo uninstall [--yes]                remove Mnemo and its shortcuts (keeps your data)
 
 Options:
@@ -46,10 +48,11 @@ if (command === "uninstall") {
   process.exit(await uninstall(process.argv.slice(3)));
 }
 
+const backupCommand = command === "backup" || command === "restore";
 let args = {};
 try {
-  // `doctor` parses its own flags (apps/server/src/cli/doctor.ts).
-  if (command !== "doctor")
+  // Maintenance commands parse their own flags.
+  if (command !== "doctor" && !backupCommand)
     args = parseArgs({
       options: {
         port: { type: "string", short: "p" },
@@ -83,10 +86,16 @@ if (!layout) {
   console.error("Mnemo's server files are missing; reinstall the package.");
   process.exit(1);
 }
-if (command === "doctor") {
+if (command === "doctor" || backupCommand) {
   const require = createRequire(path.join(layout.server, "package.json"));
   const { register } = await import(pathToFileURL(require.resolve("tsx/esm/api")).href);
   register();
+  if (backupCommand) {
+    const { runBackupCommand } = await import(
+      pathToFileURL(path.join(layout.server, "src", "cli", "backup.ts")).href
+    );
+    process.exit(await runBackupCommand(command, process.argv.slice(3)));
+  }
   await import(pathToFileURL(path.join(layout.server, "src", "cli", "doctor.ts")).href);
   process.exit(process.exitCode ?? 0);
 }

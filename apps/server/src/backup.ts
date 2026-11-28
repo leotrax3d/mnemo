@@ -257,7 +257,10 @@ export class BackupStore {
       const resolved = path.resolve(destination);
       const parent = await fs.realpath(path.dirname(resolved));
       const fresh = safeJoin(parent, path.basename(resolved));
-      const root = await fs.realpath(this.#options.dataRoot);
+      const root = await fs.realpath(this.#options.dataRoot).catch((error: unknown) => {
+        if (missing(error)) return path.resolve(this.#options.dataRoot);
+        throw error;
+      });
       if (isInside(directory, fresh) || isInside(root, fresh))
         throw new ValidationError("Restore into a new folder outside the data and backup folders");
       try {
