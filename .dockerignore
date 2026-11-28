@@ -7,3 +7,4 @@ release
 .claude
 **/*.db*
 .env
+.env.*

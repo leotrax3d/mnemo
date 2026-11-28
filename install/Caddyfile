@@ -1,0 +1,22 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+(tls-local) {
+	tls internal
+}
+
+(tls-public) {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+}
+
+https://{$MNEMO_SERVER_HOST} {
+	import tls-{$MNEMO_TLS_MODE}
+	reverse_proxy mnemo:4321
+}

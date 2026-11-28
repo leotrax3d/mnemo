@@ -77,13 +77,39 @@ The computer must be running Mnemo; AI features run there. Details, HTTPS and se
 
 ## Home server (Docker)
 
+With Docker and its Compose plugin installed, run this from a Mnemo checkout:
+
 ```bash
-git clone https://github.com/leotrax3d/mnemo && cd mnemo
-echo "MNEMO_PASSWORD=choose-a-long-password" > .env
-docker compose up -d
+sh install/home-server.sh --host 192.168.1.20 --local
 ```
 
-Open `http://<server-ip>:4321` and log in. Data lives in the `mnemo-data` volume (`/data` in the container).
+Use your server's LAN IPv4 address or a hostname your devices can resolve. The installer
+generates a login password in `.env.mnemo`, builds the app and starts the bundled HTTPS
+service. Mnemo data and the HTTPS certificates live in separate persistent Docker volumes.
+
+For local HTTPS, export the server's public root certificate once:
+
+```bash
+sh install/home-server.sh --ca > mnemo-root.crt
+```
+
+Copy the public certificate from the server over a trusted channel, such as SSH, and
+install it as a trusted root on each device. On iPhone or iPad, enable full trust after
+installing the profile. Open `https://192.168.1.20` and enter the `MNEMO_PASSWORD` from
+`.env.mnemo`. Use **Settings → Remote access** after signing in to pair another device.
+[Apple's certificate trust instructions](https://support.apple.com/en-us/102390)
+
+If you already have a public DNS name pointing to the server and inbound TCP 443 reaches
+it, select public HTTPS. Caddy obtains and renews the certificate automatically.
+[Caddy's automatic HTTPS documentation](https://caddyserver.com/docs/automatic-https)
+
+```bash
+sh install/home-server.sh --host mnemo.example.com --public
+```
+
+Run `sh install/home-server.sh` again to update an installation without changing its
+login password or certificate storage. It backs up your existing Mnemo data first.
+See [Backups and restore](BACKUPS.md) for recovery.
 
 **AI backends in Docker:**
 
@@ -96,7 +122,8 @@ Open `http://<server-ip>:4321` and log in. Data lives in the `mnemo-data` volume
   ```
   Reinstall after rebuilding the image, or extend the Dockerfile with that `npm install -g` line. Check your provider's terms before running a personal subscription on a shared server.
 
-Keep the server behind a VPN or an HTTPS reverse proxy; see [remote-access.md](remote-access.md).
+If port 443 already belongs to a reverse proxy you manage, use the
+[existing HTTPS proxy instructions](remote-access.md#option-2-a-reverse-proxy-with-https).
 
 ## Syncing data between machines
 

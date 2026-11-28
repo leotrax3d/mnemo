@@ -85,7 +85,19 @@ Turning on remote access is enough for devices on the same Wi-Fi: open `http://<
 
 ## Docker
 
-The container listens on `0.0.0.0`, so logins are always on; set `MNEMO_PASSWORD` in `.env` next to `compose.yaml`. See [INSTALL.md](INSTALL.md#home-server-docker).
+The [home-server installer](INSTALL.md#home-server-docker) starts Caddy with Mnemo. Its
+only published port is TCP 443. The app service stays on the Docker network behind Caddy.
+Every proxied browser signs in with the generated password or a pairing code. Caddy keeps
+certificates and its local root in a persistent volume.
+
+- Use local mode for a LAN address or hostname. Trust the exported public root on each client.
+- Use public mode for a public DNS name that resolves to the server and accepts inbound
+  TCP 443. Caddy uses the TLS-ALPN ACME challenge on that port.
+- For a proxy you already operate, place the app and proxy on the same private container
+  network. Start only the app service with `docker compose --env-file .env.mnemo up -d mnemo`
+  and use `mnemo:4321` as an upstream after attaching that proxy to the project network.
+  Keep the original Host and the proxy's forwarded HTTPS scheme so browser origin
+  checks and Secure cookies work as intended.
 
 ## Syncing your data folder (Syncthing, Nextcloud)
 

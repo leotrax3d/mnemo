@@ -1,18 +1,28 @@
-# docker compose up -d   →   http://<server-ip>:4321 (log in with MNEMO_PASSWORD)
-#
-# Inside Docker every request comes from the network, so remote access (login) is always on.
-# Put Mnemo behind your VPN (NetBird, Tailscale) or an HTTPS reverse proxy; don't expose it to
-# the internet without one. See docs/remote-access.md.
+# Start with install/home-server.sh. Caddy owns the only published port.
 services:
+  https:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      mnemo:
+        condition: service_healthy
+    ports:
+      - "443:443"
+    environment:
+      MNEMO_SERVER_HOST: ${MNEMO_SERVER_HOST:?run install/home-server.sh to set the HTTPS hostname}
+      MNEMO_TLS_MODE: ${MNEMO_TLS_MODE:-local}
+    volumes:
+      - ./install/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
   mnemo:
     build: .
-    image: mnemo:0.1.0
+    image: mnemo:local
     restart: unless-stopped
-    ports:
-      - "4321:4321"
     environment:
-      # Required: password for the login screen (at least 10 characters).
-      MNEMO_PASSWORD: ${MNEMO_PASSWORD:?set MNEMO_PASSWORD in .env}
+      MNEMO_REMOTE: "1"
+      MNEMO_PASSWORD: ${MNEMO_PASSWORD:?run install/home-server.sh to set the login password}
       # Optional: allow URL ingest of intranet pages.
       # MNEMO_ALLOW_PRIVATE_URLS: "1"
     volumes:
@@ -25,3 +35,5 @@ services:
 volumes:
   mnemo-data:
   agent-home:
+  caddy-data:
+  caddy-config:
