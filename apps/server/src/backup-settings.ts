@@ -1,4 +1,4 @@
-import { ValidationError, formatZodError } from "@mnemo/core";
+import { ValidationError, formatZodError, type BackupSettings } from "@mnemo/core";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -20,11 +20,7 @@ export const BackupSettingsPatchSchema = z.strictObject({
 
 export type BackupSettingsPatch = z.output<typeof BackupSettingsPatchSchema>;
 
-export interface BackupSettings {
-  directory: string;
-  daily: number;
-  weekly: number;
-}
+export type { BackupSettings } from "@mnemo/core";
 
 function canonicalIfExists(file: string): string {
   return fs.existsSync(file) ? fs.realpathSync(file) : path.resolve(file);

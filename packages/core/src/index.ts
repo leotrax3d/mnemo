@@ -23,3 +23,4 @@ export * from "./migrations.js";
 export * from "./palette.js";
 export * from "./subject-structure.js";
 export * from "./styles.js";
+export * from "./backup.js";

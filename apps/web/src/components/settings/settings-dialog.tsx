@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BackupPage } from "./backup-page";
 import { PluginsSettings } from "./plugins";
 import { KeyboardPage } from "./keyboard-page";
 import { RemotePage } from "./remote-page";
@@ -49,6 +50,7 @@ export function SettingsDialog() {
               <TabsTrigger value="keyboard">{t("settings.keyboard")}</TabsTrigger>
               <TabsTrigger value="diagnostics">{t("settings.diagnostics")}</TabsTrigger>
               <TabsTrigger value="plugins">Plugins</TabsTrigger>
+              <TabsTrigger value="backups">{t("backup.title")}</TabsTrigger>
             </TabsList>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -64,6 +66,9 @@ export function SettingsDialog() {
                 </TabsContent>
                 <TabsContent value="keyboard">
                   <KeyboardPage />
+                </TabsContent>
+                <TabsContent value="backups">
+                  <BackupPage />
                 </TabsContent>
                 <TabsContent value="plugins">
                   <PluginsSettings />

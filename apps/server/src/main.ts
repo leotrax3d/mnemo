@@ -105,10 +105,28 @@ try {
   process.exit(1);
 }
 
+let dailyBackup: Promise<void> | undefined;
+function checkDailyBackup(): void {
+  if (dailyBackup) return;
+  dailyBackup = Promise.resolve()
+    .then(() => ctx.backups.createIfDue())
+    .then((snapshot) => {
+      if (snapshot) app.log.info({ backupId: snapshot.id }, "daily backup saved");
+    })
+    .catch((err: unknown) => app.log.warn({ err }, "daily backup failed"))
+    .finally(() => {
+      dailyBackup = undefined;
+    });
+}
+checkDailyBackup();
+const backupTimer = setInterval(checkDailyBackup, 60 * 60 * 1000).unref();
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
+    clearInterval(backupTimer);
     void app
       .close()
+      .then(() => dailyBackup)
       .then(() => ctx.close())
       .then(() => process.exit(0));
   });

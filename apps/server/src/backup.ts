@@ -3,7 +3,14 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { ConflictError, NotFoundError, ValidationError } from "@mnemo/core";
+import {
+  BACKUP_REASONS,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  type BackupInfo,
+  type BackupReason,
+} from "@mnemo/core";
 import type { Db } from "./storage/db.js";
 import { isInside, isTempFile, safeJoin } from "./storage/fs-utils.js";
 
@@ -11,7 +18,7 @@ const DATABASE = "mnemo.db";
 const MANIFEST = "manifest.json";
 const CONTENTS = "data";
 const SNAPSHOT_ID = /^backup-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z-[a-f0-9-]{36}$/;
-const reasonSchema = z.enum(["manual", "daily", "before-migration", "before-update"]);
+const reasonSchema = z.enum(BACKUP_REASONS);
 const manifestSchema = z.strictObject({
   version: z.literal(1),
   id: z.string().regex(SNAPSHOT_ID),
@@ -20,9 +27,8 @@ const manifestSchema = z.strictObject({
   hasDatabase: z.boolean(),
 });
 
-export type BackupReason = z.output<typeof reasonSchema>;
 type BackupManifest = z.output<typeof manifestSchema>;
-export type BackupInfo = Pick<BackupManifest, "id" | "createdAt" | "reason">;
+export type { BackupInfo, BackupReason } from "@mnemo/core";
 
 export interface BackupOptions {
   dataRoot: string;
