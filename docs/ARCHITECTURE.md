@@ -333,6 +333,45 @@ drop / pick / paste (web) --upload|url|text--> IngestService (one job at a time)
 - `pnpm e2e:smoke`: Playwright against the real server started by `bin/mnemo.mjs` in a fresh data
   folder whose default provider is a scripted fake Ollama (`apps/web/e2e/smoke/fake-ollama.mjs`).
 
+## Setup and diagnostics (`apps/server/src/setup`, `install/`)
+
+- `~/.mnemo` (`MNEMO_HOME`): `config.json` holds the data folder picked in the wizard (read by
+  `readConfig` when `MNEMO_DATA_DIR` isn't set; applies on restart), `install.json` lists what the
+  installers created (shortcuts, portable Node, npm prefix) for `mnemo uninstall`.
+- `settings.json` gains `setupCompleted` (wizard opens on first start until finished or skipped)
+  and `autoApprove` (appends one line to the chat system prompt; nothing else changes).
+- `SetupTasks`: fixed commands only: `npm install -g @anthropic-ai/claude-code | @openai/codex`
+  (through the same `.cmd`-safe spawn as the providers) and Ollama's `/api/pull` stream, polled
+  at `GET /api/setup/tasks/:id`. `openLoginTerminal` starts a visible terminal running `claude` or
+  `codex login` (Windows `start`, macOS Terminal via osascript, first Linux terminal found).
+- `POST /api/setup/test`: a real turn with the configured model in the first workspace (or a
+  temporary one, moved to `.trash` afterwards) asking the agent to call `list_objects`; ok when a
+  tool call returned successfully.
+- `runDoctor` (shared by `mnemo doctor` and `GET /api/diagnostics`): every check returns
+  `{status, detail, fix?, action?}`; actions are install / login / ollama-pull / open-settings.
+  `GET /api/diagnostics.zip` = report + system facts + `settings.json`/`remote.json` with secret
+  keys replaced and home path / user name redacted.
+- Install, login terminal, pull, data folder and auto-approve require a local request
+  (`isLocalRequest`); remote devices get 403.
+
+## Study plans, exams, Feynman, confusions
+
+- Plan: `workspaces/<slug>/plan.json` (`StudyPlanSchema`). `StudyService` registers plan hooks
+  on `ReviewService`: `retention(ws)` swaps in a cached FSRS scheduler with the plan's desired
+  retention for `record()`, `newBudget(ws)` raises today's new-card budget and orders plan
+  objects first in `due()`. The math (`assessPlan`, `planRetention`, `planNewPerDay`) is pure in
+  `core/study.ts`.
+- Exams: `examPools` turns objects into questions (cards/math, vocab, quiz, timeline ordering);
+  `POST …/exams` samples the mix, the browser grades (`web/lib/exam.ts`) and posts
+  `…/exams/results`; `gradeFor` maps percent to the chosen scale; `weakTopics` groups misses by
+  object. Table `exam_results` (migration 4). Stats overview carries `plans` and `exams`.
+- Confusions: `core/confusion.ts` normalizes answers and finds the item a wrong answer belongs
+  to; `ConfusionService` counts unordered pairs in `confusions` (migration 5) and lists pairs at
+  `CONFUSION_THRESHOLD` (3). Reported from the vocab trainer and exams.
+- Feynman: `FeynmanService.reference` scores source chunks (≤ 400 scanned) and FTS object hits
+  by topic words, keeps ≤ 5 parts / 9k chars; `check` runs a tool-less one-shot with a JSON-only
+  system prompt and parses the reply defensively.
+
 ## Security
 
 The server binds to `127.0.0.1` by default. While bound to loopback it rejects requests whose `Host`

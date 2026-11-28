@@ -188,6 +188,62 @@ Update this file at the end of every work session.
   - **Not verified:** Docker image build (Docker daemon was not running), npm publish (not done:
     `cd release/mnemo-app && npm publish`), live agent runs (by request, the user tests them).
 
+- Phase 8: one-click install + setup wizard (see docs/ARCHITECTURE.md -> Setup and diagnostics)
+  - `install/install.ps1` (`irm …/install/install.ps1 | iex`) and `install/install.sh`
+    (`curl -fsSL …/install/install.sh | sh`): print the plan and ask (`-Yes` / `--yes`,
+    `MNEMO_YES=1`), use Node 22+ or download a portable Node 22 from nodejs.org with SHA-256
+    check (no admin/sudo), `npm i -g mnemo-app` (user prefix; `~/.mnemo/npm` fallback on
+    Unix), Start menu + desktop shortcut / app-menu entry / `~/Applications/Mnemo.command`,
+    launch; idempotent; everything recorded in `~/.mnemo/install.json`. `--dry-run` checked on
+    Windows (PowerShell 5.1) and `sh -n` on the shell script; **not run for real** on a clean
+    machine, macOS or Linux.
+  - `mnemo uninstall [--yes]`: shows the plan, removes shortcuts, `~/.mnemo`, a portable Node
+    and the npm package; keeps the data folder.
+  - Setup wizard (7 steps, progress bar, skippable, opens on first start, re-open from Settings ->
+    Diagnostics): welcome, data folder (`~/.mnemo/config.json`, applies on restart; new default
+    `~/Documents/Mnemo Data`, existing `~/Mnemo` keeps working), agent cards with one-click
+    `npm i -g` for Claude Code/Codex, "Log in" opens a terminal running `claude` / `codex login`,
+    Ollama download link + `ollama pull qwen3:8b` with progress, "Test connection" (the agent
+    must call `list_objects` through Mnemo's tools), default agent with a recommendation,
+    phone access with QR code (uqr), first workspace + sample deck, 30-second tour.
+  - `mnemo doctor [--zip f] [--json]` + Settings -> Diagnostics: Node, port, data folder, agent
+    CLIs + login (their own status commands), MCP server start (`initialize`), Ollama + model
+    tool support, API key; fixes with one-click actions; redacted zip (no keys/hashes/tokens,
+    home path and user name replaced, no learning content).
+  - Auto-approve (off by default, Settings -> Providers, warning): only drops the system
+    prompt's "ask before deleting" rule; tool restrictions and CLI flags are unchanged.
+  - Installs, terminals, data folder and auto-approve are refused for remote devices (403).
+  - Checked for real: `mnemo doctor` on this machine (Claude Code logged in, MCP start 362 ms).
+- Phase 9: study plan + exam simulation
+  - `workspaces/<slug>/plan.json` (exam date + covered decks/vocab). Pure math in
+    `core/study.ts`: new cards spread so all are introduced before a review-only buffer
+    (20 % of the days left); desired retention 0.90 until 21 days before, rising to 0.95 for the
+    last 3 days (per-workspace FSRS scheduler); plan objects first in the queue; warnings for
+    past date, > 60 new/day, > 120 min/day, nothing to learn. Countdown + daily target +
+    minutes on Stats ("Exams coming up").
+  - Exam simulation (Stats -> Simulate an exam): workspace, 10-90 min, mix of flashcards, quiz,
+    vocab, put-in-order (timeline/process animations), math (cards with `$…$`), grading scale
+    (German 1-6 with 92/81/67/50/30 %, A-F, percent). Timed, no hints, self-check for
+    free-text cards, auto-grading otherwise (typo-tolerant vocab, partial credit for
+    multi-select and order). Result: grade, points, weak topics, "Practice these" (chat
+    practice prompt). Results in SQLite (migration 4) and on Stats.
+- Phase 10: Feynman mode + confusion detection
+  - Feynman: "Explain it" chip in the chat and on every review card after reveal; typed or
+    dictated (Web Speech API where available). Server picks the best-matching source chunks
+    and objects (word overlap, ≤ 9k chars), one-shot agent call without tools, JSON checklist
+    (covered, gaps, misconceptions, one encouraging sentence). "Make cards for the gaps" sends
+    the make-flashcards prompt (agent uses MCP tools).
+  - Confusions: wrong typed answers (vocab trainer, exam) matching another item's answer
+    (normalized, one typo, answers ≤ 6 words) are counted per pair (migration 5). At 3:
+    "Often confused with X" on both items (deck/vocab views, review cards) and a comparison
+    card suggestion (empty canvas, phone Library, Review), dismissable.
+  - Card reviews are self-graded (no typed answer), so they don't feed confusion detection;
+    the exam's self-check does.
+- Tests: 459 unit (setup tasks/terminal/doctor/redaction/routes, plan math, grading, exam
+  builder, plan-aware queue + retention, confusion matching/pairs, Feynman grounding/parsing),
+  56 Playwright (wizard, Diagnostics, plan, exam run, Feynman, confusions; desktop + 390 px),
+  smoke test (now skips the wizard).
+
 ## In progress
 
 -
@@ -210,6 +266,15 @@ Update this file at the end of every work session.
   a few hundred tokens; the rest is the system prompt, skill, tools and the ~800-token chunks
   the agent pulls. Also try a scanned PDF and
   a board photo (vision tokens appear in the "ingest done" line).
+- **Phase 8-10 live checks (user):** run `install/install.ps1` on a clean Windows user (and
+  `install.sh` on macOS/Linux) once the branch is on `main` (the one-liners fetch from
+  `raw.githubusercontent.com/leotrax3d/mnemo/main/install/`); click through the wizard
+  (Install, Log in, Test connection with your agent); run a Feynman check with a real agent.
+- Phase 8-10 leftovers: data folder change and remote access need a restart; the wizard can't
+  install Ollama itself (link only); no guided tour overlay on the real UI (the tour is three
+  slides in the wizard); exam math questions are self-checked (no formula comparison); Feynman
+  picks chunks by word overlap (FTS5 over sources still open); card reviews have no typed
+  answer, so mix-ups on cards are only caught in exams.
 - Phase 7 leftovers: build and run the Docker image once; publish `mnemo-app` to npm; no
   workspace-level "Export all to Anki" button yet (route exists); PDFs print math and mermaid as
   source; remote access setting needs a restart to apply.
@@ -222,7 +287,7 @@ Update this file at the end of every work session.
   explains from the review card); the tutor's chunk choice is word overlap over the object's
   `sourceRefs` (switch to FTS5 once sources are indexed in Phase 6); the gallery has no Stats page
   (it needs the REST API; covered by Playwright with a mocked API instead).
-- After v0.1 (Phase 7), Phase 8 (one-click install + setup wizard) has top priority, then Phases 9-14
+- Next up: Phases 11-14 (occlusion/timeline/math, command palette, plugins, sharing)
 
 ## Roadmap overview
 - 0–7: v0.1 (scaffold → release), 2b: agent guidance
@@ -299,6 +364,19 @@ Suggested MVP: Phases 0–4 + 2b + 8 + Phase 21 parts 2–5. Build that first, u
 - 2026-11-27: Remote access applies on restart; local requests (loopback socket + Host + Origin,
   no proxy headers) never need a login. New deps: pdfkit, svg-to-pdfkit, @node-rs/argon2;
   Geist TTFs vendored (the `geist` package would pull Next.js).
+
+- 2026-11-28: Setup state lives in `settings.json` (`setupCompleted`, `autoApprove`); the data
+  folder choice in `~/.mnemo/config.json` (`MNEMO_HOME`), read before the data folder exists.
+  New installs default to `~/Documents/Mnemo Data`; an existing `~/Mnemo/mnemo.db` keeps `~/Mnemo`.
+- 2026-11-28: Installers download a portable Node instead of winget/brew (no admin, easy to
+  remove, checksum against nodejs.org's SHASUMS256.txt). One-liners point at raw GitHub until
+  there is a project domain.
+- 2026-11-28: Auto-approve changes only Mnemo's system prompt; Mnemo never passes flags that
+  disable a CLI's own permission checks.
+- 2026-11-28: Exams are graded in the browser (self-study; answers ship with the questions);
+  only results are stored. Plans live next to the workspace (syncable), results in SQLite.
+- 2026-11-28: Confusion threshold 3; pairs reset (not deleted) on dismiss.
+- 2026-11-28: New deps: uqr (QR code, no deps) in web; fflate in the server (already in export).
 
 ## Open questions
 

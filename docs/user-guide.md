@@ -2,11 +2,15 @@
 
 ## 1. First start
 
-```bash
-npx mnemo-app --open
-```
+Install with the one-line installer ([INSTALL.md](INSTALL.md#one-line-install-recommended)) or run `npx mnemo-app --open`. Mnemo opens at <http://127.0.0.1:4321> with a **setup wizard**:
 
-Mnemo opens at <http://127.0.0.1:4321>. Your data goes to `~/Mnemo` (change with `--data-dir`). Open **Settings → Providers** (gear icon, bottom left) and check that at least one agent shows **Ready**; see [providers](providers/README.md) if none does.
+1. **Data folder**: where your learning data lives (default `~/Documents/Mnemo Data`; an existing `~/Mnemo` keeps working). Put it in a Syncthing or Nextcloud folder to use it on several computers. A new folder applies after a restart.
+2. **AI agents**: status cards for Claude Code, Codex, Ollama and API keys. **Install** runs `npm install -g` for you; **Log in** opens a terminal where you sign in yourself (Mnemo never sees your login); **Test connection** checks that the agent can use Mnemo's tools.
+3. **Default agent**, with a recommendation.
+4. **Phone** (optional): remote access with a password and a QR code to scan.
+5. **First workspace**, optionally with a sample deck, then a 30-second tour.
+
+You can skip any step and open the wizard again from **Settings → Diagnostics**, which also checks Node.js, the port, the data folder, the agents and Mnemo's tools, with a **Fix** button where possible. In a terminal, `mnemo doctor` does the same.
 
 Click **New workspace** and name it after a subject ("Biology – Cells"). A workspace holds that subject's sources, chats and learning tools.
 
@@ -50,11 +54,18 @@ Ask for changes in the chat ("make card 3 shorter", "add the light reactions to 
 - Scheduling is FSRS: cards you know come back later, cards you miss come back soon. New cards are limited per day.
 - When you're done, **Practice weak spots** asks the agent for a short session on what you miss most.
 
-## 5. Stats
+## 5. Exams
+
+- **Study plan:** on **Stats**, click **Plan for an exam**, set the date and pick the decks and vocabulary lists it covers. Mnemo spreads the new cards so they're all introduced a few days before the exam, then focuses on reviews and aims for higher recall as the date gets close. Stats shows the countdown, today's target and a warning when the plan is too much (for example, over 60 new cards a day).
+- **Exam simulation:** **Stats → Simulate an exam**. Pick the workspace, the time and how many questions of each kind (flashcards, quiz, vocabulary, put in order, math), and the grading scale (German 1–6, A–F or percent). It's timed and has no hints. Afterwards you compare your free-text flashcard answers with the solutions yourself; the rest is graded automatically. You get a grade estimate, your weak topics and **Practice these**. Results show up on Stats.
+- **Feynman mode:** click **Explain it** in the chat (or on a review card after revealing it) and explain the topic in your own words, typed or spoken (**Speak**, in browsers with speech recognition). Your agent compares it with your sources and lists what you covered, what's missing and what's not quite right. **Make cards for the gaps** asks the agent for flashcards on what you missed.
+- **Often confused with:** when a wrong typed answer is another item's answer (say "meiosis" on the mitosis card), Mnemo notes the pair. After three mix-ups both items show "Often confused with …", and Mnemo suggests a comparison card.
+
+## 6. Stats
 
 **Stats** shows your streak, what's due, how many cards you reviewed today, retention over 30 days, a 12-week heatmap and the next 7 days. Click a workspace to review just that one.
 
-## 6. Export
+## 7. Export
 
 Open an object and click **Export**:
 
@@ -63,19 +74,20 @@ Open an object and click **Export**:
 
 Re-importing an updated Anki export into Anki updates the notes instead of duplicating them.
 
-## 7. Phone and other computers
+## 8. Phone and other computers
 
 Install the app on your phone (browser menu → **Add to Home Screen**) after turning on remote access: [remote-access.md](remote-access.md). The computer running Mnemo must be on.
 
-## 8. Your data
+## 9. Your data
 
 Everything is in the data folder:
 
 ```
-~/Mnemo/
+~/Documents/Mnemo Data/
   mnemo.db                       review history, schedules, stats, search index
   settings.json, remote.json     providers (API keys), remote access
   workspaces/<name>/
+    plan.json                    study plan (exam date, covered decks)
     objects/<id>.json            one learning object per file
     sources/<id>/                original file, extracted.md, chunks.json
     chats/<id>.jsonl             chat transcripts

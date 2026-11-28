@@ -25,14 +25,28 @@ Mnemo never handles or proxies your subscription logins. The agent never draws U
 
 ## Install
 
-Requirements: **Node.js 22 or newer** and at least one agent from the list above.
+**One line, no admin rights** (installs Node.js 22 if needed, adds a shortcut and starts Mnemo; it shows the plan and asks first):
+
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/install.ps1 | iex
+```
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/install.sh | sh
+```
+
+A setup wizard then helps you pick a data folder, connect an agent (one-click install, login in your own terminal, connection test), turn on phone access and create your first workspace. `mnemo doctor` checks everything; `mnemo uninstall` removes Mnemo and keeps your data.
+
+**With Node.js 22+ already installed:**
 
 ```bash
 npx mnemo-app --open           # try it
 npm i -g mnemo-app && mnemo    # or install the `mnemo` command
 ```
 
-Mnemo starts on <http://127.0.0.1:4321> and keeps its data in `~/Mnemo` (`mnemo --help` for port, data folder and more). The npm package is called `mnemo-app` because `mnemo` was taken; the command is `mnemo`.
+Mnemo starts on <http://127.0.0.1:4321> and keeps its data in `~/Documents/Mnemo Data` (`mnemo --help` for port, data folder and more). The npm package is called `mnemo-app` because `mnemo` was taken; the command is `mnemo`.
 
 **Home server:** `docker compose up -d` with [`compose.yaml`](compose.yaml); see [`docs/INSTALL.md`](docs/INSTALL.md#home-server-docker).
 
@@ -45,6 +59,7 @@ Mnemo starts on <http://127.0.0.1:4321> and keeps its data in `~/Mnemo` (`mnemo 
 | **Add material**        | Drop PDFs (scans are transcribed), photos of notes or boards, Word/OneNote exports, web links, YouTube videos, or paste long text. Import Anki decks (with their schedule) and Notion exports. |
 | **Make learning tools** | Flashcards (basic, reversed, cloze), vocabulary lists, mind maps, study sheets with math and diagrams, quizzes, step-by-step animations. Ask in plain words or use the chips.                  |
 | **Learn**               | Spaced repetition with FSRS on desktop (keyboard) and phone (swipe), a tutor that explains a missed card, vocabulary training in both directions, quizzes, streaks and a 12-week heatmap.      |
+| **Prepare for exams**   | A study plan that paces new cards until the exam date, timed exam simulations with a grade estimate, Feynman mode (explain it, get gaps and misconceptions) and "often confused with" hints.   |
 | **Keep it**             | Every object is a JSON file you can edit, sync (Syncthing, Nextcloud) or back up. Export decks and vocab to Anki (.apkg), and sheets, card sheets, mind maps and quizzes to PDF.               |
 
 ![A deck with due labels and the Export menu](docs/media/deck.png)

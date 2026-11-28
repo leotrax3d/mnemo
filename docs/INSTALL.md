@@ -9,7 +9,35 @@
   - **Ollama**: install from ollama.com, then `ollama pull qwen3`
   - or an Anthropic/OpenAI API key (entered in Settings)
 
-## Install and run
+## One-line install (recommended)
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/install.ps1 | iex
+```
+
+macOS / Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/install.sh | sh
+```
+
+The installer prints what it will do and asks first. It uses your Node.js if it is 22 or newer;
+otherwise it downloads a portable Node.js 22 from nodejs.org (checked against its SHA-256 list)
+into your user folder, so no admin rights or sudo are needed. Then it installs Mnemo with npm,
+adds a Start menu/desktop shortcut (Windows), an app-menu entry (Linux) or
+`~/Applications/Mnemo.command` (macOS), and starts Mnemo. Running it again updates Mnemo.
+
+On first start a setup wizard walks you through the data folder, connecting an agent (with
+one-click install and a connection test), phone access and your first workspace. Open it again
+any time from Settings → Diagnostics.
+
+- Check your setup: `mnemo doctor` (or Settings → Diagnostics); `mnemo doctor --zip report.zip`
+  writes a redacted report for bug reports.
+- Remove Mnemo: `mnemo uninstall` (asks first; your data folder is kept).
+
+## Install and run with npm
 
 ```bash
 npx mnemo-app --open          # run without installing
@@ -22,7 +50,7 @@ The npm package is `mnemo-app` (the name `mnemo` was taken); the command it inst
 | Option | Default | |
 |---|---|---|
 | `-p, --port` | `4321` | env `MNEMO_PORT` |
-| `-d, --data-dir` | `~/Mnemo` | env `MNEMO_DATA_DIR` |
+| `-d, --data-dir` | `~/Documents/Mnemo Data` (or `~/Mnemo` if it exists) | env `MNEMO_DATA_DIR`; the setup wizard can pick another |
 | `--host` | `127.0.0.1` | anything else turns on remote access (logins required), env `MNEMO_HOST` |
 | `--open` | off | open the browser when ready |
 
