@@ -14,13 +14,17 @@ Update this file at the end of every work session.
 
 - Refocus audit and sequencing for the remaining prompts. See
   [implementation order](IMPLEMENTATION-ORDER.md) for dependencies and parallel slices.
-- Phase 21.2 and 23.1: core version registry and subject group model are tested. Runtime migration,
-  backup gating, subject APIs and UI are in progress.
-- Phase 21.3: snapshot and fresh-directory restore engine is tested. CLI, Settings, scheduling
-  and pre-update integration are pending.
-- Phase 22.2: palette and contrast checks are implemented. Shared style vocabulary is in progress.
+- Phase 21.2: startup and watcher migrate legacy learning files after a snapshot. Database
+  upgrades use the same backup gate. The subject group model is tested. Phase 23.1 directory
+  cutover, APIs and UI are in progress.
+- Phase 21.3: snapshot and fresh-directory restore work through the CLI and Settings, with daily
+  scheduling. Official installer pre-update integration is in progress.
+- Phase 22.1–2: status indicators use labeled icons and workspaces use palette tiles. The shared
+  palette, contrast checks and style vocabulary are implemented. Renderer style adoption is pending.
 - Phase 21.10: issue/PR templates, community policies, changelog and maintainer-triggered draft
   release workflow are implemented. The README already has the swipe-review GIF.
+- The npm workflow builds, verifies and publishes current `main` using trusted publishing.
+  See [RELEASING.md](RELEASING.md) for version allocation and rollout.
 
 ## MVP
 

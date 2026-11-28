@@ -1,0 +1,94 @@
+name: Publish npm
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A running upload finishes atomically. A newer push may replace a pending run.
+concurrency:
+  group: publish-mnemo-app
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'leotrax3d/mnemo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Allocate the npm version for current main
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          current=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded commit $GITHUB_SHA (main is $current)."
+            exit 0
+          fi
+          version=$(node scripts/release-version.mjs)
+          if [[ -z "$version" ]]; then
+            echo "This revision is already published."
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check, build, and verify the installed package
+        if: steps.version.outputs.version != ''
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+          node --test scripts/release-version.test.mjs
+          pnpm release:build --version "$RELEASE_VERSION" --source-sha "$GITHUB_SHA"
+          node scripts/smoke-release.mjs "release/mnemo-app-$RELEASE_VERSION.tgz" "$RELEASE_VERSION"
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.version != ''
+        with:
+          name: mnemo-npm-tarball
+          path: release/mnemo-app-*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: needs.build.outputs.version != ''
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mnemo-npm-tarball
+          path: package
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Publish the checked tarball to npm latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          current=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded commit $GITHUB_SHA (main is $current)."
+            exit 0
+          fi
+          npm --version
+          npm publish "./package/mnemo-app-$RELEASE_VERSION.tgz" --registry https://registry.npmjs.org --access public --tag latest --ignore-scripts
