@@ -24,6 +24,9 @@ interface UiState {
   /** Provider + model for the next new chat; falls back to the server's default. */
   nextChat: { provider: ProviderId; model: string | null } | null;
   settingsOpen: boolean;
+  /** First-run setup wizard (also opened from Settings). */
+  setupOpen: boolean;
+  setSetupOpen: (open: boolean) => void;
   /** Phone: an object opened from a chip shows full screen. */
   phoneObjectOpen: boolean;
   mainView: MainView;
@@ -68,6 +71,8 @@ export const useUiStore = create<UiState>()(
       activeSession: {},
       nextChat: null,
       settingsOpen: false,
+      setupOpen: false,
+      setSetupOpen: (setupOpen) => set({ setupOpen }),
       phoneObjectOpen: false,
       mainView: "canvas",
       reviewRun: null,

@@ -12,6 +12,7 @@ import {
   objectIdFromSummary,
   type AssistantPart,
   type ChatStreamEvent,
+  type ConnectionTest,
   type CreateSessionBody,
   type ProviderId,
   type ProvidersDto,
@@ -379,7 +380,7 @@ export class AgentService {
       sessionId: rec.id,
       workspaceDir: this.#o.store.workspaceDir(rec.workspaceId),
       mcpConfigPath,
-      systemPrompt: loadSystemPrompt(),
+      systemPrompt: this.systemPrompt(),
       ...(model ? { model } : {}),
       ...(rec.resumeId ? { resumeId: rec.resumeId } : {}),
       history,
@@ -672,6 +673,77 @@ export class AgentService {
       await session?.close().catch(() => undefined);
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     }
+  }
+
+  /**
+   * Chat system prompt. Auto-approve only drops Mnemo's own "ask before deleting" rule; the
+   * agent's tool restrictions and the CLIs' own safety settings stay exactly the same.
+   */
+  systemPrompt(): string {
+    const base = loadSystemPrompt();
+    if (!this.settings.get().autoApprove) return base;
+    return `${base}\n- Auto-approve is on: when the user asks you to delete or replace objects or items, do it without asking for confirmation again. This applies only to the mnemo tools.`;
+  }
+
+  /**
+   * "Test connection": one tiny turn in which the agent must call `list_objects` through
+   * Mnemo's tools. Uses the first workspace, or a temporary one that is removed afterwards.
+   */
+  async testConnection(id: ProviderId, timeoutMs = 120_000): Promise<ConnectionTest> {
+    const provider = this.#providers.get(id);
+    if (!provider) throw new ValidationError(`provider: "${id}" is not enabled`);
+    const started = Date.now();
+    const store = this.#o.store;
+    const existing = store.listWorkspaces()[0];
+    const ws = existing ?? store.createWorkspace({ name: "Mnemo connection test" });
+    const sid = newId();
+    const dir = safeJoin(this.#o.dataRoot, ".runtime", "test", sid);
+    fs.mkdirSync(dir, { recursive: true });
+    const mcpConfigPath = path.join(dir, "mcp.json");
+    fs.writeFileSync(
+      mcpConfigPath,
+      JSON.stringify(buildMcpConfig({ dataRoot: this.#o.dataRoot, workspaceId: ws.id }), null, 2),
+    );
+    let session: AgentSession | null = null;
+    let toolCalled = false;
+    let toolOk = false;
+    const errors: string[] = [];
+    const timer = setTimeout(() => void session?.interrupt(), timeoutMs);
+    try {
+      const model = this.settings.provider(id).model;
+      session = await provider.startSession({
+        sessionId: sid,
+        workspaceDir: store.workspaceDir(ws.id),
+        mcpConfigPath,
+        systemPrompt: loadSystemPrompt(),
+        ...(model ? { model } : {}),
+      });
+      for await (const ev of session.send({
+        text: "Connection test: call the list_objects tool once, then reply with the single word OK.",
+      })) {
+        if (ev.type === "tool_call") toolCalled = true;
+        else if (ev.type === "tool_result" && ev.ok) toolOk = true;
+        else if (ev.type === "error") errors.push(ev.message);
+        else if (ev.type === "done") break;
+      }
+    } catch (err) {
+      errors.push((err as Error).message.split("\n")[0] ?? "failed to start");
+    } finally {
+      clearTimeout(timer);
+      await session?.close().catch(() => undefined);
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+      if (!existing) store.deleteWorkspace(ws.id);
+    }
+    const ms = Date.now() - started;
+    const ok = toolCalled && toolOk;
+    const message = ok
+      ? "The agent answered and used Mnemo's tools."
+      : errors[0]
+        ? errors[0]
+        : toolCalled
+          ? "The agent called a tool, but it failed."
+          : "The agent answered but didn't call Mnemo's tools. Try another model.";
+    return { ok, toolCalled, ms, message };
   }
 
   async interrupt(wsId: string, sid: string): Promise<void> {

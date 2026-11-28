@@ -22,6 +22,10 @@ export type ProviderSettings = z.infer<typeof ProviderSettings>;
 const SettingsSchema = z.object({
   defaultProvider: z.enum(PROVIDER_IDS).default("claude-code"),
   providers: z.partialRecord(z.enum(PROVIDER_IDS), ProviderSettings).default({}),
+  /** Setup wizard finished or skipped. */
+  setupCompleted: z.boolean().default(false),
+  /** Skip "ask before deleting" for Mnemo's own tools. Never widens what the agent CLI may do. */
+  autoApprove: z.boolean().default(false),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -52,6 +56,26 @@ export class SettingsStore {
     return this.#cache.providers[id] ?? {};
   }
 
+  /** Setup flags (wizard finished, auto-approve). */
+  updateFlags(patch: { setupCompleted?: boolean; autoApprove?: boolean }): Settings {
+    const next: Settings = structuredClone(this.#cache);
+    if (patch.setupCompleted !== undefined) next.setupCompleted = patch.setupCompleted;
+    if (patch.autoApprove !== undefined) next.autoApprove = patch.autoApprove;
+    this.#write(next);
+    return next;
+  }
+
+  #write(next: Settings): void {
+    fs.mkdirSync(path.dirname(this.#file), { recursive: true });
+    writeFileAtomic(this.#file, `${JSON.stringify(next, null, 2)}\n`);
+    try {
+      fs.chmodSync(this.#file, 0o600);
+    } catch {
+      // Windows ignores POSIX modes; the data root is user-owned.
+    }
+    this.#cache = next;
+  }
+
   update(patch: UpdateProviderSettingsBody): Settings {
     const next: Settings = structuredClone(this.#cache);
     if (patch.defaultProvider) next.defaultProvider = patch.defaultProvider;
@@ -70,14 +94,7 @@ export class SettingsStore {
         Object.entries(merged).filter(([, v]) => v !== undefined),
       ) as ProviderSettings;
     }
-    fs.mkdirSync(path.dirname(this.#file), { recursive: true });
-    writeFileAtomic(this.#file, `${JSON.stringify(next, null, 2)}\n`);
-    try {
-      fs.chmodSync(this.#file, 0o600);
-    } catch {
-      // Windows ignores POSIX modes; the data root is user-owned.
-    }
-    this.#cache = next;
+    this.#write(next);
     return next;
   }
 }

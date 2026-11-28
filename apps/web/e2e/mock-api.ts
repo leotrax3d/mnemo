@@ -111,6 +111,32 @@ const DECK = {
   cards: [{ id: "c1", kind: "basic", front: "Which pigment absorbs light?", back: "Chlorophyll" }],
 };
 
+const SETUP_TASK = {
+  id: "task1",
+  kind: "install",
+  label: "npm install -g @openai/codex",
+  status: "done",
+  progress: 1,
+  log: ["added 1 package"],
+  startedAt: "2026-11-28T09:00:00Z",
+};
+
+const DIAGNOSTICS = {
+  version: "0.2.0",
+  createdAt: "2026-11-28T09:00:00Z",
+  checks: [
+    { id: "node", label: "Node.js", status: "ok", detail: "v22.20.0" },
+    {
+      id: "agent:codex",
+      label: "Codex",
+      status: "fail",
+      detail: "Not installed, but it's your default agent.",
+      fix: "npm install -g @openai/codex",
+      action: { kind: "install", provider: "codex" },
+    },
+  ],
+};
+
 const PROVIDERS = {
   defaultProvider: "claude-code",
   providers: [
@@ -148,9 +174,23 @@ export async function mockApi(
     deck?: typeof REVIEW_DECK;
     /** Simulate a remote device that still has to log in (password "correct horse battery"). */
     remoteLogin?: boolean;
+    /** Setup wizard not finished yet: it opens on load. */
+    firstRun?: boolean;
   } = {},
 ): Promise<MockApi> {
   let authenticated = !opts.remoteLogin;
+  const setup = {
+    completed: !opts.firstRun,
+    dataRoot: "C:\\Users\\me\\Mnemo",
+    nextDataRoot: "C:\\Users\\me\\Mnemo",
+    suggestedDataRoot: "C:\\Users\\me\\Documents\\Mnemo Data",
+    dataRootFromEnv: false,
+    restartNeeded: false,
+    autoApprove: false,
+    platform: "win32",
+    local: true,
+    recommendedOllamaModel: "qwen3:8b",
+  };
   const remote = {
     enabled: false,
     active: false,
@@ -221,6 +261,30 @@ export async function mockApi(
       }
       return json(remote);
     }
+    if (path === "/setup" && method === "GET") return json(setup);
+    if (path === "/setup" && method === "PUT") {
+      const body = route.request().postDataJSON() as Partial<typeof setup> & { dataDir?: string };
+      if (body.completed !== undefined) setup.completed = body.completed;
+      if (body.autoApprove !== undefined) setup.autoApprove = body.autoApprove;
+      if (body.dataDir) {
+        setup.nextDataRoot = body.dataDir;
+        setup.restartNeeded = body.dataDir !== setup.dataRoot;
+      }
+      return json(setup);
+    }
+    if (path === "/setup/install" && method === "POST")
+      return json({ ...SETUP_TASK, status: "running" }, 202);
+    if (path === "/setup/tasks/task1") return json(SETUP_TASK);
+    if (path === "/setup/test" && method === "POST")
+      return json({
+        ok: true,
+        toolCalled: true,
+        ms: 2400,
+        message: "The agent answered and used Mnemo's tools.",
+      });
+    if (path === "/diagnostics") return json(DIAGNOSTICS);
+    if (path === "/workspaces/ws1/sample" && method === "POST") return json({ id: "deck9" }, 201);
+    if (path === "/workspaces" && method === "POST") return json(WS, 201);
     if (path === "/remote/pairing")
       return json({ code: "K7QX-M2PA", expiresAt: new Date(Date.now() + 600_000).toISOString() });
     const sessionDto = () => ({

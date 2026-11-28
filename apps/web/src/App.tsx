@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SetupAutoOpen, SetupWizard } from "@/components/setup/setup-wizard";
 import { AppShell } from "@/components/shell/app-shell";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -22,6 +23,8 @@ export function App() {
             <LiveUpdates />
             <AppShell />
             <SettingsDialog />
+            <SetupWizard />
+            <SetupAutoOpen />
           </AuthGate>
           <Toaster />
         </TooltipProvider>

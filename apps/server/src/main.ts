@@ -26,6 +26,7 @@ const app = buildApp({
   apiToken,
   auth,
   listen: { host: listen.host, port: config.port },
+  setup: { homeDir: config.homeDir, dataRootFromEnv: config.dataRootFromEnv, port: config.port },
   ...(config.webDir ? { webDir: config.webDir } : {}),
 });
 if (listen.remote) {

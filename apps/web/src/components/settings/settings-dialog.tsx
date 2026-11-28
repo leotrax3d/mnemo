@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RemotePage } from "./remote-page";
+import { AutoApproveToggle, DiagnosticsPage } from "./diagnostics-page";
 import { useProviders } from "@/hooks/use-data";
 import { t } from "@/i18n";
 import { api, qk, queryClient } from "@/lib/api";
@@ -42,6 +43,7 @@ export function SettingsDialog() {
             <TabsList className="w-fit">
               <TabsTrigger value="providers">{t("settings.providers")}</TabsTrigger>
               <TabsTrigger value="remote">{t("settings.remote")}</TabsTrigger>
+              <TabsTrigger value="diagnostics">{t("settings.diagnostics")}</TabsTrigger>
             </TabsList>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -50,9 +52,13 @@ export function SettingsDialog() {
                 <TabsContent value="providers" className="space-y-3">
                   <p className="text-[13px] text-muted-foreground">{t("providers.intro")}</p>
                   <ProvidersPage />
+                  <AutoApproveToggle />
                 </TabsContent>
                 <TabsContent value="remote">
                   <RemotePage />
+                </TabsContent>
+                <TabsContent value="diagnostics">
+                  <DiagnosticsPage onOpenSection={setPage} />
                 </TabsContent>
               </>
             )}

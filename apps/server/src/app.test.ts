@@ -7,11 +7,13 @@ import type {
   WorkspaceDto,
 } from "@mnemo/core";
 import type { FastifyInstance, InjectOptions } from "fastify";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
 import { DEMO_WORKSPACE_NAME, seedDemo } from "./cli/seed.js";
-import { readConfig, resolveListen } from "./config.js";
+import { readConfig, resolveListen, writeLocator } from "./config.js";
 import { createBody, testContext, waitFor } from "./test-utils.js";
 
 let ctx: Awaited<ReturnType<typeof testContext>>;
@@ -60,9 +62,19 @@ describe("GET /api/health", () => {
 
 describe("readConfig", () => {
   it("binds to loopback on 4321 with a home data root by default", () => {
-    const cfg = readConfig({});
-    expect(cfg).toMatchObject({ host: "127.0.0.1", port: 4321 });
-    expect(path.basename(cfg.dataRoot)).toBe("Mnemo");
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "mnemo-home-"));
+    const cfg = readConfig({ MNEMO_HOME: home });
+    expect(cfg).toMatchObject({ host: "127.0.0.1", port: 4321, dataRootFromEnv: false });
+    expect(["Mnemo", "Mnemo Data"]).toContain(path.basename(cfg.dataRoot));
+  });
+
+  it("uses the data folder picked in setup (config.json in MNEMO_HOME)", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "mnemo-home-"));
+    writeLocator(home, { dataDir: path.join(home, "picked") });
+    expect(readConfig({ MNEMO_HOME: home }).dataRoot).toBe(path.join(home, "picked"));
+    expect(readConfig({ MNEMO_HOME: home, MNEMO_DATA_DIR: "/tmp/x" }).dataRoot).toBe(
+      path.resolve("/tmp/x"),
+    );
   });
 
   it("honours overrides", () => {
@@ -74,6 +86,8 @@ describe("readConfig", () => {
       forceRemote: false,
       port: 5000,
       dataRoot: path.resolve("/tmp/m"),
+      dataRootFromEnv: true,
+      homeDir: path.join(os.homedir(), ".mnemo"),
     });
   });
 

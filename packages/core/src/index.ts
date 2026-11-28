@@ -10,6 +10,7 @@ export * from "./object-types.js";
 export * from "./remote.js";
 export * from "./review.js";
 export * from "./schemas.js";
+export * from "./setup.js";
 export * from "./sources.js";
 export * from "./stable-json.js";
 export * from "./text.js";

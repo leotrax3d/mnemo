@@ -27,6 +27,7 @@
     "@node-rs/argon2": "^2.2.2",
     "better-sqlite3": "^13.2.0",
     "chokidar": "^6.0.0",
+    "fflate": "^0.8.3",
     "fastify": "^5.12.8",
     "nanoid": "^6.0.2",
     "zod": "^4.6.7"

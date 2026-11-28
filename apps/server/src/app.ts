@@ -12,7 +12,10 @@ import {
 } from "./remote/auth.js";
 import { RemoteStore } from "./remote/settings.js";
 import { registerRoutes } from "./routes.js";
+import { registerSetupRoutes, type SetupOptions } from "./setup/routes.js";
 import { serveWeb } from "./static.js";
+import fs from "node:fs";
+import path from "node:path";
 
 export interface AppOptions {
   ctx: AppContext;
@@ -29,6 +32,19 @@ export interface AppOptions {
   /** Host and port shown in Settings → Remote access. */
   listen?: { host: string; port: number };
   auth?: AuthService;
+  /** Setup wizard + Diagnostics. Default: config folder inside the data root (tests). */
+  setup?: Partial<SetupOptions>;
+}
+
+function serverVersion(): string {
+  try {
+    const pkg = JSON.parse(
+      fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { version?: string };
+    return pkg.version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
 }
 
 export function buildApp(opts: AppOptions): FastifyInstance {
@@ -56,6 +72,13 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     (api, _opts, done) => {
       registerAuthRoutes(api, auth, runtime);
       registerRoutes(api, opts.ctx);
+      registerSetupRoutes(api, opts.ctx, {
+        homeDir: path.join(opts.ctx.dataRoot, ".mnemo-home"),
+        dataRootFromEnv: false,
+        port: opts.listen?.port ?? 0,
+        version: serverVersion(),
+        ...opts.setup,
+      });
       done();
     },
     { prefix: "/api" },

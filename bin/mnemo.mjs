@@ -19,6 +19,8 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"))
 const HELP = `mnemo ${pkg.version}: local-first learning tools on top of the AI agents you already have
 
 Usage: mnemo [options]
+       mnemo doctor [--zip <file>] [--json]   check Node, port, data folder, agents, MCP, Ollama
+       mnemo uninstall [--yes]                remove Mnemo and its shortcuts (keeps your data)
 
 Options:
   -p, --port <port>      Port (default 4321, env MNEMO_PORT)
@@ -38,19 +40,27 @@ if ((major ?? 0) < 22) {
   process.exit(1);
 }
 
-let args;
+const command = process.argv[2];
+if (command === "uninstall") {
+  const { uninstall } = await import("./uninstall.mjs");
+  process.exit(await uninstall(process.argv.slice(3)));
+}
+
+let args = {};
 try {
-  args = parseArgs({
-    options: {
-      port: { type: "string", short: "p" },
-      host: { type: "string" },
-      "data-dir": { type: "string", short: "d" },
-      open: { type: "boolean" },
-      version: { type: "boolean", short: "v" },
-      help: { type: "boolean", short: "h" },
-    },
-    strict: true,
-  }).values;
+  // `doctor` parses its own flags (apps/server/src/cli/doctor.ts).
+  if (command !== "doctor")
+    args = parseArgs({
+      options: {
+        port: { type: "string", short: "p" },
+        host: { type: "string" },
+        "data-dir": { type: "string", short: "d" },
+        open: { type: "boolean" },
+        version: { type: "boolean", short: "v" },
+        help: { type: "boolean", short: "h" },
+      },
+      strict: true,
+    }).values;
 } catch (err) {
   console.error(`${err instanceof Error ? err.message : String(err)}\n\n${HELP}`);
   process.exit(2);
@@ -72,6 +82,13 @@ const layout = layouts.find((l) => fs.existsSync(path.join(l.server, "src", "mai
 if (!layout) {
   console.error("Mnemo's server files are missing; reinstall the package.");
   process.exit(1);
+}
+if (command === "doctor") {
+  const require = createRequire(path.join(layout.server, "package.json"));
+  const { register } = await import(pathToFileURL(require.resolve("tsx/esm/api")).href);
+  register();
+  await import(pathToFileURL(path.join(layout.server, "src", "cli", "doctor.ts")).href);
+  process.exit(process.exitCode ?? 0);
 }
 if (!fs.existsSync(path.join(layout.web, "index.html"))) {
   console.error(`No web build at ${layout.web}. In a checkout, run \`pnpm build\` first.`);
