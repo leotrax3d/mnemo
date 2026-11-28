@@ -31,6 +31,7 @@ export const en = {
   "chat.noAgent": "No agent connected",
   "chat.providersLoading": "Checking agents…",
   "chat.pickerLabel": "Agent and model: {current}",
+  "chat.pickerStatusLabel": "Agent and model: {current}, {status}",
   "chat.defaultModel": "Default model",
   "chat.providerSettings": "Provider settings",
   "chat.notReady": "{provider} isn't ready. Open provider settings to set it up.",

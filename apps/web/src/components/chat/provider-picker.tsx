@@ -1,5 +1,5 @@
 import type { ProviderId } from "@mnemo/core";
-import { ChevronDown, Settings } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -37,7 +37,8 @@ export function ProviderPicker({
     : isLoading
       ? t("chat.providersLoading")
       : t("chat.noAgent");
-  const ready = target?.status?.available ?? false;
+  const status = target?.status;
+  const availability = status?.available ? t("providers.ready") : t("providers.unavailable");
 
   return (
     <DropdownMenu>
@@ -47,15 +48,17 @@ export function ProviderPicker({
           size="sm"
           disabled={disabled}
           className={cn("max-w-64 gap-1.5 font-normal pointer-coarse:h-11", className)}
-          aria-label={t("chat.pickerLabel", { current: label })}
+          aria-label={
+            status
+              ? t("chat.pickerStatusLabel", { current: label, status: availability })
+              : t("chat.pickerLabel", { current: label })
+          }
         >
-          <span
-            aria-hidden
-            className={cn(
-              "size-1.5 shrink-0 rounded-full",
-              ready ? "bg-emerald-600" : "bg-muted-foreground/40",
-            )}
-          />
+          {status?.available ? (
+            <Check className="size-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden />
+          ) : status ? (
+            <CircleAlert className="size-3.5 text-muted-foreground" aria-hidden />
+          ) : null}
           <span className="truncate">{label}</span>
           <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
         </Button>

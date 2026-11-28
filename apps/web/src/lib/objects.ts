@@ -49,20 +49,6 @@ export function typeLabel(type: ObjectType): string {
   return t(TYPE_LABEL[type]);
 }
 
-/** Workspace color name → dot class (full class names so Tailwind keeps them). */
-export const WORKSPACE_DOT: Record<string, string> = {
-  zinc: "bg-zinc-400",
-  red: "bg-red-500",
-  orange: "bg-orange-500",
-  amber: "bg-amber-500",
-  emerald: "bg-emerald-500",
-  teal: "bg-teal-500",
-  sky: "bg-sky-500",
-  blue: "bg-blue-500",
-  violet: "bg-violet-500",
-  pink: "bg-pink-500",
-};
-
 /** "Deck · 24 cards" */
 export function objectMeta(type: ObjectType, count: number): string {
   const [one, many] = ITEM_LABEL[type];

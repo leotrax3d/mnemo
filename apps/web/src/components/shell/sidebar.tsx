@@ -21,7 +21,7 @@ import { NewWorkspaceDialog } from "@/components/workspace-dialog";
 import { useActiveWorkspace, useWorkspaces } from "@/hooks/use-data";
 import { useOverview } from "@/hooks/use-review-scope";
 import { t } from "@/i18n";
-import { WORKSPACE_DOT } from "@/lib/objects";
+import { WorkspaceTile } from "@/components/workspace-tile";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -263,15 +263,6 @@ export function WorkspaceList({
       <ul className="space-y-0.5">
         {data.map((w) => {
           const active = w.id === workspace?.id;
-          const dot = (
-            <span
-              aria-hidden
-              className={cn(
-                "size-2 shrink-0 rounded-full",
-                WORKSPACE_DOT[w.color] ?? "bg-zinc-400",
-              )}
-            />
-          );
           return (
             <li key={w.id}>
               {collapsed ? (
@@ -288,7 +279,7 @@ export function WorkspaceList({
                         onNavigate?.();
                       }}
                     >
-                      {dot}
+                      <WorkspaceTile color={w.color} />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="right">{w.name}</TooltipContent>
@@ -307,7 +298,7 @@ export function WorkspaceList({
                     active && "bg-sidebar-accent font-medium",
                   )}
                 >
-                  {dot}
+                  <WorkspaceTile color={w.color} />
                   <span className="truncate">{w.name}</span>
                 </button>
               )}

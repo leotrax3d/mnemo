@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ExamsSection, PlansSection } from "@/components/study/stats-sections";
 import { useOverview } from "@/hooks/use-review-scope";
 import { t } from "@/i18n";
-import { WORKSPACE_DOT } from "@/lib/objects";
+import { WorkspaceTile } from "@/components/workspace-tile";
 import { dayLabel, heatColumns, heatLevel, weekdayShort } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
@@ -224,13 +224,7 @@ function Workspaces({ list }: { list: StatsOverview["workspaces"] }) {
               onClick={() => start({ scope: w.id })}
               aria-label={t("review.startScope", { name: w.name })}
             >
-              <span
-                aria-hidden
-                className={cn(
-                  "size-2 shrink-0 rounded-full",
-                  WORKSPACE_DOT[w.color] ?? "bg-zinc-400",
-                )}
-              />
+              <WorkspaceTile color={w.color} />
               <span className="min-w-0 flex-1 truncate text-sm">{w.name}</span>
               <span className="text-[13px] text-muted-foreground tabular-nums">
                 {t("stats.wsDue", { n: w.due })}

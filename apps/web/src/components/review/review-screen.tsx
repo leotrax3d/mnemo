@@ -1,3 +1,4 @@
+import type { WorkspaceColor } from "@mnemo/core";
 import { ConfusionSuggestions } from "@/components/study/learning-aids";
 import { CircleAlert, GalleryVerticalEnd, Layers } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
@@ -9,7 +10,7 @@ import { useAgentSend } from "@/hooks/use-agent-send";
 import { useActiveWorkspace } from "@/hooks/use-data";
 import { useOverview, useScopeSource } from "@/hooks/use-review-scope";
 import { t } from "@/i18n";
-import { WORKSPACE_DOT } from "@/lib/objects";
+import { WorkspaceTile } from "@/components/workspace-tile";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -87,7 +88,7 @@ function ReviewPicker({ className }: { className?: string | undefined }) {
               <li key={w.id}>
                 <ScopeButton
                   label={w.name}
-                  dot={WORKSPACE_DOT[w.color] ?? "bg-zinc-400"}
+                  color={w.color}
                   due={w.due}
                   fresh={w.newCount}
                   onStart={() => start({ scope: w.id })}
@@ -110,14 +111,14 @@ function ReviewPicker({ className }: { className?: string | undefined }) {
 
 function ScopeButton({
   label,
-  dot,
+  color,
   due,
   fresh,
   onStart,
   primary = false,
 }: {
   label: string;
-  dot?: string;
+  color?: WorkspaceColor;
   due: number;
   fresh: number;
   onStart: () => void;
@@ -131,7 +132,7 @@ function ScopeButton({
         primary && "bg-card p-4",
       )}
     >
-      {dot && <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />}
+      {color && <WorkspaceTile color={color} />}
       <div className="min-w-0 flex-1">
         <p className={cn("truncate text-sm font-medium", primary && "text-base")}>{label}</p>
         <p className="text-xs text-muted-foreground tabular-nums">

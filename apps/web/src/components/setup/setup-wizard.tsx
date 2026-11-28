@@ -44,7 +44,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useProviders } from "@/hooks/use-data";
 import { t, type MessageKey } from "@/i18n";
 import { api, qk, queryClient } from "@/lib/api";
-import { WORKSPACE_DOT } from "@/lib/objects";
+import { WorkspaceTile } from "@/components/workspace-tile";
 import {
   nextStep,
   phoneUrl,
@@ -619,11 +619,12 @@ function WorkspaceStep({ onDone }: { onDone: () => void }) {
               aria-pressed={c === color}
               onClick={() => setColor(c)}
               className={cn(
-                "size-7 rounded-full ring-offset-2 ring-offset-background",
-                WORKSPACE_DOT[c] ?? "bg-zinc-400",
+                "grid size-11 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring",
                 c === color && "ring-2 ring-foreground",
               )}
-            />
+            >
+              <WorkspaceTile color={c} />
+            </button>
           ))}
         </div>
       </fieldset>

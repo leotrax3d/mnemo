@@ -27,9 +27,9 @@ import { useActiveWorkspace, useObjects, useWorkspaces } from "@/hooks/use-data"
 import { useTheme } from "@/hooks/use-theme";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { OBJECT_ICONS, WORKSPACE_DOT, typeLabel } from "@/lib/objects";
+import { OBJECT_ICONS, typeLabel } from "@/lib/objects";
 import { formatBinding } from "@/lib/shortcuts";
-import { cn } from "@/lib/utils";
+import { WorkspaceTile } from "@/components/workspace-tile";
 import { useBindings } from "@/stores/shortcuts";
 import { useUiStore } from "@/stores/ui";
 
@@ -115,7 +115,7 @@ function PaletteBody({ mode, close }: { mode: "all" | "workspaces"; close: () =>
               value={`workspace ${w.name}`}
               onSelect={run(() => ui().setWorkspace(w.id))}
             >
-              <span className={cn("size-2 rounded-full", WORKSPACE_DOT[w.color])} aria-hidden />
+              <WorkspaceTile color={w.color} />
               {w.name}
               {w.id === wsId && <CommandShortcut>{t("palette.current")}</CommandShortcut>}
             </CommandItem>
