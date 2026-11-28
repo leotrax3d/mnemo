@@ -111,6 +111,45 @@ const DECK = {
   cards: [{ id: "c1", kind: "basic", front: "Which pigment absorbs light?", back: "Chlorophyll" }],
 };
 
+const EXAM = {
+  id: "exam1",
+  workspaceId: "ws1",
+  durationMin: 10,
+  createdAt: "2026-11-28T09:00:00Z",
+  missing: ["vocab"],
+  questions: [
+    {
+      id: "deck1.c1",
+      part: "cards",
+      objectId: "deck1",
+      itemId: "c1",
+      topic: "Photosynthesis",
+      prompt: "Which pigment absorbs light?",
+      answer: "Chlorophyll",
+    },
+    {
+      id: "quiz1.q1",
+      part: "quiz",
+      objectId: "quiz1",
+      itemId: "q1",
+      topic: "Quiz",
+      kind: "truefalse",
+      prompt: "Plants make oxygen.",
+      answer: true,
+    },
+    {
+      id: "anim1.order",
+      part: "timeline",
+      objectId: "anim1",
+      itemId: "order",
+      topic: "Light reactions",
+      prompt: "Light reactions",
+      items: ["Electron transport", "Light absorbed", "ATP made"],
+      answer: [1, 0, 2],
+    },
+  ],
+};
+
 const SETUP_TASK = {
   id: "task1",
   kind: "install",
@@ -179,6 +218,8 @@ export async function mockApi(
   } = {},
 ): Promise<MockApi> {
   let authenticated = !opts.remoteLogin;
+  let plan: Record<string, unknown> | null = null;
+  const examResults: Record<string, unknown>[] = [];
   const setup = {
     completed: !opts.firstRun,
     dataRoot: "C:\\Users\\me\\Mnemo",
@@ -392,7 +433,58 @@ export async function mockApi(
       cancelled.push(path.split("/")[4] ?? "");
       return json(ingestJob(path.split("/")[4] ?? "", "x", "pdf"));
     }
-    if (path === "/stats/overview") return json(overview(reviews.length, deck.cards.length));
+    if (path === "/stats/overview")
+      return json({
+        ...overview(reviews.length, deck.cards.length),
+        plans: plan ? [plan] : [],
+        exams: examResults,
+      });
+    if (path === "/workspaces/ws1/plan" && method === "GET") return json({ summary: plan });
+    if (path === "/workspaces/ws1/plan" && method === "PUT") {
+      const body = route.request().postDataJSON() as { examDate: string; objectIds: string[] };
+      plan = {
+        workspaceId: "ws1",
+        workspaceName: "Biology",
+        plan: { ...body, createdAt: "2026-11-28T09:00:00Z", updatedAt: "2026-11-28T09:00:00Z" },
+        daysLeft: 12,
+        desiredRetention: 0.92,
+        newPerDay: 70,
+        newToday: 70,
+        dailyTarget: 82,
+        estMinutes: 30,
+        realistic: false,
+        warnings: ["too-many-new"],
+        newRemaining: 700,
+        dueToday: 12,
+      };
+      return json(plan);
+    }
+    if (path === "/workspaces/ws1/exams" && method === "POST") return json(EXAM, 201);
+    if (path === "/workspaces/ws1/exams/results" && method === "POST") {
+      const body = route.request().postDataJSON() as {
+        answers: { correct: boolean; score: number }[];
+      };
+      const score = body.answers.reduce((n, a) => n + a.score, 0);
+      const percent = Math.round((score / body.answers.length) * 1000) / 10;
+      const result = {
+        id: "exam1",
+        workspaceId: "ws1",
+        workspaceName: "Biology",
+        takenAt: "2026-11-28T10:00:00Z",
+        durationMin: 10,
+        usedSec: 120,
+        score,
+        maxScore: body.answers.length,
+        percent,
+        scale: "de",
+        grade: percent >= 81 ? "2" : percent >= 50 ? "4" : "6",
+        weakTopics: body.answers.every((a) => a.correct)
+          ? []
+          : [{ topic: "Photosynthesis", objectId: "deck1", missed: 1, total: 3, itemIds: ["c1"] }],
+      };
+      examResults.unshift(result);
+      return json(result, 201);
+    }
     if (path === "/workspaces/ws1/tutor" && method === "POST") {
       tutorCalls.push(route.request().postDataJSON() as MockApi["tutorCalls"][number]);
       const lines = [

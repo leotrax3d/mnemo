@@ -1,5 +1,8 @@
 import {
   AddItemsBody,
+  CreateExamBody,
+  PutPlanBody,
+  SubmitExamBody,
   CreateWorkspaceBody,
   DueQuery,
   GlobalDueQuery,
@@ -265,8 +268,42 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
   api.get("/due", (req) => reviews.globalDue(parse(GlobalDueQuery, req.query)));
 
   /** Stats page: streak, today, retention, 12-week heatmap, 7-day forecast, workspaces. */
-  api.get("/stats/overview", (req) =>
-    reviews.overview({ newLimit: parse(GlobalDueQuery, req.query).newLimit }),
+  api.get("/stats/overview", (req) => ({
+    ...reviews.overview({ newLimit: parse(GlobalDueQuery, req.query).newLimit }),
+    plans: ctx.study.summaries(),
+    exams: ctx.study.results(undefined, 10),
+  }));
+
+  /* ---------------------------------------------------------- study plan + exams */
+
+  api.get("/workspaces/:wsId/plan", (req) => {
+    const { wsId } = parse(WsParams, req.params);
+    store.getWorkspace(wsId);
+    return { summary: ctx.study.summary(wsId) };
+  });
+
+  api.put("/workspaces/:wsId/plan", (req) => {
+    const { wsId } = parse(WsParams, req.params);
+    return ctx.study.putPlan(wsId, parse(PutPlanBody, req.body));
+  });
+
+  api.delete("/workspaces/:wsId/plan", (req) => {
+    ctx.study.deletePlan(parse(WsParams, req.params).wsId);
+    return { ok: true };
+  });
+
+  api.post("/workspaces/:wsId/exams", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    return reply.status(201).send(ctx.study.createExam(wsId, parse(CreateExamBody, req.body)));
+  });
+
+  api.post("/workspaces/:wsId/exams/results", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    return reply.status(201).send(ctx.study.submitExam(wsId, parse(SubmitExamBody, req.body)));
+  });
+
+  api.get("/workspaces/:wsId/exams/results", (req) =>
+    ctx.study.results(parse(WsParams, req.params).wsId),
   );
 
   /* ---------------------------------------------------------- tutor */

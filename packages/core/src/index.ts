@@ -13,4 +13,5 @@ export * from "./schemas.js";
 export * from "./setup.js";
 export * from "./sources.js";
 export * from "./stable-json.js";
+export * from "./study.js";
 export * from "./text.js";

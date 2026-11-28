@@ -97,6 +97,23 @@ const MIGRATIONS: string[] = [
     expires_at TEXT NOT NULL
   );
   `,
+  // 4: exam simulation results (Phase 9). Exams themselves aren't stored, only outcomes.
+  `
+  CREATE TABLE exam_results (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    taken_at TEXT NOT NULL,
+    duration_min INTEGER NOT NULL,
+    used_sec INTEGER NOT NULL,
+    score REAL NOT NULL,
+    max_score INTEGER NOT NULL,
+    percent REAL NOT NULL,
+    scale TEXT NOT NULL,
+    grade TEXT NOT NULL,
+    weak_topics TEXT NOT NULL
+  );
+  CREATE INDEX exam_results_ws ON exam_results (workspace_id, taken_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

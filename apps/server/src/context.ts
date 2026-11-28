@@ -8,6 +8,7 @@ import { ReviewService } from "./reviews.js";
 import { openDb, type Db } from "./storage/db.js";
 import { SessionIndex } from "./storage/sessions.js";
 import { SourceStore } from "./storage/sources.js";
+import { StudyService } from "./study.js";
 import { Store, type LoadReport } from "./storage/store.js";
 import { startWatcher, type WatcherOptions } from "./storage/watcher.js";
 
@@ -32,6 +33,7 @@ export interface AppContext {
   store: Store;
   sources: SourceStore;
   reviews: ReviewService;
+  study: StudyService;
   sessions: SessionIndex;
   agents: AgentService;
   ingest: IngestService;
@@ -54,7 +56,9 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     bus,
     now,
     scheduler: createScheduler(opts.scheduler),
+    ...(opts.scheduler ? { schedulerOptions: opts.scheduler } : {}),
   });
+  const study = new StudyService({ db, store, reviews, bus, now });
   const sessions = new SessionIndex(db);
   const sources = new SourceStore(store, now);
   const agents = new AgentService({
@@ -87,6 +91,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     store,
     sources,
     reviews,
+    study,
     sessions,
     agents,
     ingest,

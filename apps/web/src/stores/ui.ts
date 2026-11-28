@@ -1,4 +1,4 @@
-import type { ProviderId } from "@mnemo/core";
+import type { ExamDto, GradeScale, ProviderId } from "@mnemo/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -26,6 +26,14 @@ interface UiState {
   settingsOpen: boolean;
   /** First-run setup wizard (also opened from Settings). */
   setupOpen: boolean;
+  /** Study plan dialog for this workspace (null: closed). */
+  planWorkspace: string | null;
+  setPlanWorkspace: (ws: string | null) => void;
+  examSetupOpen: boolean;
+  setExamSetupOpen: (open: boolean) => void;
+  /** A running exam simulation (full screen). */
+  examRun: { exam: ExamDto; scale: GradeScale } | null;
+  setExamRun: (run: { exam: ExamDto; scale: GradeScale } | null) => void;
   setSetupOpen: (open: boolean) => void;
   /** Phone: an object opened from a chip shows full screen. */
   phoneObjectOpen: boolean;
@@ -72,6 +80,12 @@ export const useUiStore = create<UiState>()(
       nextChat: null,
       settingsOpen: false,
       setupOpen: false,
+      planWorkspace: null,
+      setPlanWorkspace: (planWorkspace) => set({ planWorkspace }),
+      examSetupOpen: false,
+      setExamSetupOpen: (examSetupOpen) => set({ examSetupOpen }),
+      examRun: null,
+      setExamRun: (examRun) => set({ examRun, examSetupOpen: false }),
       setSetupOpen: (setupOpen) => set({ setupOpen }),
       phoneObjectOpen: false,
       mainView: "canvas",

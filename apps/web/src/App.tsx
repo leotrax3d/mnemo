@@ -3,6 +3,9 @@ import { AuthGate } from "@/components/auth/auth-gate";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { SetupAutoOpen, SetupWizard } from "@/components/setup/setup-wizard";
 import { AppShell } from "@/components/shell/app-shell";
+import { ExamRunner } from "@/components/study/exam-runner";
+import { ExamSetupDialog } from "@/components/study/exam-setup-dialog";
+import { PlanDialog } from "@/components/study/plan-dialog";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -25,6 +28,9 @@ export function App() {
             <SettingsDialog />
             <SetupWizard />
             <SetupAutoOpen />
+            <PlanDialog />
+            <ExamSetupDialog />
+            <ExamRunner />
           </AuthGate>
           <Toaster />
         </TooltipProvider>

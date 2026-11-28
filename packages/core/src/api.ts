@@ -3,6 +3,7 @@
  * responses are plain types.
  */
 import { z } from "zod";
+import type { ExamResultDto, PlanSummary } from "./study.js";
 import { OBJECT_TYPES, type ObjectType } from "./object-types.js";
 import { DIRECTIONS, GRADES, type Direction, type SrsState } from "./review.js";
 import { IdSchema, SourceRefSchema, WORKSPACE_COLORS, type Workspace } from "./schemas.js";
@@ -207,6 +208,10 @@ export interface StatsOverview {
   /** Units due per day from today (`FORECAST_DAYS` long); today includes overdue units. */
   forecast: { day: string; due: number }[];
   workspaces: WorkspaceDueSummary[];
+  /** Workspaces with a study plan, nearest exam first. */
+  plans?: PlanSummary[];
+  /** Latest exam simulation results. */
+  exams?: ExamResultDto[];
 }
 
 export interface SearchHit {

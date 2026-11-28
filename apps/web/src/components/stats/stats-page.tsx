@@ -3,6 +3,7 @@ import { ChartColumn, CircleAlert, Flame } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ExamsSection, PlansSection } from "@/components/study/stats-sections";
 import { useOverview } from "@/hooks/use-review-scope";
 import { t } from "@/i18n";
 import { WORKSPACE_DOT } from "@/lib/objects";
@@ -79,6 +80,8 @@ export function StatsPage({ className }: { className?: string }) {
         <Heatmap days={data.heatmap} />
       )}
       <Forecast days={data.forecast} />
+      <PlansSection plans={data.plans ?? []} workspaceIds={data.workspaces.map((w) => w.id)} />
+      <ExamsSection exams={data.exams ?? []} />
       <Workspaces list={data.workspaces} />
       <div className="sticky bottom-0 bg-gradient-to-t from-background from-60% to-transparent pt-4 pb-1">
         <Button

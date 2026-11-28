@@ -17,6 +17,8 @@ import {
   type WorkspaceDueSummary,
   type ReviewResult,
   type Scheduler,
+  type SchedulerOptions,
+  createScheduler,
   type LearningObject,
   type SrsState,
   type UnitState,
@@ -61,6 +63,12 @@ function addDays(date: Date, days: number): Date {
   return d;
 }
 
+/** How a study plan steers one workspace (null: no plan). */
+export interface PlanHooks {
+  retention(wsId: string): number | null;
+  newBudget(wsId: string): { objectIds: ReadonlySet<string> | null; newToday: number } | null;
+}
+
 const unitKey = (objectId: string, itemId: string, direction: string) =>
   `${objectId}\u0000${itemId}\u0000${direction}`;
 
@@ -93,13 +101,73 @@ export class ReviewService {
     store: Store;
     bus: EventBus;
     scheduler: Scheduler;
+    /** Base options, for schedulers with a study plan's retention. */
+    schedulerOptions?: SchedulerOptions;
     now?: () => Date;
   }) {
     this.#db = opts.db;
     this.#store = opts.store;
     this.#bus = opts.bus;
     this.#scheduler = opts.scheduler;
+    this.#schedulerOptions = opts.schedulerOptions ?? {};
     this.#now = opts.now ?? (() => new Date());
+  }
+
+  readonly #schedulerOptions: SchedulerOptions;
+  #plans: PlanHooks | null = null;
+  readonly #byRetention = new Map<number, Scheduler>();
+
+  /** Study plans (study.ts) adjust retention and the new-card quota per workspace. */
+  setPlanHooks(hooks: PlanHooks): void {
+    this.#plans = hooks;
+  }
+
+  /** The workspace's scheduler: the default, or one with the plan's desired retention. */
+  #schedulerFor(wsId: string): Scheduler {
+    const r = this.#plans?.retention(wsId) ?? null;
+    if (r === null) return this.#scheduler;
+    let s = this.#byRetention.get(r);
+    if (!s) {
+      s = createScheduler({ ...this.#schedulerOptions, desiredRetention: r });
+      this.#byRetention.set(r, s);
+    }
+    return s;
+  }
+
+  /** New units introduced today in a workspace. */
+  introducedToday(wsId: string): number {
+    return (
+      (
+        this.#db
+          .prepare("SELECT new_items FROM daily_stats WHERE workspace_id = ? AND day = ?")
+          .get(wsId, localDay(this.#now())) as { new_items: number } | undefined
+      )?.new_items ?? 0
+    );
+  }
+
+  /** Never-reviewed and due-now units of some objects (all reviewable with null). */
+  planCounts(wsId: string, objectIds: ReadonlySet<string> | null) {
+    const nowIso = this.#now().toISOString();
+    let newRemaining = 0;
+    let dueToday = 0;
+    for (const u of this.#liveUnits(wsId)) {
+      if (objectIds && !objectIds.has(u.objectId)) continue;
+      if (!u.row) newRemaining++;
+      else if (u.row.due <= nowIso) dueToday++;
+    }
+    return { newRemaining, dueToday };
+  }
+
+  /** Average seconds per review over the last 30 days, or null without timed reviews. */
+  secondsPerReview(wsId: string): number | null {
+    const from = localDay(addDays(this.#now(), -30));
+    const r = this.#db
+      .prepare(
+        "SELECT SUM(time_ms) AS ms, SUM(reviews) AS n FROM daily_stats WHERE workspace_id = ? AND day >= ? AND time_ms > 0",
+      )
+      .get(wsId, from) as { ms: number | null; n: number | null };
+    if (!r.ms || !r.n) return null;
+    return Math.min(60, Math.max(3, r.ms / r.n / 1000));
   }
 
   #state(wsId: string, objectId: string, itemId: string, direction: Direction): SrsState | null {
@@ -169,9 +237,9 @@ export class ReviewService {
       throw new NotFoundError(`itemId: item "${input.itemId}" not found`);
     }
     const now = this.#now();
-    const prev =
-      this.#state(wsId, obj.id, unit.itemId, unit.direction) ?? this.#scheduler.initial(now);
-    const outcome = this.#scheduler.grade(prev, input.grade, now);
+    const scheduler = this.#schedulerFor(wsId);
+    const prev = this.#state(wsId, obj.id, unit.itemId, unit.direction) ?? scheduler.initial(now);
+    const outcome = scheduler.grade(prev, input.grade, now);
     const day = localDay(now);
     const g = input.grade;
     this.#db.transaction(() => {
@@ -235,7 +303,7 @@ export class ReviewService {
       itemId: unit.itemId,
       origin: "api",
     });
-    return { state: outcome.state, preview: this.#scheduler.preview(outcome.state, now) };
+    return { state: outcome.state, preview: scheduler.preview(outcome.state, now) };
   }
 
   #states(wsId: string): StateRow[] {
@@ -311,23 +379,27 @@ export class ReviewService {
         isNew: false,
         due: u.due,
       }));
-    const introducedToday =
-      (
-        this.#db
-          .prepare("SELECT new_items FROM daily_stats WHERE workspace_id = ? AND day = ?")
-          .get(wsId, localDay(now)) as { new_items: number } | undefined
-      )?.new_items ?? 0;
-    const newBudget = Math.max(0, opts.newLimit - introducedToday);
-    const fresh: DueItem[] = units
-      .filter((u) => !u.row)
-      .slice(0, newBudget)
-      .map((u) => ({
-        objectId: u.objectId,
-        itemId: u.itemId,
-        direction: u.direction,
-        isNew: true,
-        due: nowIso,
-      }));
+    const introducedToday = this.introducedToday(wsId);
+    let newBudget = Math.max(0, opts.newLimit - introducedToday);
+    let freshUnits = units.filter((u) => !u.row);
+    // A study plan sets today's new-card quota and puts its objects first.
+    const planned = this.#plans?.newBudget(wsId) ?? null;
+    if (planned) {
+      newBudget = Math.max(newBudget, planned.newToday);
+      const inPlan = planned.objectIds;
+      if (inPlan)
+        freshUnits = [
+          ...freshUnits.filter((u) => inPlan.has(u.objectId)),
+          ...freshUnits.filter((u) => !inPlan.has(u.objectId)),
+        ];
+    }
+    const fresh: DueItem[] = freshUnits.slice(0, newBudget).map((u) => ({
+      objectId: u.objectId,
+      itemId: u.itemId,
+      direction: u.direction,
+      isNew: true,
+      due: nowIso,
+    }));
     const items = [...due, ...fresh].slice(0, opts.limit);
     return { items, dueCount: due.length, newCount: fresh.length };
   }
