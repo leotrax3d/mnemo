@@ -17,9 +17,9 @@ const Move = z.strictObject({ parentId: IdSchema.nullable(), index: z.number().i
 
 export function registerSubjectRoutes(api: FastifyInstance, store: Store): void {
   const registry = store.subjects;
+  api.get("/subject-structure", (_req, reply) => reply.send(registry?.structure() ?? null));
   if (!registry) return;
 
-  api.get("/subject-structure", () => registry.structure());
   api.post("/subject-groups", (req, reply) => {
     const { name, parentId } = parse(CreateGroup, req.body);
     return reply.status(201).send(registry.createGroup(name, parentId));

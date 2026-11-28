@@ -13,6 +13,7 @@ import { NewWorkspaceDialog } from "@/components/workspace-dialog";
 import { useAgentSend } from "@/hooks/use-agent-send";
 import { useChatTarget, type ChatTarget } from "@/hooks/use-chat-target";
 import { useActiveWorkspace, useObjects, useSession } from "@/hooks/use-data";
+import { useSubjectStructure } from "@/hooks/use-subjects";
 import { t } from "@/i18n";
 import { api, qk, queryClient } from "@/lib/api";
 import { viewFromEntry, viewFromLive } from "@/lib/chat-view";
@@ -58,6 +59,7 @@ function usePick(wsId: string | undefined, session: SessionDto | undefined) {
 }
 
 export function ChatPanel({ onOpenSidebar, showHeader = true, className }: ChatPanelProps) {
+  const subjectMode = Boolean(useSubjectStructure().data);
   const { workspace, loading, wsId, sid, detail, live } = useActiveChat();
   const session = detail.data?.session;
   const target = useChatTarget(session);
@@ -73,7 +75,7 @@ export function ChatPanel({ onOpenSidebar, showHeader = true, className }: ChatP
               variant="ghost"
               size="icon-sm"
               onClick={onOpenSidebar}
-              aria-label={t("sidebar.open")}
+              aria-label={subjectMode ? t("subjects.open") : t("sidebar.open")}
             >
               <Menu />
             </Button>
@@ -115,15 +117,16 @@ export function ChatPanel({ onOpenSidebar, showHeader = true, className }: ChatP
 
 function NoWorkspace() {
   const [open, setOpen] = useState(false);
+  const subjectMode = Boolean(useSubjectStructure().data);
   return (
     <div className="flex flex-1 items-center justify-center">
       <EmptyState
         icon={FolderPlus}
-        title={t("chat.noWorkspaceTitle")}
-        description={t("chat.noWorkspaceBody")}
+        title={subjectMode ? t("subjects.noSubjectTitle") : t("chat.noWorkspaceTitle")}
+        description={subjectMode ? t("subjects.noSubjectBody") : t("chat.noWorkspaceBody")}
         action={
           <Button variant="outline" onClick={() => setOpen(true)} className="pointer-coarse:h-11">
-            {t("sidebar.newWorkspace")}
+            {subjectMode ? t("subjects.new") : t("sidebar.newWorkspace")}
           </Button>
         }
       />

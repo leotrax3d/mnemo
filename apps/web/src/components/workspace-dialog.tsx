@@ -11,11 +11,54 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SubjectForm } from "@/components/subjects/subject-form";
+import { useSubjectStructure } from "@/hooks/use-subjects";
 import { t } from "@/i18n";
 import { api, qk, queryClient } from "@/lib/api";
 import { useUiStore } from "@/stores/ui";
 
 export function NewWorkspaceDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const subjects = useSubjectStructure();
+  const setWorkspace = useUiStore((s) => s.setWorkspace);
+  if (subjects.data === null)
+    return <LegacyWorkspaceDialog open={open} onOpenChange={onOpenChange} />;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("subjects.new")}</DialogTitle>
+          <DialogDescription>{t("subjects.newBody")}</DialogDescription>
+        </DialogHeader>
+        {subjects.data ? (
+          <SubjectForm
+            structure={subjects.data}
+            onCancel={() => onOpenChange(false)}
+            onCreated={(subject) => {
+              setWorkspace(subject.id);
+              onOpenChange(false);
+            }}
+          />
+        ) : subjects.error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {subjects.error.message}
+          </p>
+        ) : (
+          <p role="status" className="text-sm">
+            {t("subjects.loading")}
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function LegacyWorkspaceDialog({
   open,
   onOpenChange,
 }: {

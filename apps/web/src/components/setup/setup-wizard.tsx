@@ -27,6 +27,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { SubjectForm } from "@/components/subjects/subject-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -42,6 +43,7 @@ import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProviders } from "@/hooks/use-data";
+import { useSubjectStructure } from "@/hooks/use-subjects";
 import { t, type MessageKey } from "@/i18n";
 import { api, qk, queryClient } from "@/lib/api";
 import { WorkspaceTile } from "@/components/workspace-tile";
@@ -76,6 +78,9 @@ export function SetupWizard() {
   const setOpen = useUiStore((s) => s.setSetupOpen);
   const [step, setStep] = useState<SetupStep>("welcome");
   const save = useSaveSetup();
+  const subjects = useSubjectStructure();
+  const label = (value: SetupStep) =>
+    value === "workspace" && subjects.data ? t("subjects.one") : t(`setup.step.${value}`);
   const close = () => {
     save.mutate({ completed: true });
     setOpen(false);
@@ -93,11 +98,11 @@ export function SetupWizard() {
             </span>
           </div>
           <DialogDescription className="sr-only">{t("setup.welcome.body")}</DialogDescription>
-          <Progress value={setupProgress(step)} aria-label={t(`setup.step.${step}`)} />
+          <Progress value={setupProgress(step)} aria-label={label(step)} />
           <ol className="hidden gap-3 text-[11px] text-muted-foreground sm:flex">
             {SETUP_STEPS.map((s) => (
               <li key={s} className={cn(s === step && "font-medium text-foreground")}>
-                {t(`setup.step.${s}`)}
+                {label(s)}
               </li>
             ))}
           </ol>
@@ -572,6 +577,27 @@ function PhoneStep() {
 /* ------------------------------------------------------------------ 6 workspace */
 
 function WorkspaceStep({ onDone }: { onDone: () => void }) {
+  const { data, error } = useSubjectStructure();
+  const setWorkspace = useUiStore((s) => s.setWorkspace);
+  if (data === null) return <LegacyWorkspaceStep onDone={onDone} />;
+  if (error) return <ErrorText>{error.message}</ErrorText>;
+  if (!data) return <Skeleton className="h-40 w-full" />;
+  return (
+    <>
+      <StepHeading title={t("subjects.setupHeading")} body={t("subjects.setupBody")} />
+      <SubjectForm
+        structure={data}
+        onCreated={(subject) => {
+          setWorkspace(subject.id);
+          toast.success(t("setup.workspace.created", { name: subject.name }));
+          onDone();
+        }}
+      />
+    </>
+  );
+}
+
+function LegacyWorkspaceStep({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
   const [color, setColor] = useState<WorkspaceColor>("blue");
   const [sample, setSample] = useState(true);

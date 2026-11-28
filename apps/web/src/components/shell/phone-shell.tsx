@@ -22,6 +22,7 @@ import { PluginObjectsButton } from "@/components/settings/plugins";
 import { Button } from "@/components/ui/button";
 import { NewWorkspaceDialog } from "@/components/workspace-dialog";
 import { useActiveWorkspace, useObjects } from "@/hooks/use-data";
+import { useSubjectStructure } from "@/hooks/use-subjects";
 import { t, type MessageKey } from "@/i18n";
 import { OBJECT_ICONS, objectMeta } from "@/lib/objects";
 import { cn } from "@/lib/utils";
@@ -112,6 +113,7 @@ export function PhoneShell() {
 
 function LibraryScreen() {
   const [creating, setCreating] = useState(false);
+  const subjectMode = Boolean(useSubjectStructure().data);
   const { workspace } = useActiveWorkspace();
   const { data: objects, isLoading } = useObjects(workspace?.id);
   const openObject = useUiStore((s) => s.openObject);
@@ -124,7 +126,7 @@ function LibraryScreen() {
         onClick={() => setCreating(true)}
       >
         <Plus />
-        {t("sidebar.newWorkspace")}
+        {subjectMode ? t("subjects.new") : t("sidebar.newWorkspace")}
       </Button>
       <div className="-mx-3">
         <WorkspaceList large />

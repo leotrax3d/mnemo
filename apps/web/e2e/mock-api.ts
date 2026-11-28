@@ -333,6 +333,7 @@ export async function mockApi(
       return json({ ok: true, csrf: "csrf-1" });
     }
     if (!authenticated) return json({ error: "login required" }, 401);
+    if (path === "/subject-structure" && method === "GET") return json(null);
     if (path === "/remote" && method === "GET") return json(remote);
     if (path === "/remote" && method === "PUT") {
       const body = route.request().postDataJSON() as { enabled?: boolean; password?: string };

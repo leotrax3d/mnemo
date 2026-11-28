@@ -20,8 +20,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { NewWorkspaceDialog } from "@/components/workspace-dialog";
 import { useActiveWorkspace, useWorkspaces } from "@/hooks/use-data";
 import { useOverview } from "@/hooks/use-review-scope";
+import { useSubjectStructure } from "@/hooks/use-subjects";
 import { t } from "@/i18n";
 import { WorkspaceTile } from "@/components/workspace-tile";
+import { SubjectTree } from "@/components/subjects/subject-tree";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -35,6 +37,8 @@ interface SidebarProps {
 
 /** Workspace sidebar. Expanded: 240 px. Collapsed: a 56 px icon rail. */
 export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: SidebarProps) {
+  const subjectMode = Boolean(useSubjectStructure().data);
+  const label = subjectMode ? t("subjects.new") : t("sidebar.newWorkspace");
   const toggleLabel = collapsed ? t("sidebar.expand") : t("sidebar.collapse");
   const [creating, setCreating] = useState(false);
   const openSettings = useUiStore((s) => s.setSettingsOpen);
@@ -42,7 +46,7 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: 
 
   return (
     <aside
-      aria-label={t("sidebar.workspaces")}
+      aria-label={subjectMode ? t("subjects.title") : t("sidebar.workspaces")}
       data-collapsed={collapsed}
       className={cn(
         "flex h-full shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground transition-[width] duration-250 ease-out",
@@ -82,13 +86,13 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: 
               <Button
                 variant="outline"
                 size="icon"
-                aria-label={t("sidebar.newWorkspace")}
+                aria-label={label}
                 onClick={() => setCreating(true)}
               >
                 <Plus />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="right">{t("sidebar.newWorkspace")}</TooltipContent>
+            <TooltipContent side="right">{label}</TooltipContent>
           </Tooltip>
         ) : (
           <Button
@@ -97,7 +101,7 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: 
             onClick={() => setCreating(true)}
           >
             <Plus />
-            {t("sidebar.newWorkspace")}
+            {label}
           </Button>
         )}
         {!collapsed && (
@@ -223,6 +227,28 @@ export function WorkspaceList({
   onNavigate?: () => void;
   /** Phone: 44 px rows. */
   large?: boolean;
+}) {
+  const structure = useSubjectStructure();
+  if (structure.data)
+    return (
+      <SubjectTree
+        structure={structure.data}
+        collapsed={collapsed}
+        onNavigate={onNavigate}
+        large={large}
+      />
+    );
+  return <LegacyWorkspaceList collapsed={collapsed} onNavigate={onNavigate} large={large} />;
+}
+
+function LegacyWorkspaceList({
+  collapsed,
+  onNavigate,
+  large,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+  large: boolean;
 }) {
   const { data, isLoading, error } = useWorkspaces();
   const { workspace } = useActiveWorkspace();

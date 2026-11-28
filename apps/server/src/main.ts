@@ -9,6 +9,7 @@ import { RemoteStore } from "./remote/settings.js";
 const config = readConfig();
 const ctx = await createContext({
   dataRoot: config.dataRoot,
+  subjectLayout: process.env.MNEMO_SUBJECT_LAYOUT === "1",
   watch: { onError: (err) => app.log.warn({ err }, "file watcher error") },
 });
 const apiToken = loadOrCreateToken(ctx.dataRoot);
