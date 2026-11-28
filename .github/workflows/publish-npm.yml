@@ -67,6 +67,7 @@ jobs:
     if: needs.build.outputs.version != ''
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
@@ -80,6 +81,7 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       - name: Publish the checked tarball to npm latest
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -92,3 +94,23 @@ jobs:
           fi
           npm --version
           npm publish "./package/mnemo-app-$RELEASE_VERSION.tgz" --registry https://registry.npmjs.org --access public --tag latest --ignore-scripts
+          echo "published=true" >> "$GITHUB_OUTPUT"
+      - name: Wait until the npm registry serves this release
+        if: steps.publish.outputs.published == 'true'
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          registry=https://registry.npmjs.org
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            latest=$(curl -fsS --max-time 6 -H 'Cache-Control: no-cache' "$registry/-/package/mnemo-app/dist-tags" | jq -er .latest) || latest=
+            if [[ "$latest" == "$RELEASE_VERSION" ]] &&
+              curl -fsS --max-time 6 -H 'Cache-Control: no-cache' "$registry/mnemo-app/$RELEASE_VERSION" |
+              jq -e --arg version "$RELEASE_VERSION" --arg commit "$GITHUB_SHA" '.version == $version and .gitHead == $commit' >/dev/null; then
+              echo "mnemo-app@$RELEASE_VERSION is available for $GITHUB_SHA."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::npm accepted $RELEASE_VERSION, but its dist-tag and exact manifest did not both reflect this release within five minutes."
+          exit 1

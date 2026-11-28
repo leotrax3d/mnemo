@@ -9,8 +9,11 @@ The publish job uploads the exact tarball from the build job.
 
 The workflow allocates its version above all published stable versions on npm. If the root
 `package.json` version is higher, it uses that version. Otherwise, it increments the registry's
-highest stable patch. This leaves the checkout and git tags untouched. Runs are serialized and
-check the tip of `main` again immediately before publishing. To retry the current revision,
+highest stable patch. It also checks the proposed version directly on npm before building. This leaves the checkout and git tags untouched. Runs are serialized and
+check the tip of `main` again immediately before publishing. The publish job waits up to five
+minutes for the npm dist-tag and the exact version manifest to reflect the successful upload
+before another run can allocate a version. If that check times out, inspect the registry and
+rerun the workflow on the current `main` revision. To retry the current revision,
 rerun or manually dispatch **Publish npm** on `main`. The workflow skips a revision that already
 matches the npm `latest` manifest's source commit.
 

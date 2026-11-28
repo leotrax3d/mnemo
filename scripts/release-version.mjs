@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const registry = "https://registry.npmjs.org/mnemo-app";
+const registry = "https://registry.npmjs.org";
+const packageName = "mnemo-app";
 
 export function isStableVersion(value) {
   return (
@@ -35,14 +36,60 @@ export function nextReleaseVersion(rootVersion, metadata, revision) {
   return next;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  const res = await fetch(registry, {
+/** The package catalog can be cached after the dedicated dist-tags endpoint has advanced. */
+export function registryReleaseMetadata(catalog, tags, exactLatest) {
+  if (
+    !catalog?.versions ||
+    typeof tags?.latest !== "string" ||
+    exactLatest?.version !== tags.latest
+  )
+    throw new Error("The npm registry did not return a matching latest package version");
+  return {
+    "dist-tags": tags,
+    versions: { ...catalog.versions, [tags.latest]: exactLatest },
+  };
+}
+
+/** Reject a version that exists even when neither registry index has caught up. */
+export async function allocateReleaseVersion(rootVersion, metadata, revision, readExact) {
+  const known = { ...metadata, versions: { ...metadata.versions } };
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const version = nextReleaseVersion(rootVersion, known, revision);
+    if (!version) return null;
+    const published = await readExact(version);
+    if (!published) return version;
+    if (published.version !== version)
+      throw new Error("The npm registry returned unexpected package version metadata");
+    if (revision && published.gitHead === revision) return null;
+    known.versions[version] = published;
+  }
+  throw new Error("The npm registry did not provide an unused version after ten attempts");
+}
+
+async function readRegistry(path, { allowMissing = false } = {}) {
+  const res = await fetch(registry + path, {
     headers: { Accept: "application/json", "Cache-Control": "no-cache" },
     signal: AbortSignal.timeout(15_000),
   });
-  if (!res.ok) throw new Error(`Cannot read mnemo-app versions from npm (HTTP ${res.status})`);
-  const metadata = await res.json();
-  const version = nextReleaseVersion(packageJson.version, metadata, process.env.GITHUB_SHA);
+  if (allowMissing && res.status === 404) return null;
+  if (!res.ok) throw new Error(`Cannot read ${path} from npm (HTTP ${res.status})`);
+  return res.json();
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const [catalog, tags] = await Promise.all([
+    readRegistry(`/${packageName}`),
+    readRegistry(`/-/package/${packageName}/dist-tags`),
+  ]);
+  if (typeof tags.latest !== "string") throw new Error("The npm package has no latest dist-tag");
+  const latest = await readRegistry(`/${packageName}/${encodeURIComponent(tags.latest)}`);
+  const metadata = registryReleaseMetadata(catalog, tags, latest);
+  const version = await allocateReleaseVersion(
+    packageJson.version,
+    metadata,
+    process.env.GITHUB_SHA,
+    (version) => readRegistry(`/${packageName}/${version}`, { allowMissing: true }),
+  );
   if (version) process.stdout.write(`${version}\n`);
 }
