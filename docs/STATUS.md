@@ -14,12 +14,36 @@ Update this file at the end of every work session.
 
 - Refocus audit and sequencing for the remaining prompts. See
   [implementation order](IMPLEMENTATION-ORDER.md) for dependencies and parallel slices.
-- First parallel slices: Phase 21 backup engine and community files, and Phase 22 visual palette.
+- Phase 21.2 and 23.1: core version registry and subject group model are tested. Runtime migration,
+  backup gating, subject APIs and UI are in progress.
+- Phase 21.3: snapshot and fresh-directory restore engine is tested. CLI, Settings, scheduling
+  and pre-update integration are pending.
+- Phase 22.2: palette and contrast checks are implemented. Shared style vocabulary is in progress.
+- Phase 21.10: issue/PR templates, community policies, changelog and maintainer-triggered draft
+  release workflow are implemented. The README already has the swipe-review GIF.
+
+## MVP
+
+Phases 0–4, 2b and 8, plus Phase 21 parts 2–5 (migrations, backups, undo/history and AI change
+review). The other phases are outside the MVP scope. The refocus and palette foundations
+inform the ongoing implementation. See the [public roadmap](ROADMAP.md).
+
+## Dogfooding
+
+Record the workflow, the friction and how often it recurs. Use recurring friction to prioritize
+work after the MVP.
+
+## Needs you
+
+- Complete the maintainer [name and trademark checklist](NAMING.md) before public release.
+- Complete the provider [legal review](LEGAL.md) before public release.
+- Enable private vulnerability reporting in the GitHub repository settings.
 
 ## Next
-- Phase 0: scaffold
-- Phase 2b (agent guidance: skills, MCP prompts/resources, lint, evals) comes right after the MCP server
-- After v0.1 (Phase 7), Phase 8 (one-click install + setup wizard) has top priority, then Phases 9–14
+
+- Finish backup and migration integration, then move existing workspaces into the subject model.
+- Define the shared edit operation path before wiring full editors, undo and AI change proposals.
+- Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
 
 ## Roadmap overview
 - 0–7: v0.1 (scaffold → release), 2b: agent guidance
@@ -27,8 +51,6 @@ Update this file at the end of every work session.
 - 9–14: study plan/exam, Feynman + confusion, occlusion/timeline/math, command palette, plugins, sharing
 - 15–20: learning modes: active recall, understanding, application, language, memory techniques, knowledge map + daily mix
 - 21: hardening & community (usage limits, migrations, backups, undo, AI change review, performance, German UI, copyright-safe sharing, accessibility, community files, crash reports, name check, MVP scope)
-
-Suggested MVP: Phases 0–4 + 2b + 8 + Phase 21 parts 2–5. Build that first, use it yourself, then prioritize from real use.
 
 - 22: color, visual styles & motion (run right after Phase 4)
 - 23: refocus: Claude-like learning chat, user-created subject groups, full editors, co-learning (run right after Phase 4, with 22)
