@@ -1,3 +1,4 @@
+import { useUiStore } from "@/stores/ui";
 import { SUPPORTED_UPLOADS, type ChatAction, type IngestJobDto } from "@mnemo/core";
 import { ArrowUp, FileUp, Paperclip, Square } from "lucide-react";
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
@@ -53,6 +54,7 @@ export function Composer({
   onOpen,
 }: ComposerProps) {
   const [draft, setDraft] = useState("");
+  const setFeynman = useUiStore((s) => s.setFeynman);
   const [dragging, setDragging] = useState(false);
   const [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -245,6 +247,15 @@ export function Composer({
               {t(c.label)}
             </Button>
           ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setFeynman({ wsId, topic: "" })}
+            className="rounded-full font-normal pointer-coarse:h-11"
+          >
+            {t("feynman.open")}
+          </Button>
           <div className="ml-auto">
             {running ? (
               <Button

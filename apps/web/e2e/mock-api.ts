@@ -20,6 +20,9 @@ export interface MockApi {
   tutorCalls: { objectId: string; itemId: string; answer?: string; provider?: string }[];
   /** Headers of write requests (to check the CSRF header). */
   writeHeaders: Record<string, string>[];
+  /** Wrong answers reported for confusion detection. */
+  confusionReports: string[];
+  feynmanCalls: { topic: string; explanation: string }[];
 }
 
 /** An ingest job as the server returns it; tests move it along with `ingest.job` events. */
@@ -215,10 +218,34 @@ export async function mockApi(
     remoteLogin?: boolean;
     /** Setup wizard not finished yet: it opens on load. */
     firstRun?: boolean;
+    /** deck1's first card is often confused with another card. */
+    confusions?: boolean;
   } = {},
 ): Promise<MockApi> {
   let authenticated = !opts.remoteLogin;
   let plan: Record<string, unknown> | null = null;
+  const confusionPairs: Record<string, unknown>[] = opts.confusions
+    ? [
+        {
+          a: {
+            objectId: "deck1",
+            itemId: "c1",
+            label: "Which pigment absorbs light?",
+            answer: "Chlorophyll",
+          },
+          b: {
+            objectId: "deck1",
+            itemId: "c9",
+            label: "Which pigment is orange?",
+            answer: "Carotene",
+          },
+          count: 3,
+          lastAt: "2026-11-28T09:00:00Z",
+        },
+      ]
+    : [];
+  const confusionReports: string[] = [];
+  const feynmanCalls: { topic: string; explanation: string }[] = [];
   const examResults: Record<string, unknown>[] = [];
   const setup = {
     completed: !opts.firstRun,
@@ -439,6 +466,28 @@ export async function mockApi(
         plans: plan ? [plan] : [],
         exams: examResults,
       });
+    if (path === "/workspaces/ws1/confusions" && method === "GET") return json(confusionPairs);
+    if (path === "/workspaces/ws1/confusions" && method === "POST") {
+      const body = route.request().postDataJSON() as { given: string };
+      confusionReports.push(body.given);
+      return json({ match: null, count: 0, suggest: false });
+    }
+    if (path === "/workspaces/ws1/confusions/dismiss") {
+      confusionPairs.length = 0;
+      return json({ ok: true });
+    }
+    if (path === "/workspaces/ws1/feynman" && method === "POST") {
+      feynmanCalls.push(route.request().postDataJSON() as { topic: string; explanation: string });
+      return json({
+        covered: ["Chlorophyll absorbs light"],
+        gaps: ["Why leaves look green"],
+        misconceptions: [
+          { claim: "It absorbs green light", correction: "It reflects green light." },
+        ],
+        feedback: "Nice, you've got the core idea!",
+        sources: ["Lecture 2"],
+      });
+    }
     if (path === "/workspaces/ws1/plan" && method === "GET") return json({ summary: plan });
     if (path === "/workspaces/ws1/plan" && method === "PUT") {
       const body = route.request().postDataJSON() as { examDate: string; objectIds: string[] };
@@ -504,6 +553,8 @@ export async function mockApi(
   return {
     socket,
     sent,
+    confusionReports,
+    feynmanCalls,
     uploads,
     cancelled,
     reviews,

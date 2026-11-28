@@ -1,3 +1,4 @@
+import { ConfusionSuggestions } from "@/components/study/learning-aids";
 import { CircleAlert, GalleryVerticalEnd, Layers } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { usePracticeWeakSpots } from "@/components/renderers/review/review-helpers";
@@ -43,6 +44,7 @@ function MixedSession({ scope, onClose }: { scope: string | null; onClose: () =>
 
 function ReviewPicker({ className }: { className?: string | undefined }) {
   const { data, isLoading, error, refetch } = useOverview();
+  const active = useUiStore((s) => s.activeWorkspaceId);
   const start = useUiStore((s) => s.startReview);
 
   return (
@@ -79,6 +81,7 @@ function ReviewPicker({ className }: { className?: string | undefined }) {
             onStart={() => start({ scope: null })}
             primary
           />
+          {active && <ConfusionSuggestions wsId={active} />}
           <ul className="space-y-2" aria-label={t("stats.workspaces")}>
             {data.workspaces.map((w) => (
               <li key={w.id}>

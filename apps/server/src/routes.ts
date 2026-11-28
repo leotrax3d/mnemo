@@ -1,6 +1,9 @@
 import {
   AddItemsBody,
   CreateExamBody,
+  DismissConfusionBody,
+  FeynmanBody,
+  ReportConfusionBody,
   PutPlanBody,
   SubmitExamBody,
   CreateWorkspaceBody,
@@ -34,6 +37,7 @@ import { registerAgentRoutes } from "./agents/routes.js";
 import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
 import { TutorService } from "./agents/tutor.js";
+import { ConfusionService, FeynmanService } from "./learning-aids.js";
 import { Readable } from "node:stream";
 
 const WsParams = z.object({ wsId: IdSchema });
@@ -330,6 +334,36 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
       .header("content-type", "application/x-ndjson; charset=utf-8")
       .header("cache-control", "no-store")
       .send(lines);
+  });
+
+  /* ---------------------------------------------------------- confusions + Feynman */
+
+  const confusions = new ConfusionService({ db: ctx.db, store, now: () => new Date() });
+  const feynman = new FeynmanService({ store, sources, agents: ctx.agents });
+
+  api.post("/workspaces/:wsId/confusions", (req) => {
+    const { wsId } = parse(WsParams, req.params);
+    return confusions.report(wsId, parse(ReportConfusionBody, req.body));
+  });
+
+  api.get("/workspaces/:wsId/confusions", (req) =>
+    confusions.list(parse(WsParams, req.params).wsId),
+  );
+
+  api.post("/workspaces/:wsId/confusions/dismiss", (req) => {
+    const { wsId } = parse(WsParams, req.params);
+    const { a, b } = parse(DismissConfusionBody, req.body);
+    confusions.dismiss(wsId, a, b);
+    return { ok: true };
+  });
+
+  api.post("/workspaces/:wsId/feynman", async (req) => {
+    const { wsId } = parse(WsParams, req.params);
+    const abort = new AbortController();
+    req.raw.on("close", () => {
+      if (!req.raw.complete) abort.abort();
+    });
+    return feynman.check(wsId, parse(FeynmanBody, req.body), abort.signal);
   });
 
   api.get("/workspaces/:wsId/search", (req) => {

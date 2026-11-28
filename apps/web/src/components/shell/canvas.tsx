@@ -1,3 +1,4 @@
+import { ConfusionSuggestions } from "@/components/study/learning-aids";
 import type { LearningObject, ObjectSummary } from "@mnemo/core";
 import { ArrowLeft, Layers, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
@@ -89,7 +90,8 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
         {wsId && active ? (
           <ObjectPane wsId={wsId} id={active} />
         ) : (
-          <div className="flex h-full items-center justify-center">
+          <div className="flex h-full flex-col items-center justify-center gap-6 p-6">
+            {wsId && <ConfusionSuggestions wsId={wsId} className="w-full max-w-md" />}
             <EmptyState
               icon={Layers}
               title={t("canvas.emptyTitle")}

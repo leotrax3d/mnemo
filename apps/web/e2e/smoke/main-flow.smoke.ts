@@ -14,6 +14,12 @@ test("workspace → PDF → deck + mind map → review → stats", async ({ page
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
 
+  // 0. A fresh data folder opens the setup wizard; skip it (it stays closed afterwards).
+  const wizard = page.getByRole("dialog", { name: "Set up Mnemo" });
+  await expect(wizard).toBeVisible();
+  await wizard.getByRole("button", { name: "Skip setup" }).click();
+  await expect(wizard).toHaveCount(0);
+
   // 1. Workspace.
   await page.getByRole("button", { name: "New workspace" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New workspace" });

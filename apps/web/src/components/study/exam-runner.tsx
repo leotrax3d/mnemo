@@ -22,6 +22,7 @@ import {
   needsSelfCheck,
   type ExamResponse,
 } from "@/lib/exam";
+import { reportConfusion } from "@/lib/confusions";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -78,6 +79,18 @@ function Runner({
         const correct = g.selfCheck ? self[x.id] === true : g.correct;
         return { questionId: x.id, correct, score: g.selfCheck ? (correct ? 1 : 0) : g.score };
       });
+      // Wrong typed answers that belong to another item feed confusion detection.
+      for (const [n, x] of exam.questions.entries()) {
+        const r = responses[x.id];
+        if (answers[n]?.correct || r?.kind !== "text" || !r.value.trim()) continue;
+        if (x.part === "cards" || x.part === "math" || x.part === "vocab")
+          void reportConfusion(exam.workspaceId, {
+            objectId: x.objectId,
+            itemId: x.itemId,
+            direction: "fwd",
+            given: r.value,
+          });
+      }
       const body: SubmitExamBody = {
         examId: exam.id,
         durationMin: exam.durationMin,

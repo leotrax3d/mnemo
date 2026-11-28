@@ -4,6 +4,7 @@ import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { SetupAutoOpen, SetupWizard } from "@/components/setup/setup-wizard";
 import { AppShell } from "@/components/shell/app-shell";
 import { ExamRunner } from "@/components/study/exam-runner";
+import { FeynmanDialog } from "@/components/study/feynman-dialog";
 import { ExamSetupDialog } from "@/components/study/exam-setup-dialog";
 import { PlanDialog } from "@/components/study/plan-dialog";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -31,6 +32,7 @@ export function App() {
             <PlanDialog />
             <ExamSetupDialog />
             <ExamRunner />
+            <FeynmanDialog />
           </AuthGate>
           <Toaster />
         </TooltipProvider>

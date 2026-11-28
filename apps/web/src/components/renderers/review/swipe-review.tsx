@@ -1,3 +1,4 @@
+import { UnitAids } from "./unit-aids";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { ArrowLeft, ArrowRight, Lightbulb } from "lucide-react";
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
@@ -210,6 +211,7 @@ function TopCard({
             <div data-testid="review-answer">
               <Markdown className="text-muted-foreground">{unit.face.answer}</Markdown>
             </div>
+            <UnitAids unit={unit} />
           </>
         )}
       </div>

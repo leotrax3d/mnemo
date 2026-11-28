@@ -30,6 +30,9 @@ interface UiState {
   planWorkspace: string | null;
   setPlanWorkspace: (ws: string | null) => void;
   examSetupOpen: boolean;
+  /** Feynman mode dialog (null: closed). */
+  feynman: { wsId: string; topic: string } | null;
+  setFeynman: (f: { wsId: string; topic: string } | null) => void;
   setExamSetupOpen: (open: boolean) => void;
   /** A running exam simulation (full screen). */
   examRun: { exam: ExamDto; scale: GradeScale } | null;
@@ -83,6 +86,8 @@ export const useUiStore = create<UiState>()(
       planWorkspace: null,
       setPlanWorkspace: (planWorkspace) => set({ planWorkspace }),
       examSetupOpen: false,
+      feynman: null,
+      setFeynman: (feynman) => set({ feynman }),
       setExamSetupOpen: (examSetupOpen) => set({ examSetupOpen }),
       examRun: null,
       setExamRun: (examRun) => set({ examRun, examSetupOpen: false }),

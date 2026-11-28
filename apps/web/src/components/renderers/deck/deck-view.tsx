@@ -1,3 +1,6 @@
+import { ConfusedWith } from "@/components/study/learning-aids";
+import { useUiStore } from "@/stores/ui";
+import type { ReactNode } from "react";
 import { CARD_KINDS, reviewUnits, type Deck, type DeckCard } from "@mnemo/core";
 import { Copy, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
@@ -21,6 +24,7 @@ import { ReviewSession } from "../review/review-session";
 const NEW_PER_SESSION = 20;
 
 export function DeckView({ object, header }: { object: Deck; header: HeaderInfo }) {
+  const wsId = useUiStore((s) => s.activeWorkspaceId);
   const env = useRendererEnv();
   const [studying, setStudying] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -113,6 +117,9 @@ export function DeckView({ object, header }: { object: Deck; header: HeaderInfo 
                 card={card}
                 due={dueLabelParts(dueInfo(env.review.states, card.id))}
                 onEdit={() => setEditing(card.id)}
+                confused={
+                  <ConfusedWith wsId={wsId} item={{ objectId: object.id, itemId: card.id }} />
+                }
               />
             ),
           )}
@@ -126,10 +133,12 @@ function CardTile({
   card,
   due,
   onEdit,
+  confused,
 }: {
   card: DeckCard;
   due: ReturnType<typeof dueLabelParts>;
   onEdit: () => void;
+  confused?: ReactNode;
 }) {
   const front = card.kind === "cloze" ? clozeFront(card.front) : card.front;
   const back =
@@ -173,6 +182,7 @@ function CardTile({
           <Markdown className="text-muted-foreground">{back}</Markdown>
         </>
       )}
+      {confused}
     </li>
   );
 }

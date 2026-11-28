@@ -1,3 +1,4 @@
+import { ConfusionSuggestions } from "@/components/study/learning-aids";
 import {
   ChartColumn,
   GalleryVerticalEnd,
@@ -130,6 +131,7 @@ function LibraryScreen() {
           <h2 id="lib-objects" className="text-xs font-medium text-muted-foreground">
             {t("library.objects", { workspace: workspace.name })}
           </h2>
+          <ConfusionSuggestions wsId={workspace.id} />
           {!isLoading && !objects?.length && (
             <EmptyState
               icon={Library}

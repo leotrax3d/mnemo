@@ -1,3 +1,6 @@
+import { ConfusedWith } from "@/components/study/learning-aids";
+import { useUiStore } from "@/stores/ui";
+import type { ReactNode } from "react";
 import { GENDERS, reviewUnits, type Vocab, type VocabEntry } from "@mnemo/core";
 import { Languages, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
@@ -14,6 +17,7 @@ import { ObjectHeader, RendererPage, type HeaderInfo } from "../object-header";
 import { VocabTrainer } from "./vocab-trainer";
 
 export function VocabView({ object, header }: { object: Vocab; header: HeaderInfo }) {
+  const wsId = useUiStore((s) => s.activeWorkspaceId);
   const env = useRendererEnv();
   const [training, setTraining] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -114,6 +118,9 @@ export function VocabView({ object, header }: { object: Vocab; header: HeaderInf
                   entry={e}
                   due={dueLabelParts(dueInfo(env.review.states, e.id))}
                   onEdit={() => setEditing(e.id)}
+                  confused={
+                    <ConfusedWith wsId={wsId} item={{ objectId: object.id, itemId: e.id }} />
+                  }
                 />
               ),
             )}
@@ -128,10 +135,12 @@ function EntryRow({
   entry,
   due,
   onEdit,
+  confused,
 }: {
   entry: VocabEntry;
   due: ReturnType<typeof dueLabelParts>;
   onEdit: () => void;
+  confused?: ReactNode;
 }) {
   return (
     <li
@@ -152,6 +161,7 @@ function EntryRow({
         {entry.example && (
           <p className="mt-1 text-[13px] text-muted-foreground italic">{entry.example}</p>
         )}
+        {confused}
       </div>
       <Button
         variant="ghost"

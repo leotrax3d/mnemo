@@ -11,6 +11,7 @@ import { ASKED_BEFORE_GRADING, plain, usePracticeWeakSpots } from "./review-help
 import { GRADE_KEYS, useReviewKeys } from "./review-keys";
 import { FaceBadge, MissedRow, ReviewStatus, ReviewTopBar } from "./review-parts";
 import { objectSource, type ReviewSource } from "./review-source";
+import { UnitAids } from "./unit-aids";
 import { SwipeReview } from "./swipe-review";
 import { TutorBox } from "./tutor-box";
 import { useReviewQueue, type ReviewQueue } from "./use-review-queue";
@@ -134,6 +135,7 @@ function DesktopReview({
                   <div data-testid="review-answer">
                     <Markdown className="text-muted-foreground">{unit.face.answer}</Markdown>
                   </div>
+                  <UnitAids unit={unit} />
                 </>
               )}
               {forCurrent && (

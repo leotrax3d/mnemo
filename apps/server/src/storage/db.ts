@@ -114,6 +114,18 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX exam_results_ws ON exam_results (workspace_id, taken_at);
   `,
+  // 5: confusion pairs (Phase 10): wrong answers that matched another item's answer.
+  `
+  CREATE TABLE confusions (
+    workspace_id TEXT NOT NULL,
+    a_key TEXT NOT NULL,
+    b_key TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    last_at TEXT NOT NULL,
+    dismissed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (workspace_id, a_key, b_key)
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

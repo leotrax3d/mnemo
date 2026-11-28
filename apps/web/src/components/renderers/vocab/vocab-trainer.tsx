@@ -12,6 +12,9 @@ import { t } from "@/i18n";
 import { matchAnswer, type MatchResult } from "@/lib/match";
 import { cn } from "@/lib/utils";
 import { useRendererEnv } from "../env";
+import { ConfusedWith } from "@/components/study/learning-aids";
+import { reportConfusion } from "@/lib/confusions";
+import { useUiStore } from "@/stores/ui";
 import { buildTrainerItems, gradeForMatch, shuffle, type TrainerItem } from "./trainer-session";
 
 type Mode = "type" | "choice";
@@ -28,6 +31,9 @@ export function VocabTrainer({ object, onClose }: { object: Vocab; onClose: () =
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  /** The other item a wrong answer belongs to (confusion detection). */
+  const [other, setOther] = useState<string | null>(null);
+  const wsId = useUiStore((s) => s.activeWorkspaceId);
   const [correct, setCorrect] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const next = useRef<HTMLButtonElement>(null);
@@ -78,6 +84,13 @@ export function VocabTrainer({ object, onClose }: { object: Vocab; onClose: () =
       if (!answer.trim()) return;
       const match = matchAnswer(answer, item.expected, item.answerLang);
       fb = { correct: match.correct, match };
+      if (!match.correct && wsId)
+        void reportConfusion(wsId, {
+          objectId: object.id,
+          itemId: item.itemId,
+          direction: item.direction,
+          given: answer,
+        }).then((r) => setOther(r?.match?.label ?? null));
     }
     setFeedback(fb);
     if (fb.correct) setCorrect((c) => c + 1);
@@ -90,6 +103,7 @@ export function VocabTrainer({ object, onClose }: { object: Vocab; onClose: () =
   };
 
   const advance = () => {
+    setOther(null);
     setFeedback(null);
     setAnswer("");
     setIndex((i) => i + 1);
@@ -281,6 +295,15 @@ export function VocabTrainer({ object, onClose }: { object: Vocab; onClose: () =
                     : t("vocab.wrong", { answer: item.expected })}
                 </p>
               </div>
+              {!feedback.correct && other && (
+                <p
+                  className="text-sm text-amber-700 dark:text-amber-400"
+                  data-testid="answered-other"
+                >
+                  {t("confusion.answeredOther", { other })}
+                </p>
+              )}
+              <ConfusedWith wsId={wsId} item={{ objectId: object.id, itemId: item.itemId }} />
               <Button ref={next} className="w-full sm:w-auto" onClick={advance}>
                 {t("vocab.next")}
               </Button>
