@@ -12,6 +12,9 @@ Update this file at the end of every work session.
 
 ## In progress
 
+- Phase 7/8 follow-up: one-command installation on a PC or homeserver with managed HTTPS.
+  A private LAN client needs to trust the local issuer once. Keep the application port private.
+
 - Refocus audit and sequencing for the remaining prompts. See
   [implementation order](IMPLEMENTATION-ORDER.md) for dependencies and parallel slices.
 - Phase 21.2: startup and watcher migrate legacy learning files after a snapshot. Database

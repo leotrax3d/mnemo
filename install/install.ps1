@@ -65,6 +65,7 @@ if ($needNode) {
 } else {
   Write-Host "  - use Node.js at $nodeExe"
 }
+Write-Host "  - save a backup of existing learning data before updating Mnemo"
 Write-Host "  - run: npm install -g $Package@latest"
 if (-not $NoShortcuts) { Write-Host "  - create shortcuts: $StartMenu, $Desktop" }
 if (-not $NoLaunch) { Write-Host "  - start Mnemo and open http://127.0.0.1:4321" }
@@ -111,11 +112,39 @@ if ($usingPortable) {
 }
 
 # ---------------------------------------------------------------- mnemo
+$npmCmd = Join-Path $nodeDir "npm.cmd"
+$prefixOutput = & $npmCmd prefix -g
+if ($LASTEXITCODE -ne 0 -or -not $prefixOutput) { throw "Could not determine the npm install folder." }
+$prefix = $prefixOutput.Trim()
+$installed = Join-Path $prefix "node_modules/$Package"
+if ((Test-Path -LiteralPath $installed) -or (Test-Path -LiteralPath (Join-Path $MnemoHome "install.json"))) {
+  Write-Step "Backing up Mnemo before updating"
+  if (Test-Path -LiteralPath (Join-Path $installed "node_modules/@mnemo/server/src/cli/backup.ts")) {
+    & $nodeExe (Join-Path $installed "bin/mnemo.mjs") backup --before-update
+    if ($LASTEXITCODE -ne 0) { throw "Backup failed. Mnemo was not updated." }
+  } else {
+    # Older installs have no backup command. Run the new CLI from a separate prefix.
+    $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
+    $stage = Join-Path $tempRoot "mnemo-update-$([guid]::NewGuid())"
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    try {
+      & $npmCmd install -g --prefix $stage "$Package@latest" --no-fund --no-audit
+      if ($LASTEXITCODE -ne 0) { throw "Could not stage the backup command. Mnemo was not updated." }
+      & $nodeExe (Join-Path $stage "node_modules/$Package/bin/mnemo.mjs") backup --before-update
+      if ($LASTEXITCODE -ne 0) { throw "Backup failed. Mnemo was not updated." }
+    } finally {
+      $resolvedStage = (Resolve-Path -LiteralPath $stage).Path
+      if ((Split-Path -Parent $resolvedStage) -eq $tempRoot) {
+        Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+      }
+    }
+  }
+}
+
 Write-Step "Installing Mnemo (npm install -g $Package)"
-& (Join-Path $nodeDir "npm.cmd") install -g "$Package@latest" --no-fund --no-audit
+& $npmCmd install -g "$Package@latest" --no-fund --no-audit
 if ($LASTEXITCODE -ne 0) { throw "npm install failed (exit $LASTEXITCODE)." }
 
-$prefix = (& (Join-Path $nodeDir "npm.cmd") prefix -g).Trim()
 $mnemoCmd = Join-Path $prefix "mnemo.cmd"
 if (-not (Test-Path $mnemoCmd)) { throw "mnemo.cmd not found in $prefix." }
 

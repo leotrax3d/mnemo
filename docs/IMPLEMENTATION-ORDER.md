@@ -25,6 +25,7 @@ data model or behavior.
 
 | Work | Scope | Starts after |
 | --- | --- | --- |
+| Managed HTTPS and installers | Phase 7/8 follow-up. Homeserver uses managed TLS with a private app port. Desktop setup handles certificate creation and platform trust. Test updates, restart and fresh install | Prioritize ahead of new learning modes. Public ACME requires a valid public name or address. Private LAN clients trust the local issuer once |
 | Backups | Phase 21.3 snapshot engine, then CLI, Settings, daily and pre-update hooks, and restore verification | Snapshot engine is independent. Pre-migration hook lands before any data migration |
 | Schema migrations | Phase 21.2 registry, legacy fixtures, atomic writeback and startup backup gate | Snapshot engine for integration. Pure migration functions can begin independently |
 | Subject groups | Phase 23.1 structure, migration, server routes, sidebar, setup and terminology across REST/MCP/web | Backup and schema migration gate. Structure and sidebar contracts can be designed in parallel |

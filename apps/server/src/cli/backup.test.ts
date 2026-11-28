@@ -38,6 +38,8 @@ it("uses backup settings for CLI snapshot discovery and restores into a fresh fo
     expect(snapshot.reason).toBe("manual");
     const listed = await call(["backup", "--list"]);
     expect(JSON.parse(listed.stdout)).toEqual([snapshot]);
+    const update = await call(["backup", "--before-update"]);
+    expect(JSON.parse(update.stdout)).toMatchObject({ reason: "before-update" });
     fs.writeFileSync(content, '{"groups":["changed"]}');
 
     const restored = await call(["restore", snapshot.id, "--to", restore]);

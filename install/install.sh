@@ -75,6 +75,7 @@ if [ "$NEED_NODE" = 1 ]; then
 else
   say "  - use Node.js at $NODE_BIN"
 fi
+say "  - save a backup of existing learning data before updating Mnemo"
 say "  - run: npm install -g $PACKAGE@latest (or into $MNEMO_HOME/npm if the global folder isn't writable)"
 if [ "$SHORTCUTS" = 1 ]; then
   if [ "$PLATFORM" = darwin ]; then say "  - create ~/Applications/Mnemo.command"; else say "  - add Mnemo to your app menu (~/.local/share/applications)"; fi
@@ -130,12 +131,30 @@ PATH="$NODE_DIR:$PATH"
 export PATH
 
 # ---------------------------------------------------------------- mnemo
-step "Installing Mnemo (npm install -g $PACKAGE)"
 PREFIX=$(npm prefix -g)
 if [ ! -w "$PREFIX" ] || { [ -d "$PREFIX/lib/node_modules" ] && [ ! -w "$PREFIX/lib/node_modules" ]; }; then
   PREFIX="$MNEMO_HOME/npm"
   say "    $(npm prefix -g) isn't writable without sudo; installing into $PREFIX"
 fi
+installed="$(npm root -g --prefix "$PREFIX")/$PACKAGE"
+if [ -d "$installed" ] || [ -f "$MNEMO_HOME/install.json" ]; then
+  step "Backing up Mnemo before updating"
+  if [ -f "$installed/node_modules/@mnemo/server/src/cli/backup.ts" ]; then
+    "$NODE_BIN" "$installed/bin/mnemo.mjs" backup --before-update ||
+      die "Backup failed. Mnemo was not updated."
+  else
+    # Older installs have no backup command. Run the new CLI from a separate prefix.
+    (
+      stage=$(mktemp -d "${TMPDIR:-/tmp}/mnemo-update.XXXXXX") || exit 1
+      trap 'rm -rf "$stage"' 0
+      trap 'exit 1' HUP INT TERM
+      npm install -g --prefix "$stage" "$PACKAGE@latest" --no-fund --no-audit || exit 1
+      staged="$(npm root -g --prefix "$stage")/$PACKAGE" || exit 1
+      "$NODE_BIN" "$staged/bin/mnemo.mjs" backup --before-update
+    ) || die "Backup failed. Mnemo was not updated."
+  fi
+fi
+step "Installing Mnemo (npm install -g $PACKAGE)"
 npm install -g --prefix "$PREFIX" "$PACKAGE@latest" --no-fund --no-audit
 MNEMO_BIN="$PREFIX/bin/mnemo"
 [ -x "$MNEMO_BIN" ] || die "mnemo was not installed to $MNEMO_BIN"

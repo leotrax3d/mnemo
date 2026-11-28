@@ -148,6 +148,10 @@ Remote access: keep binding to 127.0.0.1 by default. Settings has an opt-in LAN/
 
 Packaging: `npx mnemo` / a global install starts server + web. Add a Dockerfile + compose for home servers, noting that claude/codex must be installed and logged in on that machine.
 
+Automatic npm release: a green build of current main is packaged, smoke-tested outside the repository, assigned the next stable version and published as mnemo-app@latest via GitHub Actions trusted publishing.
+
+Managed HTTPS: the supported homeserver installer starts the app with a managed HTTPS endpoint and persistent certificate state. The internal app port stays private. Automate public certificate renewal when a valid public name is available. For private LAN installations, guide the one-time trust setup on each client. Keep remote access authenticated, preserve CSRF and secure cookies, and never publish the plaintext application endpoint or bypass browser trust checks.
+
 Docs: README with screenshots and a GIF of the swipe review, user guide, ARCHITECTURE.md, and provider setup guides.
 
 Final: a Playwright smoke test of the main flow (create workspace → drop PDF → deck + mind map → review → stats) and a full `pnpm check`. Tag v0.1.0 and update STATUS.md.
@@ -175,6 +179,7 @@ Goal: a non-technical student can go from nothing to a working Mnemo in under 5 
    7. Done: show a 30-second guided tour of chat, canvas and review
 4. `mnemo doctor` CLI + a Settings → Diagnostics page: checks Node version, ports, data folder permissions, agent CLIs and login state, MCP server start, and Ollama model tool support. Each failed check comes with a fix button or exact instructions. It can export a redacted diagnostics zip for bug reports.
 5. Optional "auto-approve" mode for the agent (skip per-tool confirmations inside Mnemo's restricted toolset only), off by default with a clear warning. Never pass flags that disable the agent CLI's own safety checks globally.
+6. Managed HTTPS on desktop: the installer configures and launches the HTTPS endpoint automatically, asks only for platform trust confirmation if required, and opens the verified local URL. Re-runs reuse the same certificates, updates back up data before replacement, and uninstall removes only Mnemo-managed trust entries. No proxy or certificate file editing is part of normal installation.
 
 Tests: installer scripts in CI on Windows/macOS/Ubuntu runners (fresh VM: install → `mnemo doctor` green → uninstall), and a Playwright run of the wizard with mocked detection.
 Checklist: fresh Windows machine → one command or one installer → wizard → first deck created. Update docs/INSTALL.md and STATUS.md.
