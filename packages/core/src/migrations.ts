@@ -90,20 +90,24 @@ function extensionIssues(issues: readonly Issue[], parent: readonly PropertyKey[
 /** Validate the known fields with the same strict schemas as the API. Extra disk fields stay
  * in the original document, outside the API payload, so they can survive a write. */
 function parseKnownFields<T>(schema: z.ZodType<T>, document: FileDocument): T {
-  const { schemaVersion: _version, ...known } = document;
+  const known = Object.fromEntries(
+    Object.entries(document).filter(([key]) => key !== "schemaVersion"),
+  );
   const first = schema.safeParse(known);
   if (first.success) return first.data;
   const extensions = extensionIssues(first.error.issues);
   if (!extensions.length) throw new ValidationError(formatZodError(first.error));
   const projected = structuredClone(known);
   for (const { path, keys } of extensions) {
-    let parent: unknown = projected;
-    for (const part of path) {
-      if (parent === null || typeof parent !== "object" || !Object.hasOwn(parent, part)) break;
-      parent = (parent as Record<PropertyKey, unknown>)[part];
-    }
+    const parent = path.reduce<unknown>(
+      (value, key) =>
+        value && typeof value === "object" && Object.hasOwn(value, key)
+          ? (value as Record<PropertyKey, unknown>)[key]
+          : undefined,
+      projected,
+    );
     if (parent && typeof parent === "object") {
-      for (const key of keys) delete (parent as Record<string, unknown>)[key];
+      for (const key of keys) Reflect.deleteProperty(parent, key);
     }
   }
   const parsed = schema.safeParse(projected);
