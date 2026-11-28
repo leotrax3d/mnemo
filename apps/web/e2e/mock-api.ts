@@ -380,6 +380,7 @@ export async function mockApi(
     });
     if (path === "/workspaces") return json([WS]);
     if (path === "/providers") return json(PROVIDERS);
+    if (path === "/plugins" && method === "GET") return json([]);
     if (path === "/palette") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const items = deck.cards
