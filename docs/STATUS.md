@@ -12,6 +12,10 @@ Update this file at the end of every work session.
 
 ## In progress
 
+- Refocus audit and sequencing for the remaining prompts. See
+  [implementation order](IMPLEMENTATION-ORDER.md) for dependencies and parallel slices.
+- First parallel slices: Phase 21 backup engine and community files, and Phase 22 visual palette.
+
 ## Next
 - Phase 0: scaffold
 - Phase 2b (agent guidance: skills, MCP prompts/resources, lint, evals) comes right after the MCP server
