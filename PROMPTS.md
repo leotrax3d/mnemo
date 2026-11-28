@@ -332,6 +332,144 @@ Checklist per the Learning-modes rules, planner unit-tested, a daily-mix Playwri
 
 ---
 
+## Phase 21: Hardening, safety nets & community
+
+```
+Read CLAUDE.md, docs/DESIGN.md and docs/STATUS.md. This phase makes Mnemo trustworthy for real students. Parts 1–6 are cross-cutting: once built, add them as permanent rules to CLAUDE.md so every later change respects them.
+
+1. Usage limits & cost awareness
+   - Show an estimated cost before heavy jobs (e.g. "PDF → deck: ~40k tokens") using token counts of the extracted source plus skill/tool overhead.
+   - Add a job queue for agent tasks with pause/resume. When a provider reports a usage/rate limit (detect from CLI/API errors), mark the job "waiting for limit", show when it can resume, and retry automatically.
+   - Provider routing: let cheap tasks (lint follow-ups, tutor hints, mnemonic suggestions, classification) use a configurable secondary provider (e.g. Ollama), with heavy creation on the primary. Make this configurable per task type in Settings.
+   - Show a usage page with tokens per workspace, provider and task type (stored locally).
+
+2. Schema versioning & migrations
+   - Every object file, workspace.json and the DB carry `schemaVersion`.
+   - Add a migration registry in packages/core: pure, tested functions vN → vN+1. Files are migrated lazily on read and written back atomically, and the DB is migrated at startup.
+   - Back up before migrating (see 3). Never drop unknown fields (forward compatibility).
+   - CI test: fixtures from every past schema version must load and migrate.
+
+3. Backups
+   - Automatic snapshots of the data root (objects + DB via the SQLite backup API) daily and before every update or migration, with rotation (7 daily, 4 weekly, configurable) and the location configurable.
+   - Settings → Backups lists snapshots with a one-click restore (restore into a new folder first, then swap), plus manual "Back up now".
+   - `mnemo backup` / `mnemo restore` CLI.
+
+4. Undo & history
+   - Every mutation (UI or MCP) is recorded as an operation with a before/after patch, grouped per agent turn or user action.
+   - Global undo/redo (Ctrl+Z / Ctrl+Shift+Z, plus a toast "Undo" after agent changes). Each object has a history panel to see and restore previous versions.
+   - History is retained with limits (e.g. 30 days / 500 ops per object) and compacted.
+
+5. Review mode for AI changes
+   - Changes above a threshold (e.g. > 10 items modified, any deletion, or edits to user-written content) arrive as a proposal: a diff view (added green, removed red, changed side by side) with "Accept all / Accept selected / Reject".
+   - The agent gets the outcome back (accepted ids) via the tool result.
+   - The threshold is configurable, with an "auto-accept" setting consistent with Phase 8.
+
+6. Performance
+   - Virtualize all long lists and grids (TanStack Virtual). Paginate the API. Use incremental FTS indexing.
+   - Load-test fixtures: a 10,000-card deck, a 50,000-card Anki import, and a mind map with 500 nodes. Budgets: list scroll at 60 fps, opening a 10k deck < 500 ms, review next card < 50 ms, import 50k < 60 s. Add a `pnpm bench` script and record results in docs/PERFORMANCE.md.
+
+7. German UI
+   - Complete German translation via the i18n layer (de + en). Pick the language from the system with a switch in Settings and the setup wizard.
+   - Skills and system prompts answer in the user's chosen content language, independent of the UI language.
+   - CI check for missing translation keys.
+
+8. Copyright-safe sharing
+   - In Phase 14 sharing, exclude original source files and extracted text by default. Only the user's learning objects are shared, with source references reduced to title/page.
+   - Including sources requires an explicit checkbox with a short note that the user must have the rights to share them.
+
+9. Accessibility extras
+   - Settings: text size (90–150%), optional dyslexia-friendly font (OpenDyslexic, self-hosted), increased line spacing, reduced motion, high-contrast theme.
+   - Run an axe-core audit in Playwright for every main screen with zero serious violations.
+
+10. Community & project basics
+    - .github/ISSUE_TEMPLATE (bug, feature, new learning mode), PULL_REQUEST_TEMPLATE, SECURITY.md (private reporting), CODE_OF_CONDUCT.md, CHANGELOG.md (Keep a Changelog) and semantic versioning with release notes generated from conventional commits.
+    - Public roadmap in docs/ROADMAP.md, derived from STATUS.md.
+    - README with a demo GIF of the swipe review and a short video script in docs/.
+
+11. Local crash reports (no telemetry)
+    - Catch server and UI errors into a local log (rotated). Settings → Diagnostics shows recent errors with stack traces.
+    - "Create bug report" builds a redacted zip (logs, `mnemo doctor` output, versions, no learning content or keys unless the user ticks them) and opens a prefilled GitHub issue page. Nothing is ever sent automatically.
+
+12. Name & trademark check (manual task for the maintainer)
+    - Create docs/NAMING.md with a checklist: GitHub org/repo, npm package, domain, app stores, EUIPO/DPMA trademark search, and existing apps named "Mnemo" in the education space. Record the results and add a "Needs you" item in STATUS.md, because this must be done by a human before the public release.
+
+13. MVP definition & scope guard
+    - In docs/STATUS.md define the MVP explicitly as Phases 0–4 + 2b + Phase 8 (installer + wizard) + parts 2–5 of this phase. Everything else is post-MVP.
+    - Add a "Dogfooding" section where the maintainer logs real usage pain points, and prioritize the next phase from that list rather than strictly in order.
+
+Checklist: every part has tests where applicable, the new rules for parts 1–6 are added to CLAUDE.md, the German UI is complete, the axe audit passes, `pnpm bench` results are recorded, and STATUS.md is updated (MVP + Needs you).
+```
+
+---
+
+## Phase 22: Color, visual styles & motion
+
+Run this as soon as Phase 4 (renderers) exists. Later phases then build on it automatically.
+
+```
+Read CLAUDE.md, docs/DESIGN.md (especially "Avoid the AI look", "Color system", "Visual styles for diagrams and maps" and "Motion") and docs/STATUS.md. The design direction changed: the app must become clearly more colorful and much more animated, with no status dots anywhere. The PNG mockups in docs/mockups still show dots and a mostly grey look; DESIGN.md wins.
+
+1. Remove every status dot in the UI (provider/model picker, workspace list, session list, anything else). Replace with words/icons per DESIGN.md. Add a lint rule or test that fails on new "dot" indicators (e.g. a search for small round colored spans in components).
+2. Palette: implement packages/core/palette.ts with the 12 hues × tokens (fill, fillStrong, border, text, ink) for light and dark, as CSS variables and Tailwind utilities. Add an automated contrast test (text on fill ≥ 4.5:1, ink on canvas ≥ 3:1) for every hue in both themes.
+3. Workspace color + icon: picker (swatches + lucide icon search) in the create dialog and settings. Show it as an icon tile in the sidebar, a tinted header band and the default hue for new objects. Migrate existing workspaces (schema version bump + migration).
+4. Styles: implement packages/core/styles.ts (edge line/weight/ends/shape/animated, node shape/fill/emphasis/icon, layout presets, themes clean/bold/sketch/blueprint with rough.js for sketch). Extend all relevant schemas with optional `color` and `style`. Build a small style toolbar and a swatch popover so users can override any element.
+5. Agent side: update MCP tool schemas (enums only), skills (color and line semantics: same hue for related items, ≤ 5 hues per object, arrows = cause/sequence, dashed = weak/optional, dotted = example, bold = core), lint rules (too many hues, invalid combos, missing arrows in causal chains) and add eval cases that check color/style usage.
+6. Renderers: apply hues and styles to deck cards (hue band / tinted badge, tinted review card), mind maps (hue per branch), diagrams, causal chains, knowledge map, animation scenes and stats (heatmap in the workspace hue).
+7. Motion: implement every item under "Motion" in DESIGN.md: the thinking state with a live step label (the agent emits short progress notes via a `report_progress` MCP tool or provider events), streaming build-up (objects render progressively while tool calls stream, using skeletons sized to expected counts), staggered card entry, mind-map nodes growing along self-drawing edges, update glow/flash, the lint-fix flip, animated tool-call chips, the shared-element transition from chip to object, review spring physics with color wash, the session-end ring + check, and count-up numbers. Centralize durations/easings in one motion tokens file. Implement reduced-motion fallbacks and the performance rules (transform/opacity only, stagger cap).
+8. Update /dev/gallery to show every hue, every style theme and every animation (with a "replay" button), in light and dark mode.
+9. Re-render the mockups: update docs/mockups to the new look (regenerate screenshots from the gallery/app via Playwright) so docs and app agree again.
+
+Checklist: no dots anywhere, contrast tests green, gallery shows all hues/styles/animations, generation feels live (objects build up while the AI works), 60 fps on a throttled mobile profile in Playwright, reduced motion verified, mockups updated, STATUS.md updated.
+```
+
+---
+
+## Phase 23: Refocus: a Claude-like learning chat, subject groups, co-learning
+
+This prompt corrects the product's focus. Run it as early as possible (ideally right after Phase 4, together with Phase 22). If earlier phases are already built, it refactors them.
+
+```
+Read CLAUDE.md (the new intro "The core idea", "Data on disk" and "Co-learning"), docs/DESIGN.md and docs/STATUS.md. Mnemo is a Claude-like chat built for learning: the chat is the center, visualization is the main feature, and the user learns TOGETHER with the agent by editing the same objects. Subjects are organized in user-created groups. Audit what exists against this, list the deviations, then fix them in this order:
+
+1. Subject groups (replaces "workspaces")
+   - Data model: structure.json (groups → subjects, nested groups allowed, any order) + subjects/<slug>/, with a migration from workspaces/ (schema bump, backup first).
+   - Nothing predefined: the first-run wizard only offers to create the first group and subject.
+   - Sidebar like Claude's: collapsible groups with subjects underneath (icon tile in the subject color, no dots), drag & drop to reorder or move subjects between groups, rename inline, and "New chat" per subject. Recent chats of the selected subject sit below.
+   - Rename "workspace" to "subject" everywhere in code, API, MCP and UI.
+
+2. Chat experience like Claude
+   - The chat is the primary view: a centered conversation column when no object is open. It narrows to the left panel when the canvas opens (resizable, the canvas can be closed).
+   - Composer: multiline, attachments, paste images, a slash-menu for actions (/cards, /mindmap, /diagram, /quiz, /explain…), a model picker in words, stop button, and edit & resend of the last user message.
+   - Messages: assistant text as clean Markdown with KaTeX, and objects referenced as rich preview cards in the message (a thumbnail of the mind map/diagram/deck, title, counts). Clicking one opens it in the canvas. While the agent works on an object, the card shows live progress, and the canvas opens automatically on first creation.
+   - Conversation features: per-subject chat history, search, rename, pin, branch from a message ("try another explanation").
+
+3. Full editors for every object (the user must be able to change everything)
+   - Deck/vocab: inline edit, reorder, add/delete, bulk select, color/tag, and undo.
+   - Mind map: add child/sibling by keyboard (Tab/Enter), drag to re-parent, rename inline, collapse, recolor/restyle branches, and free-form node notes.
+   - Diagram (new `diagram` type): a canvas editor built on @xyflow/react: add/move/resize nodes, draw edges by dragging from handles, edge style toolbar (solid/dashed/dotted, arrows, weight, curved/straight/elbow), groups, align/distribute, snap to grid, lasso select, copy/paste. The agent can create one via `create_diagram` and both sides edit it.
+   - Sheet, quiz, timeline, compare matrix, animation: inline editing for every field and drag reorder.
+   - Every edit goes through the shared operation path, so it is undoable and attributed.
+
+4. Co-learning
+   - Implement the shared operation path, ops log and live WebSocket broadcast exactly as in CLAUDE.md "Co-learning".
+   - Selection model across all editors (nodes, edges, cards, text ranges, lasso). A selection chip in the composer with quick actions (Explain, Expand, Quiz me on this, Make cards, Simplify) sends MCP prompts with the selection.
+   - A context block per agent turn (focus + selection + summary of user changes, ≤ 300 tokens).
+   - MCP tools get_focus, get_user_changes, comment_on, highlight and propose_changes. Agent comments appear as small pinned notes on elements, and highlight pulses the elements while the agent explains them in chat.
+   - `lastAuthor` per item, so the agent proposes changes to user-authored items instead of overwriting them.
+   - Skills for co-learning patterns: "build it together" (the agent creates a skeleton, the user completes it, the agent checks via get_user_changes and gives feedback), "explain my selection", "fix my diagram", "turn my edits into cards".
+   - Eval cases: the user moves a node, then asks "is this right?"; the user rewrites a card, and the agent must not revert it; the user selects 3 nodes and says "explain".
+
+5. Learning modes and review become tools inside the conversation
+   - The agent can start a review, quiz or any learning mode from the chat ("let's test this now"). It runs in the canvas, and results flow back into the chat as a short summary the agent can react to.
+   - The dedicated Review/Stats screens stay, but they're secondary.
+
+6. Update docs/DESIGN.md (layout, sidebar, chat, editors, selection UI) and regenerate docs/mockups for: the sidebar with groups, chat + open mind map with a selection chip, the diagram editor with the edge style toolbar, and an agent comment pinned on a node.
+
+Checklist: no "workspace" left in code/UI, migration tested, every object type fully editable with undo, co-learning evals pass, the chat feels like Claude's (streaming, editing, branching, rich object cards), mockups regenerated, STATUS.md updated.
+```
+
+---
+
 ## Useful follow-up prompts
 
 - `Audit the codebase against CLAUDE.md and docs/DESIGN.md. List deviations first, then fix them one by one.`

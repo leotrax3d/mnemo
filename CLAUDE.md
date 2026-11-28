@@ -1,6 +1,16 @@
 # Mnemo: AI learning harness
 
-Mnemo is an open-source (MIT), self-hosted learning app that puts a purpose-built learning UI on top of AI agents the user already has: Claude Code, Codex and Ollama, with optional API keys. The AI never draws UI. It creates and edits **compact, schema-validated learning objects** through MCP tools. Mnemo renders them as persistent, editable learning tools: flashcards with spaced repetition, vocabulary trainer, mind maps, study sheets, quizzes and step animations.
+Mnemo is an open-source (MIT), self-hosted **chat interface built for learning**, the way Claude's app is built for general work. It runs on top of AI agents the user already has (Claude Code, Codex, Ollama, optional API keys).
+
+**The core idea, in priority order:**
+1. **A Claude-like chat is the center of the app.** You talk to a learning agent. The chat is on the left, and the canvas on the right shows what you're working on together.
+2. **Much better visualization than a normal chat.** Instead of walls of text, the agent produces real, rich objects: mind maps, diagrams, flashcards, timelines, tables, animations. They render beautifully in the canvas.
+3. **Learning together with the agent (co-learning).** Both the user and the agent edit the *same* objects. The user can move a mind-map node, rewrite a card, draw an arrow in a diagram, or select something and ask about it, and the agent sees those changes and that selection and responds to them. The agent's edits appear live and the user can correct them immediately. Every object is fully editable by hand, never read-only output.
+4. **Organized by subject groups** the user creates freely (e.g. "Sciences" → "Biology" → chats, objects, sources and progress per subject).
+
+Spaced repetition, review and the many learning modes are tools the agent and the user use *inside* this conversation. They are not a separate app next to the chat.
+
+The AI never draws UI. It creates and edits **compact, schema-validated learning objects** through MCP tools, and Mnemo renders and edits them.
 
 Read `docs/DESIGN.md` before touching any UI. Read `docs/STATUS.md` at the start of every session to see what is done, and update it at the end.
 
@@ -75,12 +85,16 @@ type AgentEvent =
 ```
 <dataRoot>/
   mnemo.db                    review log, FSRS state, stats, FTS5 index, session index
-  workspaces/<slug>/
-    workspace.json            { id, name, color, createdAt }
+  structure.json              user-defined tree: groups → subjects (any names, any order; nested groups allowed)
+  subjects/<slug>/
+    subject.json              { id, groupId, name, color, icon, createdAt }
     sources/<id>/             original file + extracted.md + chunks.json
     objects/<id>.json         one learning object per file (pretty JSON, stable key order)
-    chats/<sessionId>.jsonl   transcript
+    chats/<sessionId>.jsonl   transcript (incl. references to objects created/edited in each turn)
+    ops/<objectId>.jsonl      operation log per object (author: user | agent, timestamp, patch), used for co-learning, undo and history
 ```
+
+There are **no predefined subjects or groups.** The user creates the whole structure (the setup wizard offers to create the first group and subject, but nothing is prefilled). A subject is the unit for chats, objects, sources, agent working directory and stats. In code, call the unit `subject` (not "workspace").
 
 Files are the source of truth for content. The DB can be rebuilt from files, except review history. Watch files for external edits (Syncthing/Nextcloud sync, manual edits) and push changes to the UI. Write files atomically (temp + rename).
 
@@ -95,7 +109,10 @@ Common fields: `{ id, type, title, tags[], sourceRefs[], createdAt, updatedAt }`
 | `mindmap` | `{ root: { id, label, note?, children[] } }` |
 | `sheet` | `{ sections[]: { id, heading, markdown } }`, Markdown with callouts, KaTeX, mermaid |
 | `quiz` | `questions[]: { id, kind: single\|multi\|truefalse\|short, prompt, options?, answer, explanation }` |
+| `diagram` | `{ layout: free\|flow\|tree\|cycle\|layers, nodes[]: { id, label, note?, x?, y?, shape?, color?, icon? }, edges[]: { id, from, to, label?, style? }, groups[]?: { id, label, nodeIds[], color? } }`, the general-purpose visual: processes, cycles, structures, comparisons. User-editable on a canvas. |
 | `animation` | `{ kind: steps\|timeline\|process, steps[]: { id, title, text, scene? } }`. `scene` is declarative: shapes, labels, arrows, positions, highlight |
+
+Every object and visual sub-element (card, branch, node, shape, edge) accepts optional `color` (palette name from `packages/core/palette.ts`) and `style` (from `packages/core/styles.ts`, see docs/DESIGN.md "Color system" and "Visual styles"). The agent picks only from these sets and never sends hex values or CSS.
 
 Deck cards and vocab entries are FSRS items, and vocab is trainable in both directions.
 
@@ -103,7 +120,22 @@ Deck cards and vocab entries are FSRS items, and vocab is trainable in both dire
 
 Descriptions must be ≤ 40 words. Results stay compact (`{ ok, id, count }`) and never echo whole objects. Keep a script that reports total tool-definition tokens.
 
-`list_objects`, `get_object(id, fields?)`, `create_deck`, `create_vocab`, `create_mindmap`, `create_sheet`, `create_quiz`, `create_animation`, `add_items`, `update_items`, `remove_items`, `update_mindmap_node`, `list_sources`, `get_source(sourceId, chunk?)`, `get_weak_items(limit)`, `search(query)`.
+`list_objects`, `get_object(id, fields?)`, `create_deck`, `create_vocab`, `create_mindmap`, `create_diagram`, `create_sheet`, `create_quiz`, `create_animation`, `add_items`, `update_items`, `remove_items`, `update_mindmap_node`, `list_sources`, `get_source(sourceId, chunk?)`, `get_weak_items(limit)`, `search(query)`, plus the co-learning tools below.
+
+## Co-learning (user and agent edit the same objects)
+
+This is the core of Mnemo, so treat it as a first-class architecture concern, not a feature.
+
+- **One edit path for both:** every change by the user (UI) or the agent (MCP) is an operation `{ objectId, author: "user"|"agent", turnId?, patch, ts }` applied by the same server function, written to `ops/<objectId>.jsonl` and broadcast over WebSocket. The UI shows agent edits live, item by item, as they stream.
+- **The agent knows what the user did.** Before each agent turn, the server attaches a compact **context block** to the message:
+  - `focus`: the object open in the canvas, and the user's current **selection** (node ids, card ids, text range, or a lasso of diagram elements)
+  - `userChanges`: a short summary of the user's edits since the agent's last turn (e.g. "moved node 'ATP synthase' under 'Respiratory chain'; rewrote card c7 back; added edge glycolysis→pyruvate")
+  This stays small (≤ ~300 tokens). Details are available via tools.
+- **Co-learning MCP tools:** `get_focus()` (open object + selection), `get_user_changes(objectId, since?)` (ops by the user since the last agent turn), `comment_on(objectId, itemId, text)` (the agent leaves a short note pinned to an element, e.g. "this arrow should point the other way. Why?"), `highlight(objectId, itemIds[], color?)` (temporarily point at elements while explaining), `propose_changes(objectId, ops[])` (changes shown as a diff for the user to accept, see Phase 21).
+- **Respect the user's work:** the agent must not silently overwrite items the user edited. Items carry `lastAuthor`. If the agent wants to change a user-authored item, it uses `propose_changes` or asks in chat. Skills teach this explicitly.
+- **Selection-driven chat:** with something selected, the composer shows a chip ("3 nodes selected") and quick actions (Explain, Expand, Quiz me on this, Make cards, Simplify). These send an MCP prompt with the selection as argument.
+- **Learning through editing:** the agent can deliberately hand work to the user ("Here's the skeleton of the diagram, connect the stages yourself"), then check the user's edits via `get_user_changes` and give feedback with `comment_on`/`highlight`. This is a core teaching pattern, so add skills for it.
+- **Attribution in the UI:** a subtle "edited by you / by Mnemo" marker per item (on hover), and the history panel shows who changed what.
 
 ## Agent guidance (skills, prompts, resources)
 
@@ -117,6 +149,17 @@ Tool quality depends on the agent knowing *when* and *how* to call tools without
 - **`lint_object`** runs after every create/add and returns ≤ 5 findings so the agent self-corrects in the same turn.
 - **Evals** in `/evals` measure tool correctness, retries, tokens and lint score per provider/model. Run them after any change to tools or skills and compare against the baseline report.
 - Every new object type (core or plugin) must ship a skill, gold examples, lint rules and at least two eval cases.
+
+## Provider compliance (must hold for every release)
+
+Based on Anthropic's "Legal and compliance" page for Claude Code. Re-check it before each release, because it changed several times in 2026. The same applies to OpenAI's terms for Codex.
+
+- Mnemo **never** offers a Claude.ai/ChatGPT login, never reads, copies, stores or forwards OAuth/session tokens or credential files, and never calls the Anthropic API with subscription credentials.
+- Mnemo uses the **unmodified, user-installed** `claude` / `codex` binary. It does not bundle, patch or wrap it, and does not disable or restrict any of its built-in sign-in methods. The user signs in through the CLI's own flow, in their own terminal.
+- Mnemo doesn't pay for, resell or route usage. Each user uses their own subscription or API key, billed to them.
+- Hosted/multi-user setups (Docker on a server shared by several people) must use **per-user API keys**, never one person's subscription. Document this clearly.
+- Naming: plain-text "works with Claude Code / Codex" only. No Anthropic/OpenAI logos, no "Claude" in Mnemo's name, logo or feature names, nothing implying endorsement or partnership.
+- The app and README state that programmatic use (`claude -p`) may count against a separate, capped usage pool of the user's plan, and that users are responsible for complying with their provider's terms.
 
 ## Security
 

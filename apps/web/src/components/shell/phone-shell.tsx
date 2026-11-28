@@ -18,6 +18,7 @@ import { WorkspaceList } from "@/components/shell/sidebar";
 import { ReviewScreen } from "@/components/review/review-screen";
 import { StatsPage } from "@/components/stats/stats-page";
 import { ThemeMenu } from "@/components/theme-menu";
+import { PluginObjectsButton } from "@/components/settings/plugins";
 import { Button } from "@/components/ui/button";
 import { NewWorkspaceDialog } from "@/components/workspace-dialog";
 import { useActiveWorkspace, useObjects } from "@/hooks/use-data";
@@ -134,6 +135,7 @@ function LibraryScreen() {
             {t("library.objects", { workspace: workspace.name })}
           </h2>
           <ConfusionSuggestions wsId={workspace.id} />
+          <PluginObjectsButton workspace={workspace.id} />
           <Button
             variant="outline"
             className="h-11 w-full justify-start text-muted-foreground"

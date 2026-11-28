@@ -11,6 +11,7 @@ export default defineConfig({
   testMatch: "**/*.smoke.ts",
   reporter: process.env.CI ? "github" : "list",
   timeout: 90_000,
+  workers: 1, // The smoke tests share one server and setup state.
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: "retain-on-failure",

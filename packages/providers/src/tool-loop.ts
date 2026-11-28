@@ -23,6 +23,7 @@ export interface ToolDefinition {
 
 export interface ToolHost {
   definitions: ToolDefinition[];
+  discover?(): Promise<ToolDefinition[]>;
   call(name: string, args: unknown): Promise<{ ok: boolean; text: string }>;
 }
 
@@ -126,6 +127,7 @@ export class ToolLoopSession implements AgentSession {
   async #run(system: string, abort: AbortController, out: EventQueue<AgentEvent>): Promise<void> {
     const usage = { input: 0, output: 0 };
     try {
+      const tools = [...this.#tools.definitions, ...((await this.#tools.discover?.()) ?? [])];
       for (let turn = 0; turn < MAX_TOOL_TURNS; turn++) {
         let text = "";
         let raw: unknown;
@@ -134,7 +136,7 @@ export class ToolLoopSession implements AgentSession {
           model: this.#model,
           system,
           messages: this.#messages,
-          tools: this.#tools.definitions,
+          tools,
           signal: abort.signal,
         })) {
           if (abort.signal.aborted) break;

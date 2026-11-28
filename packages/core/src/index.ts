@@ -18,3 +18,4 @@ export * from "./sources.js";
 export * from "./stable-json.js";
 export * from "./study.js";
 export * from "./text.js";
+export * from "./plugins.js";

@@ -11,6 +11,7 @@ import {
   type RemoteRuntime,
 } from "./remote/auth.js";
 import { RemoteStore } from "./remote/settings.js";
+import { registerPluginRoutes } from "./plugin-routes.js";
 import { registerRoutes } from "./routes.js";
 import { registerSetupRoutes, type SetupOptions } from "./setup/routes.js";
 import { serveWeb } from "./static.js";
@@ -72,6 +73,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     (api, _opts, done) => {
       registerAuthRoutes(api, auth, runtime);
       registerRoutes(api, opts.ctx);
+      registerPluginRoutes(api, opts.ctx);
       registerSetupRoutes(api, opts.ctx, {
         homeDir: path.join(opts.ctx.dataRoot, ".mnemo-home"),
         dataRootFromEnv: false,

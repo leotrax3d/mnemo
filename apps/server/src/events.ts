@@ -1,7 +1,17 @@
 import type { ChangeEvent, ChatEvent, IngestJobEvent } from "@mnemo/core";
 
 /** Everything pushed to `/api/events`: file/object changes, live chat turns and ingest jobs. */
-export type ServerEvent = ChangeEvent | ChatEvent | IngestJobEvent;
+export type ServerEvent =
+  | ChangeEvent
+  | ChatEvent
+  | IngestJobEvent
+  | {
+      kind: "plugin.event";
+      workspaceId: string;
+      plugin: string;
+      name: string;
+      data: unknown;
+    };
 export type Listener = (event: ServerEvent) => void;
 
 /** Tiny typed pub/sub for change events. Listener errors never break the emitter. */

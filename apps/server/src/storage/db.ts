@@ -137,6 +137,23 @@ const MIGRATIONS: string[] = [
     tokenize = 'unicode61 remove_diacritics 2'
   );
   `,
+  // 7: plugin-owned objects, permission decisions and FSRS state.
+  `
+  CREATE TABLE plugin_permissions (
+    name TEXT NOT NULL, fingerprint TEXT NOT NULL, allowed INTEGER NOT NULL,
+    PRIMARY KEY (name, fingerprint)
+  );
+  CREATE TABLE plugin_objects (
+    workspace_id TEXT NOT NULL, plugin TEXT NOT NULL, id TEXT NOT NULL,
+    title TEXT NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, plugin, id)
+  );
+  CREATE TABLE plugin_reviews (
+    workspace_id TEXT NOT NULL, plugin TEXT NOT NULL, object_id TEXT NOT NULL,
+    item_id TEXT NOT NULL, state TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, plugin, object_id, item_id)
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -1,3 +1,4 @@
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import type {
   ItemsResult,
   LearningObject,
@@ -14,6 +15,8 @@ import type {
 /** What the MCP tools need from Mnemo, scoped to one workspace. */
 export interface MnemoApi {
   workspace(): Promise<WorkspaceDto>;
+  pluginTools?(): Promise<Tool[]>;
+  callPluginTool?(name: string, args: unknown): Promise<unknown>;
   listObjects(type?: ObjectType): Promise<ObjectSummary[]>;
   getObject(id: string): Promise<LearningObject>;
   createObject(body: Record<string, unknown>): Promise<LearningObject>;
@@ -100,6 +103,18 @@ export class HttpApi implements MnemoApi {
 
   async #obj(id: string, path = ""): Promise<string> {
     return this.#ws(`/objects/${encodeURIComponent(id)}${path}`);
+  }
+
+  pluginTools() {
+    return this.request<Tool[]>("GET", "/plugins/tools");
+  }
+
+  async callPluginTool(name: string, args: unknown) {
+    return this.request<unknown>(
+      "POST",
+      await this.#ws(`/plugins/tools/${encodeURIComponent(name)}`),
+      args,
+    );
   }
 
   async workspace() {

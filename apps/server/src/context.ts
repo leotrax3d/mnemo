@@ -4,6 +4,7 @@ import path from "node:path";
 import { AgentService, type ProvidersFactory } from "./agents/service.js";
 import { EventBus } from "./events.js";
 import { IngestService, type IngestServiceOptions } from "./ingest/service.js";
+import { Plugins } from "./plugins.js";
 import { ReviewService } from "./reviews.js";
 import { openDb, type Db } from "./storage/db.js";
 import { SessionIndex } from "./storage/sessions.js";
@@ -39,6 +40,9 @@ export interface AppContext {
   sessions: SessionIndex;
   agents: AgentService;
   ingest: IngestService;
+  plugins: Plugins;
+  now: () => Date;
+  scheduler: ReturnType<typeof createScheduler>;
   loadReport: LoadReport;
   close(): Promise<void>;
 }
@@ -49,15 +53,18 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
   const dataRoot = path.resolve(opts.dataRoot);
   const db = openDb(path.join(dataRoot, DB_FILE));
   const bus = new EventBus();
+  const plugins = new Plugins(db, bus);
+  await plugins.load(dataRoot);
   const now = opts.now ?? (() => new Date());
   const store = new Store({ dataRoot, db, bus, now });
   const loadReport = store.load();
+  const scheduler = createScheduler(opts.scheduler);
   const reviews = new ReviewService({
     db,
     store,
     bus,
     now,
-    scheduler: createScheduler(opts.scheduler),
+    scheduler,
     ...(opts.scheduler ? { schedulerOptions: opts.scheduler } : {}),
   });
   const study = new StudyService({ db, store, reviews, bus, now });
@@ -100,6 +107,9 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     sessions,
     agents,
     ingest,
+    plugins,
+    now,
+    scheduler,
     loadReport,
     async close() {
       await ingest.close();

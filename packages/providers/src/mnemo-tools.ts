@@ -49,6 +49,14 @@ export function createMnemoToolHost(opts: {
       description: t.description ?? "",
       inputSchema: t.inputSchema as Record<string, unknown>,
     })),
+    async discover() {
+      const tools = await api.pluginTools().catch(() => []);
+      return tools.map((tool) => ({
+        name: tool.name,
+        description: tool.description ?? "",
+        inputSchema: tool.inputSchema as Record<string, unknown>,
+      }));
+    },
     async call(name, args) {
       const res = await callTool(ctx, name, args);
       const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("\n");

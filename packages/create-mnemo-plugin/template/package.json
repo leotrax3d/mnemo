@@ -1,0 +1,20 @@
+{
+  "name": "my-mnemo-plugin",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "mnemo.plugin.json",
+    "dist/plugin.cjs"
+  ],
+  "scripts": {
+    "build": "esbuild src/plugin.ts --bundle --platform=neutral --format=cjs --target=es2022 --outfile=dist/plugin.cjs",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1",
+    "typescript": "~6.0.3",
+    "zod": "^4.6.7"
+  }
+}

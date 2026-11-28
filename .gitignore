@@ -32,3 +32,4 @@ Thumbs.db
 # Claude Code local state
 .claude/settings.local.json
 .claude/worktrees/
+/packages/create-mnemo-plugin/api.ts

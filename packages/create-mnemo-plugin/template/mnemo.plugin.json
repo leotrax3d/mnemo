@@ -1,0 +1,6 @@
+{
+  "name": "my-mnemo-plugin",
+  "version": "1.0.0",
+  "mnemoApi": "1.0.0",
+  "permissions": []
+}

@@ -4,7 +4,7 @@ import { qk, queryClient } from "@/lib/api";
 import { useChatLive } from "@/stores/chat-live";
 import { useIngest } from "@/stores/ingest";
 
-type ServerEvent = ChangeEvent | ChatEvent | IngestJobEvent;
+type ServerEvent = ChangeEvent | ChatEvent | IngestJobEvent | { kind: "plugin.event" };
 
 /** Routes one `/api/events` message into the query cache and the live chat store. */
 export function handleServerEvent(e: ServerEvent): void {
@@ -53,6 +53,9 @@ export function handleServerEvent(e: ServerEvent): void {
       break;
     case "ingest.job":
       useIngest.getState().upsert(e.job);
+      break;
+    case "plugin.event":
+      void queryClient.invalidateQueries({ queryKey: ["plugins"] });
       break;
     default:
       break;

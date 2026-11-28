@@ -99,7 +99,15 @@ export async function callTool(
   args: unknown,
 ): Promise<CallToolResult> {
   const def = TOOLS.find((t) => t.name === name);
-  if (!def) return errorResult(`unknown tool "${name}"`);
+  if (!def) {
+    if (!name.startsWith("plugin_") || !ctx.api.callPluginTool)
+      return errorResult(`unknown tool "${name}"`);
+    try {
+      return okResult(await ctx.api.callPluginTool(name, args ?? {}));
+    } catch (error) {
+      return errorResult((error as Error).message);
+    }
+  }
   const parsed = def.input.safeParse(args ?? {});
   if (!parsed.success) return errorResult(withExample(formatZodError(parsed.error), def.type));
   const types = ctx.types ?? new Map<string, ObjectType>();
@@ -139,7 +147,9 @@ export function createMnemoServer(opts: MnemoServerOptions): Server {
     types: new Map<string, ObjectType>(),
   };
 
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listToolDefinitions() }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [...listToolDefinitions(), ...((await opts.api.pluginTools?.().catch(() => [])) ?? [])],
+  }));
   server.setRequestHandler(CallToolRequestSchema, (req) =>
     callTool(ctx, req.params.name, req.params.arguments),
   );

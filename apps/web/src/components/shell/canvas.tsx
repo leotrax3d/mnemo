@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { QualityBadge } from "@/components/quality-badge";
 import { ObjectView } from "@/components/renderers/object-view";
 import { RendererError, RendererSkeleton } from "@/components/renderers/states";
+import { PluginObjectsButton } from "@/components/settings/plugins";
 import { Button } from "@/components/ui/button";
 import { useActiveWorkspace, useObject, useObjects } from "@/hooks/use-data";
 import { useRestEnv } from "@/hooks/use-rest-env";
@@ -86,6 +87,11 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
             );
           })}
         </div>
+        {wsId && (
+          <div className="mb-2">
+            <PluginObjectsButton workspace={wsId} />
+          </div>
+        )}
         {wsId && (
           <Button
             variant="ghost"
