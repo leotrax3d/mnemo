@@ -77,20 +77,34 @@ The computer must be running Mnemo; AI features run there. Details, HTTPS and se
 
 ## Home server (Docker)
 
-With Docker and its Compose plugin installed, run this from a Mnemo checkout:
+On a server with Docker and its Compose plugin, run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/home-server.sh | sh
+```
+
+The installer downloads Mnemo from its official repository, selects the IPv4 address on a
+single-LAN server, and starts private HTTPS. It keeps a local deployment under
+`~/.local/share/mnemo-server`. If one server has several LAN addresses, choose the
+hostname or IPv4 address your devices use:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/home-server.sh | sh -s -- --host 192.168.1.20
+```
+
+From a checkout, run the same installer locally:
 
 ```bash
 sh install/home-server.sh --host 192.168.1.20 --local
 ```
 
-Use your server's LAN IPv4 address or a hostname your devices can resolve. The installer
-generates a login password in `.env.mnemo`, builds the app and starts the bundled HTTPS
-service. Mnemo data and the HTTPS certificates live in separate persistent Docker volumes.
+The installer generates a login password in `.env.mnemo` and shows its location.
+Mnemo data and the HTTPS certificates live in separate persistent Docker volumes.
 
 For local HTTPS, export the server's public root certificate once:
 
 ```bash
-sh install/home-server.sh --ca > mnemo-root.crt
+curl -fsSL https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/home-server.sh | sh -s -- --ca > mnemo-root.crt
 ```
 
 Copy the public certificate from the server over a trusted channel, such as SSH, and
@@ -104,11 +118,11 @@ it, select public HTTPS. Caddy obtains and renews the certificate automatically.
 [Caddy's automatic HTTPS documentation](https://caddyserver.com/docs/automatic-https)
 
 ```bash
-sh install/home-server.sh --host mnemo.example.com --public
+curl -fsSL https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/home-server.sh | sh -s -- --host mnemo.example.com --public
 ```
 
-Run `sh install/home-server.sh` again to update an installation without changing its
-login password or certificate storage. It backs up your existing Mnemo data first.
+Run the same installer again to update an installation. It backs up your existing
+Mnemo data and keeps its login password and certificate storage.
 See [Backups and restore](BACKUPS.md) for recovery.
 
 **AI backends in Docker:**
