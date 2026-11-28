@@ -158,29 +158,52 @@ const MIGRATIONS: string[] = [
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
-export function openDb(file: string): Db {
-  if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
-  db.pragma("journal_mode = WAL");
-  db.pragma("synchronous = NORMAL");
-  db.pragma("foreign_keys = ON");
-  db.pragma("busy_timeout = 5000");
-  migrate(db);
-  return db;
-}
-
-function migrate(db: Db): void {
+function versionOf(db: Db): number {
   const current = db.pragma("user_version", { simple: true }) as number;
-  if (current > MIGRATIONS.length) {
+  if (current > SCHEMA_VERSION) {
     throw new Error(
-      `mnemo.db is version ${current}, this build knows ${MIGRATIONS.length}. Update Mnemo.`,
+      `mnemo.db is version ${current}, this build knows ${SCHEMA_VERSION}. Update Mnemo.`,
     );
   }
-  MIGRATIONS.forEach((sql, v) => {
-    if (v < current) return;
+  return current;
+}
+
+/** Inspect the version without opening a writable DB before the pre-migration snapshot. */
+export function readDatabaseVersion(file: string): number | null {
+  if (!fs.existsSync(file)) return null;
+  const db = new Database(file, { readonly: true, fileMustExist: true, timeout: 5000 });
+  try {
+    return versionOf(db);
+  } finally {
+    db.close();
+  }
+}
+
+export function openDb(file: string, backedUpVersion?: number): Db {
+  const persistent = file !== ":memory:";
+  const existed = persistent && fs.existsSync(file);
+  if (persistent) fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new Database(file);
+  try {
+    const current = versionOf(db);
+    if (existed && current < SCHEMA_VERSION && current !== backedUpVersion) {
+      throw new Error("Back up mnemo.db before migrating its schema");
+    }
+    db.pragma("journal_mode = WAL");
+    db.pragma("synchronous = NORMAL");
+    db.pragma("foreign_keys = ON");
+    db.pragma("busy_timeout = 5000");
     db.transaction(() => {
-      db.exec(sql);
-      db.pragma(`user_version = ${v + 1}`);
-    })();
-  });
+      const start = versionOf(db);
+      if (existed && start < SCHEMA_VERSION && start !== backedUpVersion) {
+        throw new Error("mnemo.db changed before migration. Restart Mnemo.");
+      }
+      for (const sql of MIGRATIONS.slice(start)) db.exec(sql);
+      if (start !== SCHEMA_VERSION) db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    }).immediate();
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }

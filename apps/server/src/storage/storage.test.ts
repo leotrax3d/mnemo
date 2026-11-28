@@ -1,7 +1,7 @@
 import {
-  LearningObjectSchema,
   NotFoundError,
   ValidationError,
+  parseObjectFileDocument,
   type ChangeEvent,
 } from "@mnemo/core";
 import fs from "node:fs";
@@ -87,6 +87,7 @@ describe("Store", () => {
       name: "Biologie für Anfänger",
       color: "zinc",
       createdAt: clock.now().toISOString(),
+      schemaVersion: 1,
     });
     expect(ctx.store.createWorkspace({ name: "Biologie für Anfänger" }).slug).toBe(
       "biologie-fur-anfanger-2",
@@ -103,7 +104,10 @@ describe("Store", () => {
       const file = path.join(ctx.dataRoot, "workspaces", "bio", "objects", `${obj.id}.json`);
       const text = fs.readFileSync(file, "utf8");
       expect(text.startsWith(`{\n  "id": "${obj.id}",\n  "type": "${obj.type}"`)).toBe(true);
-      expect(LearningObjectSchema.parse(JSON.parse(text))).toEqual(obj);
+      expect(parseObjectFileDocument(JSON.parse(text))).toMatchObject({
+        data: obj,
+        fromVersion: 1,
+      });
     }
     // A fresh process sees the same data.
     const again = await testContext({ dataRoot: ctx.dataRoot, now: clock.now });

@@ -1,4 +1,4 @@
-import { WorkspaceSchema, type WorkspaceDto } from "@mnemo/core";
+import { parseWorkspaceFileDocument, type WorkspaceDto } from "@mnemo/core";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,8 +36,11 @@ function readJson(file: string): unknown {
 function workspaceFromCwd(dir: string): string | undefined {
   let cur = path.resolve(dir);
   for (let i = 0; i < 4; i++) {
-    const ws = WorkspaceSchema.safeParse(readJson(path.join(cur, "workspace.json")));
-    if (ws.success) return ws.data.id;
+    try {
+      return parseWorkspaceFileDocument(readJson(path.join(cur, "workspace.json"))).data.id;
+    } catch {
+      // This directory may be a source or object folder. Continue towards its workspace.
+    }
     const up = path.dirname(cur);
     if (up === cur) break;
     cur = up;

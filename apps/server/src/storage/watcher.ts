@@ -9,6 +9,7 @@ export interface WatcherOptions {
   /** Use stat polling (network drives, some CI file systems). */
   usePolling?: boolean;
   onError?: (err: unknown) => void;
+  beforeReconcile?: (file: string) => Promise<void>;
 }
 
 /**
@@ -33,9 +34,15 @@ export async function startWatcher(store: Store, opts: WatcherOptions = {}): Pro
     awaitWriteFinish: { stabilityThreshold: opts.stabilityMs ?? 150, pollInterval: 25 },
     ignored: (file) => !relevant(file),
   });
-  const handle = (file: string) => {
+  const handle = async (file: string) => {
+    const absolute = path.resolve(file);
     try {
-      store.reconcilePath(path.resolve(file));
+      await opts.beforeReconcile?.(absolute);
+    } catch (err) {
+      opts.onError?.(err);
+    }
+    try {
+      store.reconcilePath(absolute);
     } catch (err) {
       opts.onError?.(err);
     }

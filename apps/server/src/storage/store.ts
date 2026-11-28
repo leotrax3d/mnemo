@@ -2,21 +2,24 @@ import {
   ConflictError,
   CreateObjectBody,
   LearningObjectSchema,
+  OBJECT_FILE_MIGRATIONS,
   NotFoundError,
   PatchObjectBody,
   ReplaceObjectBody,
+  SUBJECT_FILE_MIGRATIONS,
   ValidationError,
   WorkspaceSchema,
   addItems,
   fillItemIds,
-  formatZodError,
   isId,
   itemCount,
   lintObject,
   newId,
   itemTexts,
   objectText,
+  parseObjectFileDocument,
   parseOrThrow,
+  parseWorkspaceFileDocument,
   removeItems,
   slugify,
   toStableJson,
@@ -37,7 +40,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { EventBus } from "../events.js";
 import type { Db } from "./db.js";
-import { isInside, isTempFile, readFileOrNull, safeJoin, writeFileAtomic } from "./fs-utils.js";
+import { isInside, isTempFile, safeJoin } from "./fs-utils.js";
+import {
+  OBJECTS_DIR,
+  readManagedFile,
+  WORKSPACE_FILE,
+  writeVersionedFile,
+} from "./file-migrations.js";
 
 export interface StoreOptions {
   dataRoot: string;
@@ -58,9 +67,6 @@ export interface LoadReport {
   objects: number;
   invalid: { file: string; error: string }[];
 }
-
-const WORKSPACE_FILE = "workspace.json";
-const OBJECTS_DIR = "objects";
 
 /** Every object type keeps its items under a field; the index stores the item count. */
 function summarize(obj: LearningObject, hasSources: boolean): ObjectSummary {
@@ -139,6 +145,7 @@ export class Store {
 
   #readWorkspaceDir(slug: string, report?: LoadReport): WorkspaceEntry | null {
     const dir = safeJoin(this.workspacesDir, slug);
+    if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
     const file = path.join(dir, WORKSPACE_FILE);
     const ws = this.#parseWorkspaceFile(file, report);
     if (!ws || this.#byId.has(ws.id)) return null;
@@ -146,7 +153,7 @@ export class Store {
     this.#byId.set(ws.id, entry);
     this.#indexWorkspace(entry);
     const objectsDir = path.join(dir, OBJECTS_DIR);
-    if (fs.existsSync(objectsDir)) {
+    if (fs.lstatSync(objectsDir, { throwIfNoEntry: false })?.isDirectory()) {
       for (const name of fs.readdirSync(objectsDir)) {
         if (!name.endsWith(".json") || isTempFile(name)) continue;
         const res = this.#parseObjectFile(path.join(objectsDir, name));
@@ -162,14 +169,11 @@ export class Store {
   }
 
   #parseWorkspaceFile(file: string, report?: LoadReport): Workspace | null {
-    const raw = readFileOrNull(file);
-    if (raw === null) return null;
     try {
-      const res = WorkspaceSchema.safeParse(JSON.parse(raw));
-      if (res.success) return res.data;
-      report?.invalid.push({ file, error: formatZodError(res.error) });
+      const raw = readManagedFile(file);
+      return raw === null ? null : parseWorkspaceFileDocument(JSON.parse(raw)).data;
     } catch (err) {
-      report?.invalid.push({ file, error: `invalid JSON: ${(err as Error).message}` });
+      report?.invalid.push({ file, error: fileError(err) });
     }
     return null;
   }
@@ -177,24 +181,22 @@ export class Store {
   #parseObjectFile(
     file: string,
   ): { ok: true; object: LearningObject } | { ok: false; error: string; missing?: true } {
-    const raw = readFileOrNull(file);
-    if (raw === null) return { ok: false, error: "missing", missing: true };
-    let json: unknown;
+    let object: LearningObject;
     try {
-      json = JSON.parse(raw);
+      const raw = readManagedFile(file);
+      if (raw === null) return { ok: false, error: "missing", missing: true };
+      object = parseObjectFileDocument(JSON.parse(raw)).data;
     } catch (err) {
-      return { ok: false, error: `invalid JSON: ${(err as Error).message}` };
+      return { ok: false, error: fileError(err) };
     }
-    const res = LearningObjectSchema.safeParse(json);
-    if (!res.success) return { ok: false, error: formatZodError(res.error) };
     const expected = path.basename(file, ".json");
-    if (res.data.id !== expected) {
+    if (object.id !== expected) {
       return {
         ok: false,
-        error: `id "${res.data.id}" does not match file name "${expected}.json"`,
+        error: `id "${object.id}" does not match file name "${expected}.json"`,
       };
     }
-    return { ok: true, object: res.data };
+    return { ok: true, object };
   }
 
   #indexWorkspace(entry: WorkspaceEntry): void {
@@ -314,8 +316,13 @@ export class Store {
     const dir = safeJoin(this.workspacesDir, slug);
     fs.mkdirSync(path.join(dir, OBJECTS_DIR), { recursive: true });
     const entry: WorkspaceEntry = { ws, slug, dir, objects: new Map() };
+    writeVersionedFile(
+      path.join(dir, WORKSPACE_FILE),
+      ws,
+      SUBJECT_FILE_MIGRATIONS,
+      parseWorkspaceFileDocument,
+    );
     this.#byId.set(ws.id, entry);
-    writeFileAtomic(path.join(dir, WORKSPACE_FILE), toStableJson(ws));
     this.#indexWorkspace(entry);
     this.#emit({ kind: "workspace.created", workspaceId: ws.id, origin: "api" });
     return this.#dto(entry);
@@ -331,8 +338,15 @@ export class Store {
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.color !== undefined ? { color: patch.color } : {}),
     });
+    this.#guardDirectory(entry.dir);
+    writeVersionedFile(
+      path.join(entry.dir, WORKSPACE_FILE),
+      ws,
+      SUBJECT_FILE_MIGRATIONS,
+      parseWorkspaceFileDocument,
+      entry.ws,
+    );
     entry.ws = ws;
-    writeFileAtomic(path.join(entry.dir, WORKSPACE_FILE), toStableJson(ws));
     this.#indexWorkspace(entry);
     this.#emit({ kind: "workspace.updated", workspaceId: ws.id, origin: "api" });
     return this.#dto(entry);
@@ -354,7 +368,15 @@ export class Store {
 
   #objectFile(entry: WorkspaceEntry, id: string): string {
     if (!isId(id)) throw new ValidationError(`id: invalid object id "${id}"`);
+    this.#guardDirectory(entry.dir);
+    this.#guardDirectory(path.join(entry.dir, OBJECTS_DIR), true);
     return safeJoin(entry.dir, OBJECTS_DIR, `${id}.json`);
+  }
+
+  #guardDirectory(dir: string, allowMissing = false): void {
+    const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (!stat?.isDirectory() && (stat || !allowMissing))
+      throw new ConflictError("The learning data folder changed on disk. Reload before editing.");
   }
 
   #get(entry: WorkspaceEntry, id: string): LearningObject {
@@ -369,7 +391,13 @@ export class Store {
     kind: "object.created" | "object.updated",
   ): void {
     const file = this.#objectFile(entry, obj.id);
-    writeFileAtomic(file, toStableJson(obj));
+    writeVersionedFile(
+      file,
+      obj,
+      OBJECT_FILE_MIGRATIONS,
+      parseObjectFileDocument,
+      kind === "object.updated" ? this.#get(entry, obj.id) : undefined,
+    );
     entry.objects.set(obj.id, obj);
     this.#indexObject(entry.ws.id, obj);
     this.#emit({ kind, workspaceId: entry.ws.id, objectId: obj.id, origin: "api" });
@@ -560,7 +588,9 @@ export class Store {
       return;
     }
     const known = this.#entryBySlug(slug);
-    const ws = this.#parseWorkspaceFile(path.join(dir, WORKSPACE_FILE));
+    const ws = fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()
+      ? this.#parseWorkspaceFile(path.join(dir, WORKSPACE_FILE))
+      : null;
     if (!ws) {
       if (known && !fs.existsSync(path.join(dir, WORKSPACE_FILE))) {
         this.#byId.delete(known.ws.id);
@@ -594,7 +624,10 @@ export class Store {
     const entry = this.#entryBySlug(slug);
     if (!entry || !isId(id)) return;
     const wsId = entry.ws.id;
-    const res = this.#parseObjectFile(this.#objectFile(entry, id));
+    const objectsDir = path.join(entry.dir, OBJECTS_DIR);
+    const stat = fs.lstatSync(objectsDir, { throwIfNoEntry: false });
+    if (stat && !stat.isDirectory()) return;
+    const res = this.#parseObjectFile(safeJoin(objectsDir, `${id}.json`));
     const known = entry.objects.get(id);
     if (!res.ok) {
       if (res.missing) {
@@ -623,4 +656,8 @@ export class Store {
       origin: "external",
     });
   }
+}
+
+function fileError(error: unknown): string {
+  return error instanceof SyntaxError ? `invalid JSON: ${error.message}` : (error as Error).message;
 }

@@ -27,7 +27,7 @@ function compareKeys(a: string, b: string): number {
 function order(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(order);
   if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = Object.create(null);
     for (const key of Object.keys(value).sort(compareKeys)) {
       const v = (value as Record<string, unknown>)[key];
       if (v !== undefined) out[key] = order(v);

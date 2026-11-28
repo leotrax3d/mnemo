@@ -2,11 +2,14 @@ import { createScheduler, type SchedulerOptions } from "@mnemo/core";
 import type { FSWatcher } from "chokidar";
 import path from "node:path";
 import { AgentService, type ProvidersFactory } from "./agents/service.js";
+import { BackupStore } from "./backup.js";
+import { readBackupSettings } from "./backup-settings.js";
 import { EventBus } from "./events.js";
 import { IngestService, type IngestServiceOptions } from "./ingest/service.js";
 import { Plugins } from "./plugins.js";
 import { ReviewService } from "./reviews.js";
-import { openDb, type Db } from "./storage/db.js";
+import { openDb, readDatabaseVersion, SCHEMA_VERSION, type Db } from "./storage/db.js";
+import { applyFileMigrations, planFileMigrations } from "./storage/file-migrations.js";
 import { SessionIndex } from "./storage/sessions.js";
 import { AssetStore } from "./storage/assets.js";
 import { SourceStore } from "./storage/sources.js";
@@ -41,6 +44,7 @@ export interface AppContext {
   agents: AgentService;
   ingest: IngestService;
   plugins: Plugins;
+  readonly backups: BackupStore;
   now: () => Date;
   scheduler: ReturnType<typeof createScheduler>;
   loadReport: LoadReport;
@@ -51,11 +55,32 @@ export const DB_FILE = "mnemo.db";
 
 export async function createContext(opts: ContextOptions): Promise<AppContext> {
   const dataRoot = path.resolve(opts.dataRoot);
-  const db = openDb(path.join(dataRoot, DB_FILE));
+  const now = opts.now ?? (() => new Date());
+  const database = path.join(dataRoot, DB_FILE);
+  const version = readDatabaseVersion(database);
+  const oldDatabase = version !== null && version < SCHEMA_VERSION;
+  const filesRoot = path.join(dataRoot, "workspaces");
+  const plans = planFileMigrations(filesRoot);
+  if (oldDatabase || plans.length) {
+    const offline = new BackupStore({ dataRoot, ...readBackupSettings(dataRoot), now });
+    await offline.create("before-migration");
+    if (plans.length) applyFileMigrations(filesRoot, plans);
+  }
+  const db = openDb(database, oldDatabase ? version : undefined);
+  let backupKey: string | undefined;
+  let backupStore: BackupStore;
+  const backups = () => {
+    const settings = readBackupSettings(dataRoot);
+    const key = JSON.stringify(settings);
+    if (key !== backupKey) {
+      backupStore = new BackupStore({ dataRoot, ...settings, db, now });
+      backupKey = key;
+    }
+    return backupStore;
+  };
   const bus = new EventBus();
   const plugins = new Plugins(db, bus);
   await plugins.load(dataRoot);
-  const now = opts.now ?? (() => new Date());
   const store = new Store({ dataRoot, db, bus, now });
   const loadReport = store.load();
   const scheduler = createScheduler(opts.scheduler);
@@ -92,8 +117,21 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
   });
   let watcher: FSWatcher | null = null;
+  let migrationQueue: Promise<void> = Promise.resolve();
   if (opts.watch !== false) {
-    watcher = await startWatcher(store, typeof opts.watch === "object" ? opts.watch : {});
+    watcher = await startWatcher(store, {
+      ...(typeof opts.watch === "object" ? opts.watch : {}),
+      beforeReconcile(changed) {
+        const migration = migrationQueue.then(async () => {
+          const plans = planFileMigrations(filesRoot, changed);
+          if (!plans.length) return;
+          await backups().create("before-migration");
+          applyFileMigrations(filesRoot, plans);
+        });
+        migrationQueue = migration.catch(() => undefined);
+        return migration;
+      },
+    });
   }
   return {
     dataRoot,
@@ -108,6 +146,9 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     agents,
     ingest,
     plugins,
+    get backups() {
+      return backups();
+    },
     now,
     scheduler,
     loadReport,
@@ -115,6 +156,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
       await ingest.close();
       await agents.close();
       await watcher?.close();
+      await migrationQueue;
       db.close();
     },
   };
