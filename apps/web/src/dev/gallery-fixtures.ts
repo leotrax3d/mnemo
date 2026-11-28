@@ -2,7 +2,9 @@
 import type {
   Animation,
   Deck,
+  ImageOcclusion,
   LearningObject,
+  MathGenerator,
   Mindmap,
   ObjectType,
   Quiz,
@@ -344,6 +346,74 @@ export const animation: Animation = {
   ],
 };
 
+/** The image lives in `src/dev/assets/` and is registered as a local asset by the gallery. */
+export const GALLERY_ASSET = "cell-demo.png";
+
+export const imageOcclusion: ImageOcclusion = {
+  ...meta,
+  id: "galOcc01",
+  type: "image_occlusion",
+  title: "Parts of an animal cell",
+  image: { asset: GALLERY_ASSET, width: 640, height: 400, alt: "Diagram of an animal cell" },
+  mode: "hide_one",
+  masks: [
+    { id: "m1", shape: "ellipse", x: 28.1, y: 33.8, w: 21.9, h: 27.5, label: "Nucleus" },
+    {
+      id: "m2",
+      shape: "ellipse",
+      x: 60.6,
+      y: 27.5,
+      w: 13.1,
+      h: 10,
+      label: "Mitochondrion",
+      hint: "Makes ATP",
+    },
+    { id: "m3", shape: "rect", x: 23.4, y: 70, w: 14.1, h: 12.5, label: "Endoplasmic reticulum" },
+    {
+      id: "m4",
+      shape: "rect",
+      x: 5.5,
+      y: 44,
+      w: 7,
+      h: 12,
+      label: "Cell membrane",
+      proposed: true,
+    },
+  ],
+};
+
+export const mathGenerator: MathGenerator = {
+  ...meta,
+  id: "galMath01",
+  type: "math_generator",
+  title: "Speed, distance, time",
+  templates: [
+    {
+      id: "t1",
+      text: "A car travels {d} km in {t} h. What is its average speed?",
+      vars: { d: [20, 200, 5], t: [1, 5, 0.5] },
+      answer: "d/t",
+      unit: "km/h",
+      decimals: 1,
+      explanation: "Speed is distance divided by time: $v = d / t$.",
+    },
+    {
+      id: "t2",
+      text: "A train runs at {v} km/h for {t} h. How far does it get?",
+      vars: { v: [60, 180, 10], t: [0.5, 4, 0.5] },
+      answer: "v*t",
+      unit: "km",
+    },
+    {
+      id: "t3",
+      text: "A right triangle has legs $a = {a}$ and $b = {b}$. How long is the hypotenuse?",
+      vars: { a: [3, 12, 1], b: [4, 16, 1] },
+      answer: "sqrt(a^2 + b^2)",
+      decimals: 2,
+    },
+  ],
+};
+
 export const GALLERY_FIXTURES: Record<ObjectType, LearningObject> = {
   deck,
   vocab,
@@ -351,6 +421,8 @@ export const GALLERY_FIXTURES: Record<ObjectType, LearningObject> = {
   sheet,
   quiz,
   animation,
+  image_occlusion: imageOcclusion,
+  math_generator: mathGenerator,
 };
 
 /** The same objects without items (mind map: the root alone). */
@@ -368,5 +440,9 @@ export function emptyOf(o: LearningObject): LearningObject {
       return { ...o, questions: [] };
     case "animation":
       return { ...o, steps: [] };
+    case "image_occlusion":
+      return { ...o, masks: [] };
+    case "math_generator":
+      return { ...o, templates: [] };
   }
 }

@@ -98,6 +98,8 @@ describe("tool definitions", () => {
         "create_sheet",
         "create_quiz",
         "create_animation",
+        "create_image_occlusion",
+        "create_math_generator",
         "add_items",
         "update_items",
         "remove_items",

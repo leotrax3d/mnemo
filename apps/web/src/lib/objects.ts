@@ -1,8 +1,10 @@
 import type { ObjectType } from "@mnemo/core";
 import {
+  Calculator,
   Clapperboard,
   Copy,
   FileText,
+  ImageIcon,
   Languages,
   ListChecks,
   Network,
@@ -17,6 +19,8 @@ export const OBJECT_ICONS: Record<ObjectType, LucideIcon> = {
   sheet: FileText,
   quiz: ListChecks,
   animation: Clapperboard,
+  image_occlusion: ImageIcon,
+  math_generator: Calculator,
 };
 
 const TYPE_LABEL: Record<ObjectType, MessageKey> = {
@@ -26,6 +30,8 @@ const TYPE_LABEL: Record<ObjectType, MessageKey> = {
   sheet: "object.sheet",
   quiz: "object.quiz",
   animation: "object.animation",
+  image_occlusion: "object.image_occlusion",
+  math_generator: "object.math_generator",
 };
 
 const ITEM_LABEL: Record<ObjectType, [MessageKey, MessageKey]> = {
@@ -35,6 +41,8 @@ const ITEM_LABEL: Record<ObjectType, [MessageKey, MessageKey]> = {
   sheet: ["items.section", "items.sections"],
   quiz: ["items.question", "items.questions"],
   animation: ["items.step", "items.steps"],
+  image_occlusion: ["items.mask", "items.masks"],
+  math_generator: ["items.template", "items.templates"],
 };
 
 export function typeLabel(type: ObjectType): string {

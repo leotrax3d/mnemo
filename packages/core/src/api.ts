@@ -6,7 +6,13 @@ import { z } from "zod";
 import type { ExamResultDto, PlanSummary } from "./study.js";
 import { OBJECT_TYPES, type ObjectType } from "./object-types.js";
 import { DIRECTIONS, GRADES, type Direction, type SrsState } from "./review.js";
-import { IdSchema, SourceRefSchema, WORKSPACE_COLORS, type Workspace } from "./schemas.js";
+import {
+  IdSchema,
+  OCCLUSION_MODES,
+  SourceRefSchema,
+  WORKSPACE_COLORS,
+  type Workspace,
+} from "./schemas.js";
 
 /** Hard cap per item patch request. MCP tools use a tighter cap (25). */
 export const MAX_ITEMS_PER_REQUEST = 500;
@@ -30,6 +36,8 @@ export const PatchObjectBody = z
     title: z.string().optional(),
     tags: z.array(z.string()).optional(),
     sourceRefs: z.array(SourceRefSchema).optional(),
+    /** image_occlusion only (the object schema rejects it elsewhere). */
+    mode: z.enum(OCCLUSION_MODES).optional(),
   })
   .refine((b) => Object.keys(b).length > 0, "nothing to change");
 

@@ -20,6 +20,8 @@ export const SKILL_NAMES = [
   "make-sheet",
   "make-quiz",
   "make-animation",
+  "make-occlusion",
+  "make-math",
   "edit-object",
   "practice-weak-spots",
   "explain-mistake",

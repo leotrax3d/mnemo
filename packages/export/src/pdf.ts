@@ -9,8 +9,11 @@
 import {
   cardSides,
   clozeBack,
+  formatNumber,
+  generateInstance,
   type Deck,
   type LearningObject,
+  type MathGenerator,
   type Mindmap,
   type Quiz,
   type Sheet,
@@ -53,7 +56,7 @@ const C = {
   soft: "#f4f4f5",
 };
 
-export const PDF_TYPES = ["sheet", "deck", "vocab", "mindmap", "quiz"] as const;
+export const PDF_TYPES = ["sheet", "deck", "vocab", "mindmap", "quiz", "math_generator"] as const;
 export type PdfType = (typeof PDF_TYPES)[number];
 
 export function canExportPdf(type: LearningObject["type"]): type is PdfType {
@@ -593,10 +596,65 @@ async function quizPdf(obj: Quiz): Promise<Uint8Array> {
   return finish(doc);
 }
 
+/* ------------------------------------------------------------- math worksheet */
+
+/** Problems per template on a worksheet. */
+export const WORKSHEET_PER_TEMPLATE = 2;
+
+async function mathPdf(obj: MathGenerator, seed: number): Promise<Uint8Array> {
+  const doc = newDoc(obj.title);
+  const left = doc.page.margins.left;
+  const width = doc.page.width - left - doc.page.margins.right;
+  // Fresh numbers per export; the answer key is computed from the same instances.
+  const problems = obj.templates.flatMap((tpl, i) =>
+    Array.from({ length: WORKSHEET_PER_TEMPLATE }, (_, k) => {
+      try {
+        return [{ tpl, inst: generateInstance(tpl, seed + i * 97 + k) }];
+      } catch {
+        return [];
+      }
+    }).flat(),
+  );
+  title(doc, obj.title, `${problems.length} problems · Name: ______________________`);
+  problems.forEach(({ inst }, n) => {
+    ensureSpace(doc, 70);
+    const y = doc.y;
+    doc
+      .font("bold")
+      .fontSize(11)
+      .fillColor(C.text)
+      .text(`${n + 1}.`, left, y, { width: 22 });
+    doc.y = y;
+    richText(doc, inst.question, { x: left + 22, width: width - 22 });
+    doc.moveDown(1.4);
+    doc
+      .moveTo(left + 22, doc.y)
+      .lineTo(left + width * 0.6, doc.y)
+      .lineWidth(0.5)
+      .stroke(C.border);
+    doc.moveDown(0.9);
+  });
+  doc.addPage();
+  title(doc, "Answer key", obj.title);
+  problems.forEach(({ tpl, inst }, n) => {
+    ensureSpace(doc, 30);
+    const value = formatNumber(inst.answer, tpl.decimals);
+    richText(doc, `**${n + 1}.** ${value}${tpl.unit ? ` ${tpl.unit}` : ""}`, { size: 10.5 });
+    doc.moveDown(0.3);
+  });
+  pageNumbers(doc, obj.title);
+  return finish(doc);
+}
+
 /* ------------------------------------------------------------------ entry */
 
-export async function exportPdf(obj: LearningObject): Promise<Uint8Array> {
+export async function exportPdf(
+  obj: LearningObject,
+  seed: number = Math.floor(Math.random() * 2 ** 31),
+): Promise<Uint8Array> {
   switch (obj.type) {
+    case "math_generator":
+      return mathPdf(obj, seed);
     case "sheet":
       return sheetPdf(obj);
     case "deck":

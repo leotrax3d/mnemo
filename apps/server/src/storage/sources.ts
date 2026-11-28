@@ -176,6 +176,14 @@ export class SourceStore {
     return this.#summary({ meta, chunks });
   }
 
+  /** Absolute path of the stored original file, or null when the source has none. */
+  originalPath(wsId: string, id: string): string | null {
+    const { meta } = this.#get(wsId, id);
+    if (!meta.file) return null;
+    const file = safeJoin(this.#dir(wsId, id), meta.file);
+    return fs.existsSync(file) ? file : null;
+  }
+
   /** Meta (summary, pages) for the chat context block. */
   meta(wsId: string, id: string): SourceMeta {
     return this.#get(wsId, id).meta;

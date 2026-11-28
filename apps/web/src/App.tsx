@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AuthGate } from "@/components/auth/auth-gate";
+import { NewObjectDialog } from "@/components/new-object-dialog";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { SetupAutoOpen, SetupWizard } from "@/components/setup/setup-wizard";
 import { AppShell } from "@/components/shell/app-shell";
@@ -33,6 +34,7 @@ export function App() {
             <ExamSetupDialog />
             <ExamRunner />
             <FeynmanDialog />
+            <NewObjectDialog />
           </AuthGate>
           <Toaster />
         </TooltipProvider>

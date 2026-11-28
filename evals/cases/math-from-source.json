@@ -1,0 +1,20 @@
+{
+  "id": "math-from-source",
+  "skill": "make-math",
+  "fixture": "newton.md",
+  "prompt": "Make calculation exercises from source {{source}}.",
+  "expect": {
+    "requiredTools": ["create_math_generator"],
+    "forbiddenTools": ["create_deck"],
+    "creates": {
+      "type": "math_generator",
+      "min": 2,
+      "max": 10
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 85,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

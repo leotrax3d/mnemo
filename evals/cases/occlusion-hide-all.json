@@ -1,0 +1,21 @@
+{
+  "id": "occlusion-hide-all",
+  "skill": "make-occlusion",
+  "fixture": "cell-diagram.png",
+  "prompt": "Label quiz for the diagram {{source}}: hide all labels at once.",
+  "expect": {
+    "requiredTools": ["create_image_occlusion"],
+    "creates": {
+      "type": "image_occlusion",
+      "min": 3,
+      "max": 8
+    },
+    "objectFields": {
+      "mode": "hide_all"
+    },
+    "maxNewObjects": 1,
+    "minLint": 80,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

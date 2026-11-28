@@ -113,6 +113,7 @@ function LibraryScreen() {
   const { workspace } = useActiveWorkspace();
   const { data: objects, isLoading } = useObjects(workspace?.id);
   const openObject = useUiStore((s) => s.openObject);
+  const newObject = useUiStore((s) => s.setNewObject);
   return (
     <Screen title={t("library.title")}>
       <Button
@@ -132,6 +133,14 @@ function LibraryScreen() {
             {t("library.objects", { workspace: workspace.name })}
           </h2>
           <ConfusionSuggestions wsId={workspace.id} />
+          <Button
+            variant="outline"
+            className="h-11 w-full justify-start"
+            onClick={() => newObject({})}
+          >
+            <Plus />
+            {t("newObject.title")}
+          </Button>
           {!isLoading && !objects?.length && (
             <EmptyState
               icon={Library}

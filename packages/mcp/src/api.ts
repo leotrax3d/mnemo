@@ -27,6 +27,8 @@ export interface MnemoApi {
   sourceChunk(id: string, chunk: number): Promise<SourceChunkDto>;
   weakItems(limit: number): Promise<WeakItem[]>;
   search(q: string, limit: number): Promise<SearchHit[]>;
+  /** Copies an image source into the workspace assets (for image occlusion). */
+  assetFromSource(sourceId: string): Promise<{ asset: string; width?: number; height?: number }>;
 }
 
 /** A non-2xx answer from the server. `message` is the server's one-line error. */
@@ -150,6 +152,13 @@ export class HttpApi implements MnemoApi {
   }
   async weakItems(limit: number) {
     return this.request<WeakItem[]>("GET", await this.#ws(`/weak?limit=${limit}`));
+  }
+  async assetFromSource(sourceId: string) {
+    return this.request<{ asset: string; width?: number; height?: number }>(
+      "POST",
+      await this.#ws("/assets/from-source"),
+      { sourceId },
+    );
   }
   async search(q: string, limit: number) {
     return this.request<SearchHit[]>(

@@ -5,6 +5,12 @@ import type { QueueUnit, ReviewSource } from "./review-source";
 
 export type { QueueUnit } from "./review-source";
 
+export interface AutoResult {
+  correct: boolean;
+  /** What the learner typed. */
+  given: string;
+}
+
 export interface ReviewQueue {
   status: "loading" | "error" | "ready" | "done";
   error: string | null;
@@ -15,6 +21,9 @@ export interface ReviewQueue {
   upcoming: QueueUnit[];
   revealed: boolean;
   reveal(): void;
+  /** Auto-graded units (math): reveals with a computed result; grading then uses it. */
+  auto: AutoResult | null;
+  revealWith(result: AutoResult): void;
   grade(g: Grade): void;
   counts: Record<Grade, number>;
   reviewed: number;
@@ -36,6 +45,7 @@ export function useReviewQueue(source: ReviewSource): ReviewQueue {
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  const [auto, setAuto] = useState<AutoResult | null>(null);
   const [counts, setCounts] = useState<Record<Grade, number>>(ZERO);
   const [lastMissed, setLastMissed] = useState<QueueUnit | null>(null);
   const [timeMs, setTimeMs] = useState(0);
@@ -85,15 +95,21 @@ export function useReviewQueue(source: ReviewSource): ReviewQueue {
       }
       setIndex((i) => i + 1);
       setRevealed(false);
+      setAuto(null);
       shownAt.current = Date.now();
     },
     [current, units],
   );
 
   const reveal = useCallback(() => setRevealed(true), []);
+  const revealWith = useCallback((result: AutoResult) => {
+    setAuto(result);
+    setRevealed(true);
+  }, []);
   const reload = useCallback(() => {
     setError(null);
     setUnits(null);
+    setAuto(null);
     setCounts(ZERO);
     setLastMissed(null);
     setTimeMs(0);
@@ -114,6 +130,8 @@ export function useReviewQueue(source: ReviewSource): ReviewQueue {
       upcoming: list.slice(index + 1, index + 3),
       revealed,
       reveal,
+      auto,
+      revealWith,
       grade,
       counts,
       reviewed,
@@ -121,5 +139,19 @@ export function useReviewQueue(source: ReviewSource): ReviewQueue {
       timeMs,
       reload,
     };
-  }, [units, error, index, current, revealed, reveal, grade, counts, lastMissed, timeMs, reload]);
+  }, [
+    units,
+    error,
+    index,
+    current,
+    revealed,
+    reveal,
+    auto,
+    revealWith,
+    grade,
+    counts,
+    lastMissed,
+    timeMs,
+    reload,
+  ]);
 }

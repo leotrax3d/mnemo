@@ -1,6 +1,6 @@
 import { ConfusionSuggestions } from "@/components/study/learning-aids";
 import type { LearningObject, ObjectSummary } from "@mnemo/core";
-import { ArrowLeft, Layers, X } from "lucide-react";
+import { ArrowLeft, Layers, Plus, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { QualityBadge } from "@/components/quality-badge";
 import { ObjectView } from "@/components/renderers/object-view";
@@ -20,6 +20,7 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
   const tabs = useUiStore((s) => (wsId ? s.tabs[wsId] : undefined));
   const setActive = useUiStore((s) => s.setActiveTab);
   const close = useUiStore((s) => s.closeObject);
+  const newObject = useUiStore((s) => s.setNewObject);
   const { data: objects } = useObjects(wsId);
   const ids = tabs?.ids ?? [];
   const active = tabs?.active ?? null;
@@ -85,6 +86,18 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
             );
           })}
         </div>
+        {wsId && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="mb-2 size-9 shrink-0 text-muted-foreground"
+            aria-label={t("newObject.title")}
+            title={t("newObject.title")}
+            onClick={() => newObject({})}
+          >
+            <Plus />
+          </Button>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
         {wsId && active ? (
@@ -96,6 +109,14 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
               icon={Layers}
               title={t("canvas.emptyTitle")}
               description={t("canvas.emptyBody")}
+              action={
+                wsId ? (
+                  <Button variant="outline" size="sm" onClick={() => newObject({})}>
+                    <Plus />
+                    {t("newObject.title")}
+                  </Button>
+                ) : undefined
+              }
             />
           </div>
         )}

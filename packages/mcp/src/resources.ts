@@ -38,6 +38,15 @@ element (x, y, w, h on a 0-100 grid; tone: default|muted|primary|success|warning
 - { kind: "label", id, x, y, text, size?: sm|md|lg, tone? }
 - { kind: "arrow", id, from: elementId|{x,y}, to: elementId|{x,y}, label?, tone? }
 - Keep element ids stable across steps; arrows and highlight must reference existing ids.`,
+  image_occlusion: `image_occlusion: { ${META}, image: { asset, width?, height?, alt? }, mode: hide_one|hide_all = hide_one, masks[]: { shape: rect|ellipse = rect, x, y, w, h, label, hint?, proposed? } }
+- Create with create_image_occlusion(sourceId of an image source); Mnemo copies the image.
+- x, y, w, h are percent of the image (0-100, top-left origin). One mask per label, covering the label text or the part.
+- Your masks are saved as proposed; the user confirms them. Each confirmed mask becomes a review item.`,
+  math_generator: `math_generator: { ${META}, templates[]: { text, vars: { name: [min, max, step] }, answer, unit?, tolerance?, decimals?, explanation? } }
+- text: the question with {name} placeholders (Markdown + KaTeX). Every placeholder must be a var.
+- answer: a formula over the vars, e.g. "d/t", "sqrt(a^2 + b^2)". Allowed: + - * / ^ mod, parentheses, pi, e, sqrt cbrt abs round floor ceil min max sin cos tan asin acos atan log log10 log2 exp pow.
+- Mnemo draws values from the ranges and computes the answer; never put numbers you computed in the template.
+- decimals rounds the answer; tolerance is absolute (default: half the last decimal, or 0.1 %).`,
 };
 
 export const STATIC_RESOURCES: Resource[] = [

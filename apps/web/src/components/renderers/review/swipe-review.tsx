@@ -1,4 +1,6 @@
 import { UnitAids } from "./unit-aids";
+import { FaceAnswer, FacePrompt, MathAnswerBox } from "./face-body";
+import { isAutoGraded } from "./unit-face";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { ArrowLeft, ArrowRight, Lightbulb } from "lucide-react";
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
@@ -35,6 +37,7 @@ export function SwipeReview({
   const top = useRef<TopCardHandle>(null);
   const unit = q.current;
   const ready = q.status === "ready" && unit;
+  const auto = isAutoGraded(unit);
 
   return (
     <div
@@ -55,6 +58,7 @@ export function SwipeReview({
               unit={unit}
               revealed={q.revealed}
               onReveal={q.reveal}
+              q={q}
               onSwiped={(dir) => q.grade(dir > 0 ? "good" : "again")}
               extra={
                 tutor.state ? (
@@ -72,7 +76,16 @@ export function SwipeReview({
           />
         )}
       </div>
-      {ready && (
+      {ready && auto && q.revealed && q.auto && (
+        <Button
+          className="h-14 w-full rounded-xl text-base"
+          onClick={() => q.auto && top.current?.fly(q.auto.correct ? 1 : -1)}
+          data-testid="math-continue"
+        >
+          {t("math.continue")}
+        </Button>
+      )}
+      {ready && !auto && (
         <div className="space-y-3">
           <div className="flex justify-between px-1 text-[13px] text-muted-foreground" aria-hidden>
             <span className="flex items-center gap-1">
@@ -142,8 +155,10 @@ function TopCard({
   onReveal,
   onSwiped,
   extra,
+  q,
   ref,
 }: {
+  q: ReviewQueue;
   unit: QueueUnit;
   revealed: boolean;
   onReveal: () => void;
@@ -171,12 +186,14 @@ function TopCard({
     );
   };
   useImperativeHandle(ref, () => ({ fly }));
+  // Auto-graded units (math) can't be swiped: the computed result grades them.
+  const auto = isAutoGraded(unit);
 
   return (
     <motion.article
       className={`${CARD} cursor-grab touch-pan-y shadow-lg shadow-black/5 active:cursor-grabbing`}
       style={{ x, rotate }}
-      drag="x"
+      drag={auto ? false : "x"}
       dragElastic={0.9}
       dragMomentum={false}
       dragSnapToOrigin
@@ -204,19 +221,18 @@ function TopCard({
       </motion.span>
       <FaceBadge label={unit.face.label} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-        <Markdown size="card">{unit.face.prompt}</Markdown>
+        <FacePrompt unit={unit} revealed={revealed} />
         {revealed && (
           <>
             <hr className="border-dashed" />
-            <div data-testid="review-answer">
-              <Markdown className="text-muted-foreground">{unit.face.answer}</Markdown>
-            </div>
+            <FaceAnswer unit={unit} q={q} />
             <UnitAids unit={unit} />
           </>
         )}
       </div>
       {extra}
-      {!revealed && (
+      {auto && !revealed && <MathAnswerBox unit={unit} q={q} />}
+      {!revealed && !auto && (
         <Button
           variant="outline"
           className="h-12 w-full shrink-0 rounded-xl bg-muted/40 text-base"

@@ -1,0 +1,19 @@
+{
+  "tool": "create_math_generator",
+  "input": {
+    "title": "Pythagoras",
+    "templates": [
+      {
+        "text": "A right triangle has legs $a = {a}$ cm and $b = {b}$ cm. How long is the hypotenuse?",
+        "vars": {
+          "a": [3, 12, 1],
+          "b": [4, 16, 1]
+        },
+        "answer": "sqrt(a^2 + b^2)",
+        "unit": "cm",
+        "decimals": 2,
+        "explanation": "$c = \\sqrt{a^2 + b^2}$"
+      }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-import type { ExamDto, GradeScale, ProviderId } from "@mnemo/core";
+import type { ExamDto, GradeScale, ObjectType, ProviderId } from "@mnemo/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -24,6 +24,9 @@ interface UiState {
   /** Provider + model for the next new chat; falls back to the server's default. */
   nextChat: { provider: ProviderId; model: string | null } | null;
   settingsOpen: boolean;
+  /** "New object" dialog (null: closed); `type` preselects one. */
+  newObject: { type?: ObjectType } | null;
+  setNewObject: (v: { type?: ObjectType } | null) => void;
   /** First-run setup wizard (also opened from Settings). */
   setupOpen: boolean;
   /** Study plan dialog for this workspace (null: closed). */
@@ -82,6 +85,8 @@ export const useUiStore = create<UiState>()(
       activeSession: {},
       nextChat: null,
       settingsOpen: false,
+      newObject: null,
+      setNewObject: (newObject) => set({ newObject }),
       setupOpen: false,
       planWorkspace: null,
       setPlanWorkspace: (planWorkspace) => set({ planWorkspace }),

@@ -40,11 +40,20 @@ export function reviewUnits(obj: LearningObject): ReviewUnit[] {
       { itemId: e.id, direction: "rev" },
     ]);
   }
+  if (obj.type === "image_occlusion") {
+    // Proposed masks wait for the user's confirmation before they are scheduled.
+    return obj.masks.filter((m) => !m.proposed).map((m) => ({ itemId: m.id, direction: "fwd" }));
+  }
+  if (obj.type === "math_generator") {
+    return obj.templates.map((t) => ({ itemId: t.id, direction: "fwd" }));
+  }
   return [];
 }
 
+export const REVIEWABLE_TYPES = ["deck", "vocab", "image_occlusion", "math_generator"] as const;
+
 export function isReviewable(type: LearningObject["type"]): boolean {
-  return type === "deck" || type === "vocab";
+  return (REVIEWABLE_TYPES as readonly string[]).includes(type);
 }
 
 /* ------------------------------------------------------------------ state */

@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
 
-const TYPES = ["deck", "vocab", "mindmap", "sheet", "quiz", "animation"] as const;
+const TYPES = [
+  "deck",
+  "vocab",
+  "mindmap",
+  "sheet",
+  "quiz",
+  "animation",
+  "image_occlusion",
+  "math_generator",
+] as const;
 
 for (const theme of ["light", "dark"] as const) {
   test(`gallery renders every renderer and state (${theme})`, async ({ page }) => {

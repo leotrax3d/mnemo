@@ -40,7 +40,22 @@ export async function prepareCase(c: EvalCase): Promise<CaseEnv> {
   const workspace = await post<WorkspaceDto>(server, "/workspaces", { name: c.id });
   const ws = `/workspaces/${workspace.id}`;
   let sourceId: string | undefined;
-  if (c.fixture) {
+  if (c.fixture?.endsWith(".png")) {
+    // An image source: the PNG as the original file plus its transcription (`<name>.md`),
+    // as the ingest pipeline would store a photo.
+    const text = fs.readFileSync(
+      path.join(FIXTURES_DIR, c.fixture.replace(/\.png$/, ".md")),
+      "utf8",
+    );
+    const bytes = new Uint8Array(fs.readFileSync(path.join(FIXTURES_DIR, c.fixture)));
+    const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? c.fixture;
+    sourceId = server.ctx.sources.create(workspace.id, {
+      title,
+      kind: "image",
+      markdown: text,
+      original: { name: c.fixture, bytes },
+    }).id;
+  } else if (c.fixture) {
     const text = fs.readFileSync(path.join(FIXTURES_DIR, c.fixture), "utf8");
     const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? c.fixture;
     sourceId = (await post<SourceSummary>(server, `${ws}/sources`, { title, text })).id;

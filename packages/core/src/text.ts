@@ -26,6 +26,13 @@ export function objectText(obj: LearningObject): string {
     case "animation":
       for (const s of obj.steps) parts.push(s.title, s.text);
       break;
+    case "image_occlusion":
+      parts.push(obj.image.alt);
+      for (const m of obj.masks) parts.push(m.label, m.hint);
+      break;
+    case "math_generator":
+      for (const t of obj.templates) parts.push(t.text, t.unit, t.explanation);
+      break;
   }
   return parts.filter((p): p is string => Boolean(p)).join("\n");
 }
@@ -58,6 +65,25 @@ export function unitText(
         ? { prompt: `${term} [${obj.langFrom} → ${obj.langTo}]`, answer: e.translation }
         : { prompt: `${e.translation} [${obj.langTo} → ${obj.langFrom}]`, answer: term };
     return { ...sides, ...(extra ? { extra } : {}) };
+  }
+  if (obj.type === "image_occlusion") {
+    const m = obj.masks.find((x) => x.id === itemId);
+    if (!m) return null;
+    const others = obj.masks.filter((x) => x.id !== m.id && !x.proposed).map((x) => x.label);
+    return {
+      prompt: `Image "${obj.title}"${obj.image.alt ? ` (${obj.image.alt})` : ""}: which label is hidden${others.length ? `? Other labels: ${others.slice(0, 12).join(", ")}` : "?"}`,
+      answer: m.label,
+      ...(m.hint ? { hint: m.hint } : {}),
+    };
+  }
+  if (obj.type === "math_generator") {
+    const t = obj.templates.find((x) => x.id === itemId);
+    if (!t) return null;
+    return {
+      prompt: t.text,
+      answer: `${t.answer}${t.unit ? ` (${t.unit})` : ""}`,
+      ...(t.explanation ? { extra: t.explanation } : {}),
+    };
   }
   return null;
 }

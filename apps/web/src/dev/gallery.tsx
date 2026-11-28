@@ -18,7 +18,11 @@ import { queryClient } from "@/lib/api";
 import { objectMeta, typeLabel } from "@/lib/objects";
 import { itemCount } from "@mnemo/core";
 import { cn } from "@/lib/utils";
-import { GALLERY_FIXTURES, emptyOf } from "./gallery-fixtures";
+import { registerLocalAsset } from "@/lib/assets";
+import cellDemo from "./assets/cell-demo.png?url";
+import { GALLERY_ASSET, GALLERY_FIXTURES, emptyOf } from "./gallery-fixtures";
+
+registerLocalAsset(GALLERY_ASSET, cellDemo);
 
 /**
  * Dev-only renderer gallery at /dev/gallery: every renderer in filled / empty / loading / error

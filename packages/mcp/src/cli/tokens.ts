@@ -15,7 +15,8 @@ import { INSTRUCTIONS, listToolDefinitions } from "../server.js";
 /** The target from PROMPTS.md. */
 export const TOOL_TOKEN_AIM = 2500;
 /** Hard regression ceiling enforced in tests and by this script's exit code. */
-export const TOOL_TOKEN_CEILING = 2800;
+// Raised from 2800 when image occlusion and math generators added two create tools (8 types).
+export const TOOL_TOKEN_CEILING = 3300;
 
 export const CHARS_PER_TOKEN = 2.35;
 /** Measured fixed overhead Claude Code adds per MCP server (not part of our definitions). */

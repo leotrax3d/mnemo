@@ -82,6 +82,19 @@ export function useRestEnv(wsId: string, object: LearningObject): RendererEnv {
           );
         },
       },
+      async patchObject(fields) {
+        const prev = queryClient.getQueryData<LearningObject>(key);
+        if (prev) queryClient.setQueryData(key, { ...prev, ...fields });
+        try {
+          await api("PATCH", base, fields);
+        } catch (e) {
+          if (prev) queryClient.setQueryData(key, prev);
+          toast.error((e as Error).message);
+          throw e;
+        } finally {
+          void queryClient.invalidateQueries({ queryKey: key });
+        }
+      },
       review: {
         tutor: ready
           ? (input, opts) =>

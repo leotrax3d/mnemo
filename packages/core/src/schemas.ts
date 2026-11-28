@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ID_PATTERN } from "./ids.js";
+import { MAX_EXPRESSION_LENGTH, templateProblems } from "./math.js";
 import { OBJECT_TYPES } from "./object-types.js";
 
 /* ------------------------------------------------------------------ primitives */
@@ -382,6 +383,100 @@ export const AnimationSchema = z
   .superRefine((o, ctx) => uniqueIds(o.steps, ctx, "steps"));
 export type Animation = z.infer<typeof AnimationSchema>;
 
+/* ------------------------------------------------------------------ image occlusion */
+
+export const MASK_SHAPES = ["rect", "ellipse"] as const;
+export const OCCLUSION_MODES = ["hide_one", "hide_all"] as const;
+/** Workspace asset file: `<id>.<ext>` in `workspaces/<slug>/assets/`. */
+export const ASSET_NAME_PATTERN = /^[A-Za-z0-9_-]{1,40}\.(png|jpe?g|webp|gif)$/;
+
+/** Mask geometry is in percent of the image (0-100), top-left origin, so any size renders. */
+const Pct = z.number().min(0).max(100);
+export const OcclusionMaskBaseSchema = z.strictObject({
+  id: IdSchema,
+  shape: z.enum(MASK_SHAPES).default("rect"),
+  x: Pct,
+  y: Pct,
+  w: Pct.min(0.5, "too small"),
+  h: Pct.min(0.5, "too small"),
+  /** What is hidden: the answer. */
+  label: text(200),
+  hint: optText(300),
+  /** Proposed by the agent; becomes a review item once the user confirms it. */
+  proposed: z.boolean().optional(),
+});
+
+function refineMask(m: z.output<typeof OcclusionMaskBaseSchema>, ctx: z.RefinementCtx): void {
+  // Half a percent of slack for rounding in the editor.
+  if (m.x + m.w > 100.5) ctx.addIssue({ code: "custom", path: ["w"], message: "x + w over 100" });
+  if (m.y + m.h > 100.5) ctx.addIssue({ code: "custom", path: ["h"], message: "y + h over 100" });
+}
+
+export const OcclusionMaskSchema = OcclusionMaskBaseSchema.superRefine(refineMask);
+export type OcclusionMask = z.infer<typeof OcclusionMaskSchema>;
+
+export const OcclusionImageSchema = z.strictObject({
+  asset: z.string(required).regex(ASSET_NAME_PATTERN, 'must be an asset file like "a1b2c3.png"'),
+  width: z.number().int().min(1).max(20000).optional(),
+  height: z.number().int().min(1).max(20000).optional(),
+  alt: optText(300),
+});
+
+export const ImageOcclusionSchema = z
+  .strictObject({
+    ...metaShape,
+    type: z.literal("image_occlusion"),
+    image: OcclusionImageSchema,
+    /** hide_one: only the asked mask is covered; hide_all: every mask is covered. */
+    mode: z.enum(OCCLUSION_MODES).default("hide_one"),
+    masks: z.array(OcclusionMaskSchema).max(200),
+  })
+  .superRefine((o, ctx) => uniqueIds(o.masks, ctx, "masks"));
+export type ImageOcclusion = z.infer<typeof ImageOcclusionSchema>;
+
+/* ------------------------------------------------------------------ math generator */
+
+const VarRangeSchema = z
+  .tuple([z.number(), z.number(), z.number()], {
+    error: () => "must be [min, max, step], e.g. [1, 10, 1]",
+  })
+  .readonly();
+
+export const MathTemplateBaseSchema = z.strictObject({
+  id: IdSchema,
+  /** Question with `{var}` placeholders. Markdown + KaTeX. */
+  text: text(1000),
+  vars: z
+    .record(z.string(), VarRangeSchema)
+    .refine((v) => Object.keys(v).length <= 8, "at most 8 variables"),
+  /** Formula over the variables, e.g. "d/t". Evaluated by Mnemo, never by the model. */
+  answer: text(MAX_EXPRESSION_LENGTH),
+  unit: optText(40),
+  /** Absolute tolerance. Default: half the last decimal, or 0.1 % of the answer. */
+  tolerance: z.number().min(0).optional(),
+  /** Round the answer to this many decimals. */
+  decimals: z.number().int().min(0).max(6).optional(),
+  explanation: optText(2000),
+});
+
+function refineTemplate(t: z.output<typeof MathTemplateBaseSchema>, ctx: z.RefinementCtx): void {
+  for (const p of templateProblems(t)) {
+    ctx.addIssue({ code: "custom", path: p.path.split("."), message: p.message });
+  }
+}
+
+export const MathTemplateSchema = MathTemplateBaseSchema.superRefine(refineTemplate);
+export type MathTemplate = z.infer<typeof MathTemplateSchema>;
+
+export const MathGeneratorSchema = z
+  .strictObject({
+    ...metaShape,
+    type: z.literal("math_generator"),
+    templates: z.array(MathTemplateSchema).max(500),
+  })
+  .superRefine((o, ctx) => uniqueIds(o.templates, ctx, "templates"));
+export type MathGenerator = z.infer<typeof MathGeneratorSchema>;
+
 /* ------------------------------------------------------------------ union */
 
 export const OBJECT_SCHEMAS = {
@@ -391,9 +486,12 @@ export const OBJECT_SCHEMAS = {
   sheet: SheetSchema,
   quiz: QuizSchema,
   animation: AnimationSchema,
+  image_occlusion: ImageOcclusionSchema,
+  math_generator: MathGeneratorSchema,
 } as const;
 
-export type LearningObject = Deck | Vocab | Mindmap | Sheet | Quiz | Animation;
+export type LearningObject =
+  Deck | Vocab | Mindmap | Sheet | Quiz | Animation | ImageOcclusion | MathGenerator;
 export type LearningObjectOf<T extends LearningObject["type"]> = Extract<
   LearningObject,
   { type: T }

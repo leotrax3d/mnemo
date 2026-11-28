@@ -3,6 +3,8 @@
  * lint says "is it good study material". Findings are short so an agent can fix them in the
  * same turn, and a score (0-100) backs the quality badge in the UI.
  */
+import { placeholders, rangeSize } from "./math.js";
+import { overlap } from "./occlusion.js";
 import { walkMindmap, type LearningObject } from "./schemas.js";
 
 export type LintSeverity = "error" | "warn" | "info";
@@ -28,6 +30,10 @@ export const LINT_RULES = [
   "vocab-example",
   "empty-section",
   "duplicate-option",
+  "mask-overlap",
+  "no-masks",
+  "static-template",
+  "fixed-var",
 ] as const;
 export type LintRule = (typeof LINT_RULES)[number];
 
@@ -273,6 +279,50 @@ function lintAnimation(obj: Extract<LearningObject, { type: "animation" }>, push
   duplicates(obj.steps, "steps", (s) => s.title, push);
 }
 
+function lintOcclusion(
+  obj: Extract<LearningObject, { type: "image_occlusion" }>,
+  push: Push,
+): void {
+  duplicates(obj.masks, "masks", (m) => m.label, push);
+  if (obj.masks.length === 0) {
+    push({ path: "masks", rule: "no-masks", message: "no masks yet; add one per label" });
+  }
+  obj.masks.forEach((a, i) => {
+    for (const b of obj.masks.slice(i + 1)) {
+      if (overlap(a, b) >= 0.5) {
+        push({
+          path: `masks[${b.id}]`,
+          rule: "mask-overlap",
+          message: `mostly covers masks[${a.id}]; shrink or remove one`,
+        });
+      }
+    }
+  });
+}
+
+function lintMath(obj: Extract<LearningObject, { type: "math_generator" }>, push: Push): void {
+  duplicates(obj.templates, "templates", (t) => t.text, push);
+  for (const t of obj.templates) {
+    const path = `templates[${t.id}]`;
+    if (placeholders(t.text).length === 0) {
+      push({
+        path,
+        rule: "static-template",
+        message: "text has no {var}; the numbers never change",
+      });
+    }
+    const fixed = Object.entries(t.vars).filter(([, r]) => rangeSize(r) < 2);
+    if (fixed.length > 0) {
+      push({
+        path,
+        rule: "fixed-var",
+        severity: "info",
+        message: `${fixed.map(([n]) => n).join(", ")} has a single value; widen the range`,
+      });
+    }
+  }
+}
+
 /* ------------------------------------------------------------------ entry */
 
 export function lintObject(obj: LearningObject, opts: LintOptions = {}): LintReport {
@@ -303,6 +353,12 @@ export function lintObject(obj: LearningObject, opts: LintOptions = {}): LintRep
       break;
     case "animation":
       lintAnimation(obj, push);
+      break;
+    case "image_occlusion":
+      lintOcclusion(obj, push);
+      break;
+    case "math_generator":
+      lintMath(obj, push);
       break;
   }
   const order: Record<LintSeverity, number> = { error: 0, warn: 1, info: 2 };

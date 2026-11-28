@@ -48,6 +48,8 @@ export interface AgentRequest {
 
 export interface RendererEnv {
   patch: ItemPatcher;
+  /** Object-level settings (e.g. an image occlusion's `mode`); title/tags go elsewhere. */
+  patchObject(fields: Record<string, unknown>): Promise<void>;
   review: ReviewBackend;
   /** Null when no agent can take requests (the buttons are hidden). */
   ask: ((req: AgentRequest) => Promise<boolean>) | null;

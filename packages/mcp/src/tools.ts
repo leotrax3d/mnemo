@@ -7,6 +7,7 @@ import {
   ANIMATION_KINDS,
   CARD_KINDS,
   GENDERS,
+  OCCLUSION_MODES,
   LearningObjectSchema,
   OBJECT_TYPES,
   QUESTION_KINDS,
@@ -62,6 +63,9 @@ export const ITEM_EXAMPLES: Record<ObjectType, string> = {
   sheet: '{"heading":"Key idea","markdown":"Text with **bold** and $x^2$"}',
   quiz: '{"kind":"single","prompt":"Which…?","options":["A","B"],"answer":0,"explanation":"…"}',
   animation: '{"title":"Step 1","text":"What happens"}',
+  image_occlusion: '{"label":"Nucleus","shape":"ellipse","x":28,"y":34,"w":22,"h":27}',
+  math_generator:
+    '{"text":"{d} km in {t} h. Speed?","vars":{"d":[20,200,5],"t":[1,5,0.5]},"answer":"d/t","unit":"km/h"}',
 };
 
 /**
@@ -83,7 +87,7 @@ const SPECIFIC_EXAMPLES: { type: ObjectType; match: RegExp; example: string }[] 
   { type: "quiz", match: /\bshort\b/, example: '{"kind":"short","answer":"tRNA"} (no options)' },
 ];
 
-const ITEM_PATH = /^(items|cards|entries|sections|questions|steps|root)\b/;
+const ITEM_PATH = /^(items|cards|entries|sections|questions|steps|masks|templates|root)\b/;
 
 /** `<path>: <problem>. Expected: <tiny example>` for item-shaped errors (not for unknown ids). */
 export function withExample(message: string, type: ObjectType | undefined): string {
@@ -360,6 +364,49 @@ export const TOOLS: ToolDef[] = [
   }),
 
   tool({
+    name: "create_image_occlusion",
+    type: "image_occlusion",
+    description:
+      "Image occlusion from an image source. Masks {label,x,y,w,h} in % of the image cover what to learn; the user confirms them. See mnemo://schema/image_occlusion.",
+    input: z.strictObject({
+      ...meta,
+      sourceId: id(),
+      mode: z.enum(OCCLUSION_MODES).optional(),
+      masks: z.array(AnyItem).max(MAX_ITEMS, tooMany).optional(),
+    }),
+    async run(ctx, input) {
+      const content = (asset: { asset: string; width?: number; height?: number }) => ({
+        image: { ...asset },
+        ...(input.mode ? { mode: input.mode } : {}),
+        // The agent only proposes; the user confirms masks before they are reviewed.
+        masks: (input.masks ?? []).map((m) => ({ ...m, proposed: true })),
+      });
+      const refs = input.sourceRefs ?? [input.sourceId];
+      if (input.validate_only) {
+        return create(
+          ctx,
+          "image_occlusion",
+          { ...input, sourceRefs: refs },
+          content({ asset: "preview.png" }),
+        );
+      }
+      const asset = await ctx.api.assetFromSource(input.sourceId);
+      return create(ctx, "image_occlusion", { ...input, sourceRefs: refs }, content(asset));
+    },
+  }),
+
+  tool({
+    name: "create_math_generator",
+    type: "math_generator",
+    description:
+      'Math practice, new numbers each time: {text:"{d} km in {t} h?",vars:{"d":[min,max,step]},answer:"d/t"}. Mnemo computes answers. See mnemo://schema/math_generator.',
+    input: z.strictObject({ ...meta, templates: items(AnyItem) }),
+    async run(ctx, input) {
+      return create(ctx, "math_generator", input, { templates: input.templates });
+    },
+  }),
+
+  tool({
     name: "add_items",
     description: "Append ≤ 25 items shaped as in create_*. Mind map: {parentId, label, children?}.",
     input: z.strictObject({
@@ -367,8 +414,11 @@ export const TOOLS: ToolDef[] = [
       items: items(AnyItem),
       validate_only: z.boolean().optional(),
     }),
-    async run(ctx, { id, items: list, validate_only }) {
+    async run(ctx, { id, items: raw, validate_only }) {
       const current = await ctx.api.getObject(id);
+      // Masks from the agent are proposals until the user confirms them.
+      const list =
+        current.type === "image_occlusion" ? raw.map((m) => ({ ...m, proposed: true })) : raw;
       const local = addItems(current, list, ctx.now()).object;
       const refs = await expectRefs(ctx);
       if (validate_only) {

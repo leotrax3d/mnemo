@@ -36,6 +36,14 @@ export function useReviewKeys(
         onTutor();
         return;
       }
+      // Math units are answered in their input; after the check, Enter/Space apply the result.
+      if (q.current?.face.custom?.kind === "math") {
+        if (q.revealed && q.auto && (e.key === " " || e.key === "Enter")) {
+          e.preventDefault();
+          q.grade(q.auto.correct ? "good" : "again");
+        }
+        return;
+      }
       if ((e.key === " " || e.key === "Enter") && !q.revealed) {
         e.preventDefault();
         q.reveal();

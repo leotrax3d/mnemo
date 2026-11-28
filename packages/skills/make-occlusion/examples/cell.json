@@ -1,0 +1,32 @@
+{
+  "tool": "create_image_occlusion",
+  "input": {
+    "title": "Parts of an animal cell",
+    "sourceId": "imgsrc1",
+    "masks": [
+      {
+        "label": "Nucleus",
+        "shape": "ellipse",
+        "x": 28,
+        "y": 34,
+        "w": 22,
+        "h": 28
+      },
+      {
+        "label": "Mitochondrion",
+        "shape": "ellipse",
+        "x": 60,
+        "y": 27,
+        "w": 14,
+        "h": 11
+      },
+      {
+        "label": "Endoplasmic reticulum",
+        "x": 23,
+        "y": 70,
+        "w": 14,
+        "h": 13
+      }
+    ]
+  }
+}

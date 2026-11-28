@@ -1,7 +1,6 @@
 import type { Grade, LearningObject } from "@mnemo/core";
 import { Lightbulb } from "lucide-react";
 import { useCallback, useMemo } from "react";
-import { Markdown } from "@/components/markdown/markdown";
 import { Button } from "@/components/ui/button";
 import { useLayoutMode } from "@/hooks/use-layout-mode";
 import { t } from "@/i18n";
@@ -12,6 +11,8 @@ import { GRADE_KEYS, useReviewKeys } from "./review-keys";
 import { FaceBadge, MissedRow, ReviewStatus, ReviewTopBar } from "./review-parts";
 import { objectSource, type ReviewSource } from "./review-source";
 import { UnitAids } from "./unit-aids";
+import { FaceAnswer, FacePrompt, MathAnswerBox } from "./face-body";
+import { isAutoGraded } from "./unit-face";
 import { SwipeReview } from "./swipe-review";
 import { TutorBox } from "./tutor-box";
 import { useReviewQueue, type ReviewQueue } from "./use-review-queue";
@@ -128,13 +129,11 @@ function DesktopReview({
                   <span className="truncate text-xs text-muted-foreground">{unit.objectTitle}</span>
                 )}
               </div>
-              <Markdown size="card">{unit.face.prompt}</Markdown>
+              <FacePrompt unit={unit} revealed={q.revealed} />
               {q.revealed && (
                 <>
                   <hr className="border-dashed" />
-                  <div data-testid="review-answer">
-                    <Markdown className="text-muted-foreground">{unit.face.answer}</Markdown>
-                  </div>
+                  <FaceAnswer unit={unit} q={q} />
                   <UnitAids unit={unit} />
                 </>
               )}
@@ -142,7 +141,23 @@ function DesktopReview({
                 <TutorBox state={forCurrent} onClose={tutor.close} onRetry={tutor.retry} />
               )}
             </article>
-            {q.revealed ? (
+            {q.revealed && q.auto ? (
+              <div className="flex justify-center gap-2">
+                <Button
+                  className="h-12 min-w-48"
+                  onClick={() => q.auto && q.grade(q.auto.correct ? "good" : "again")}
+                  data-testid="math-continue"
+                >
+                  {t("math.continue")}
+                  <kbd className="ml-2 font-mono text-[11px] opacity-60">{t("math.enterKey")}</kbd>
+                </Button>
+                {tutor.available && !forCurrent && (
+                  <TutorButton onClick={onTutor} className="h-12" />
+                )}
+              </div>
+            ) : isAutoGraded(unit) && !q.revealed ? (
+              <MathAnswerBox key={unit.key} unit={unit} q={q} />
+            ) : q.revealed ? (
               <div className="space-y-3">
                 <div
                   className="grid grid-cols-4 gap-2"

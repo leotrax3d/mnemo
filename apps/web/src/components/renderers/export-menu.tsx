@@ -24,6 +24,8 @@ function exportOptions(type: ObjectType): { format: Format; label: string }[] {
     case "mindmap":
     case "quiz":
       return [{ format: "pdf", label: t("export.pdf") }];
+    case "math_generator":
+      return [{ format: "pdf", label: t("export.worksheet") }];
     default:
       return [];
   }

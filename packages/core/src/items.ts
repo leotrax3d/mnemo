@@ -5,6 +5,10 @@ import {
   AnimationStepBaseSchema,
   AnimationStepSchema,
   DeckCardBaseSchema,
+  MathTemplateBaseSchema,
+  MathTemplateSchema,
+  OcclusionMaskBaseSchema,
+  OcclusionMaskSchema,
   DeckCardSchema,
   IdSchema,
   LearningObjectSchema,
@@ -28,6 +32,8 @@ export const ITEM_FIELDS = {
   sheet: "sections",
   quiz: "questions",
   animation: "steps",
+  image_occlusion: "masks",
+  math_generator: "templates",
 } as const satisfies Partial<Record<ObjectType, string>>;
 
 type ListType = keyof typeof ITEM_FIELDS;
@@ -38,6 +44,8 @@ const ITEM_PATCH_SCHEMAS = {
   sheet: SheetSectionBaseSchema.partial().required({ id: true }),
   quiz: QuizQuestionBaseSchema.partial().required({ id: true }),
   animation: AnimationStepBaseSchema.partial().required({ id: true }),
+  image_occlusion: OcclusionMaskBaseSchema.partial().required({ id: true }),
+  math_generator: MathTemplateBaseSchema.partial().required({ id: true }),
 } as const;
 
 /** Full item schemas: new items are checked one by one so errors say `items[i].field`. */
@@ -47,6 +55,8 @@ const ITEM_SCHEMAS = {
   sheet: SheetSectionSchema,
   quiz: QuizQuestionSchema,
   animation: AnimationStepSchema,
+  image_occlusion: OcclusionMaskSchema,
+  math_generator: MathTemplateSchema,
 } as const;
 
 const MindmapAddSchema = z.object({ parentId: IdSchema }).loose();

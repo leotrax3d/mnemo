@@ -1,0 +1,17 @@
+{
+  "id": "math-speed-topic",
+  "skill": "make-math",
+  "prompt": "I need practice problems for speed, distance and time with different numbers every time.",
+  "expect": {
+    "requiredTools": ["create_math_generator"],
+    "creates": {
+      "type": "math_generator",
+      "min": 3,
+      "max": 10
+    },
+    "maxNewObjects": 1,
+    "minLint": 85,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

@@ -16,6 +16,10 @@ const QuizView = lazy(() => import("./quiz/quiz-view").then((m) => ({ default: m
 const AnimationView = lazy(() =>
   import("./animation/animation-view").then((m) => ({ default: m.AnimationView })),
 );
+const OcclusionView = lazy(() =>
+  import("./occlusion/occlusion-view").then((m) => ({ default: m.OcclusionView })),
+);
+const MathView = lazy(() => import("./math/math-view").then((m) => ({ default: m.MathView })));
 
 /** One renderer per object type. Edits go through `env.patch` (item patches). */
 export function ObjectView({
@@ -41,6 +45,10 @@ export function ObjectView({
           <SheetView object={object} header={info} />
         ) : object.type === "quiz" ? (
           <QuizView object={object} header={info} />
+        ) : object.type === "image_occlusion" ? (
+          <OcclusionView object={object} header={info} />
+        ) : object.type === "math_generator" ? (
+          <MathView object={object} header={info} />
         ) : (
           <AnimationView object={object} header={info} />
         )}

@@ -7,6 +7,7 @@ import { IngestService, type IngestServiceOptions } from "./ingest/service.js";
 import { ReviewService } from "./reviews.js";
 import { openDb, type Db } from "./storage/db.js";
 import { SessionIndex } from "./storage/sessions.js";
+import { AssetStore } from "./storage/assets.js";
 import { SourceStore } from "./storage/sources.js";
 import { StudyService } from "./study.js";
 import { Store, type LoadReport } from "./storage/store.js";
@@ -32,6 +33,7 @@ export interface AppContext {
   bus: EventBus;
   store: Store;
   sources: SourceStore;
+  assets: AssetStore;
   reviews: ReviewService;
   study: StudyService;
   sessions: SessionIndex;
@@ -61,6 +63,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
   const study = new StudyService({ db, store, reviews, bus, now });
   const sessions = new SessionIndex(db);
   const sources = new SourceStore(store, now);
+  const assets = new AssetStore(store, sources);
   const agents = new AgentService({
     dataRoot,
     store,
@@ -90,6 +93,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     bus,
     store,
     sources,
+    assets,
     reviews,
     study,
     sessions,

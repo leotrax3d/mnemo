@@ -32,6 +32,12 @@ describe.each(loadSkills(true).map((s) => [s.name, s] as const))("%s examples", 
     const body: Record<string, unknown> = { ...ex.input };
     delete body.validate_only;
     if (Array.isArray(body.sourceRefs)) body.sourceRefs = toSourceRefs(body.sourceRefs as string[]);
+    if (created === "image_occlusion") {
+      // The tool copies the source image into assets and stores the masks as proposals.
+      delete body.sourceId;
+      body.image = { asset: "gold.png" };
+      body.masks = (body.masks as object[]).map((m) => ({ ...m, proposed: true }));
+    }
     const res = LearningObjectSchema.safeParse({
       ...fillItemIds(created, { type: created, ...body }),
       id: "gold",

@@ -38,10 +38,13 @@ import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
 import { TutorService } from "./agents/tutor.js";
 import { ConfusionService, FeynmanService } from "./learning-aids.js";
+import fs from "node:fs";
 import { Readable } from "node:stream";
 
 const WsParams = z.object({ wsId: IdSchema });
 const ObjParams = z.object({ wsId: IdSchema, id: IdSchema });
+const AssetParams = z.object({ wsId: IdSchema, name: z.string().max(60) });
+const AssetFromSourceBody = z.strictObject({ sourceId: IdSchema });
 const ExportQuery = z.object({ format: z.enum(["pdf", "apkg"]) });
 
 const CONTENT_TYPES = { pdf: "application/pdf", apkg: "application/octet-stream" } as const;
@@ -199,6 +202,31 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
   api.post("/workspaces/:wsId/ingest/:id/cancel", (req) => {
     const { wsId, id } = parse(ObjParams, req.params);
     return ctx.ingest.cancel(wsId, id);
+  });
+
+  /* ---------------------------------------------------------- assets (images) */
+
+  api.post("/workspaces/:wsId/assets", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    if (!Buffer.isBuffer(req.body))
+      throw new ValidationError("body: send the image as application/octet-stream");
+    return reply.status(201).send(ctx.assets.save(wsId, new Uint8Array(req.body)));
+  });
+
+  api.post("/workspaces/:wsId/assets/from-source", (req, reply) => {
+    const { wsId } = parse(WsParams, req.params);
+    const { sourceId } = parse(AssetFromSourceBody, req.body);
+    return reply.status(201).send(ctx.assets.fromSource(wsId, sourceId));
+  });
+
+  api.get("/workspaces/:wsId/assets/:name", (req, reply) => {
+    const { wsId, name } = parse(AssetParams, req.params);
+    const file = ctx.assets.path(wsId, name);
+    return reply
+      .header("content-type", ctx.assets.contentType(name))
+      .header("x-content-type-options", "nosniff")
+      .header("cache-control", "private, max-age=31536000, immutable")
+      .send(fs.createReadStream(file));
   });
 
   /* ---------------------------------------------------------- reviews, stats, search */

@@ -45,6 +45,10 @@ function items(obj: LearningObject): Record<string, unknown>[] {
       return obj.questions;
     case "animation":
       return obj.steps;
+    case "image_occlusion":
+      return obj.masks;
+    case "math_generator":
+      return obj.templates;
     case "mindmap": {
       const out: MindmapNode[] = [];
       walkMindmap(obj.root, (n) => out.push(n));

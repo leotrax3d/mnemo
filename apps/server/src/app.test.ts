@@ -548,7 +548,23 @@ describe("seed demo", () => {
     ).body
       .map((o) => o.type)
       .sort();
-    expect(types).toEqual(["animation", "deck", "mindmap", "quiz", "sheet", "vocab"]);
+    expect(types).toEqual([
+      "animation",
+      "deck",
+      "image_occlusion",
+      "math_generator",
+      "mindmap",
+      "quiz",
+      "sheet",
+      "vocab",
+    ]);
     expect(ctx.reviews.stats(ws.id, 1).totals.reviews).toBe(3);
+    // The occlusion's image is copied into the workspace and served.
+    const img = await app.inject({
+      method: "GET",
+      url: `/api/workspaces/${ws.id}/assets/cell-demo.png`,
+    });
+    expect(img.statusCode).toBe(200);
+    expect(img.headers["content-type"]).toBe("image/png");
   });
 });

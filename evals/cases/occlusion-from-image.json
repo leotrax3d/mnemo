@@ -1,0 +1,19 @@
+{
+  "id": "occlusion-from-image",
+  "skill": "make-occlusion",
+  "fixture": "cell-diagram.png",
+  "prompt": "Make an image occlusion of the cell diagram in source {{source}} so I can learn its parts.",
+  "expect": {
+    "requiredTools": ["create_image_occlusion"],
+    "creates": {
+      "type": "image_occlusion",
+      "min": 3,
+      "max": 8
+    },
+    "maxNewObjects": 1,
+    "citesSource": true,
+    "minLint": 80,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

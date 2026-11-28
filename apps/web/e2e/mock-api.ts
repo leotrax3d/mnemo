@@ -1,5 +1,13 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
-import { removeItems, updateItems, type LearningObject } from "@mnemo/core";
+import fs from "node:fs";
+import {
+  LearningObjectSchema,
+  addItems,
+  itemCount,
+  removeItems,
+  updateItems,
+  type LearningObject,
+} from "@mnemo/core";
 
 /** A tiny in-memory Mnemo API for UI tests (no server, no agent). */
 export interface MockApi {
@@ -23,7 +31,12 @@ export interface MockApi {
   /** Wrong answers reported for confusion detection. */
   confusionReports: string[];
   feynmanCalls: { topic: string; explanation: string }[];
+  /** Objects created through POST /objects (New object dialog), by id. */
+  created: Map<string, LearningObject>;
 }
+
+/** A real PNG for asset routes. */
+const PNG = fs.readFileSync(new URL("../src/dev/assets/cell-demo.png", import.meta.url));
 
 /** An ingest job as the server returns it; tests move it along with `ingest.job` events. */
 export function ingestJob(
@@ -286,6 +299,7 @@ export async function mockApi(
   const entries: unknown[] = [];
   const uploads: MockApi["uploads"] = [];
   const cancelled: string[] = [];
+  const created = new Map<string, LearningObject>();
 
   let latest: WebSocketRoute | null = null;
   let resolveSocket!: (get: () => WebSocketRoute) => void;
@@ -366,9 +380,28 @@ export async function mockApi(
     });
     if (path === "/workspaces") return json([WS]);
     if (path === "/providers") return json(PROVIDERS);
+    if (path === "/workspaces/ws1/assets" && method === "POST")
+      return json({ asset: "img1.png", width: 640, height: 400 }, 201);
+    if (path.startsWith("/workspaces/ws1/assets/"))
+      return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+    if (path === "/workspaces/ws1/objects" && method === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const id = `new${created.size + 1}`;
+      const stamp = "2026-11-28T09:00:00.000Z";
+      const res = LearningObjectSchema.safeParse({
+        ...body,
+        id,
+        createdAt: stamp,
+        updatedAt: stamp,
+        ...(body.type === "mindmap" ? { root: { ...(body.root as object), id: "root" } } : {}),
+      });
+      if (!res.success) return json({ error: res.error.issues[0]?.message ?? "invalid" }, 400);
+      created.set(id, res.data);
+      return json(res.data, 201);
+    }
     if (path === "/workspaces/ws1/objects") {
-      return json(
-        objects.map((o) => ({
+      return json([
+        ...objects.map((o) => ({
           id: o.id,
           type: o.type,
           title: o.title,
@@ -377,7 +410,43 @@ export async function mockApi(
           updatedAt: o.updatedAt,
           quality: 100,
         })),
-      );
+        ...[...created.values()].map((o) => ({
+          id: o.id,
+          type: o.type,
+          title: o.title,
+          tags: [],
+          itemCount: itemCount(o),
+          updatedAt: o.updatedAt,
+          quality: 100,
+        })),
+      ]);
+    }
+    const createdMatch = /^\/workspaces\/ws1\/objects\/(new\d+)(\/.*)?$/.exec(path);
+    if (createdMatch) {
+      const id = createdMatch[1] ?? "";
+      const rest = createdMatch[2] ?? "";
+      const obj = created.get(id);
+      if (!obj) return json({ error: "not found" }, 404);
+      if (rest === "/srs") return json([]);
+      if (rest.startsWith("/items")) {
+        const body = route.request().postDataJSON() as { items?: unknown[]; ids?: string[] };
+        patches.push({ method, body });
+        const now = new Date();
+        const res =
+          rest === "/items/remove"
+            ? removeItems(obj, body.ids ?? [], now)
+            : method === "PATCH"
+              ? updateItems(obj, body.items ?? [], now)
+              : addItems(obj, body.items ?? [], now);
+        created.set(id, res.object);
+        return json({ ok: true, id, count: res.ids.length, ids: res.ids });
+      }
+      if (method === "PATCH") {
+        const next = { ...obj, ...(route.request().postDataJSON() as object) } as LearningObject;
+        created.set(id, next);
+        return json(next);
+      }
+      return json(obj);
     }
     if (path === "/workspaces/ws1/objects/deck1") return json(deck);
     if (path === "/workspaces/ws1/objects/deck1/srs") return json([]);
@@ -556,6 +625,7 @@ export async function mockApi(
     confusionReports,
     feynmanCalls,
     uploads,
+    created,
     cancelled,
     reviews,
     patches,

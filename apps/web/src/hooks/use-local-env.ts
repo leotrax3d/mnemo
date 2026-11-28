@@ -63,6 +63,9 @@ export function useLocalEnv<T extends LearningObject>(
         update: async (items) => void run((o) => applyOps.update(o, items)),
         remove: async (ids) => void run((o) => applyOps.remove(o, ids)),
       },
+      async patchObject(fields) {
+        run((o) => ({ object: { ...o, ...fields } as LearningObject, ids: [] }));
+      },
       review: {
         tutor: localTutor,
         states,
