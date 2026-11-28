@@ -6,7 +6,9 @@ import {
   type SendMessage,
   type StartSessionOptions,
 } from "@mnemo/providers";
+import { once } from "node:events";
 import fs from "node:fs";
+import { request, type IncomingMessage } from "node:http";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startServer, type RunningServer } from "../harness.js";
@@ -75,12 +77,11 @@ describe("tutor", () => {
   let ws: string;
   let fake: ReturnType<typeof fakeProvider>;
 
-  const post = (url: string, body: unknown, signal?: AbortSignal) =>
+  const post = (url: string, body: unknown) =>
     fetch(`${server.url}/api${url}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
-      ...(signal ? { signal } : {}),
     });
 
   beforeEach(async () => {
@@ -184,15 +185,27 @@ describe("tutor", () => {
   it("interrupts the provider when the client goes away", async () => {
     const deck = deckWithSource();
     fake.hold(true);
-    const abort = new AbortController();
-    const res = await post(
-      `/workspaces/${ws}/tutor`,
-      { objectId: deck.id, itemId: "c1" },
-      abort.signal,
-    );
-    const reader = res.body?.getReader();
-    await reader?.read(); // first delta arrived
-    abort.abort();
+    const body = JSON.stringify({ objectId: deck.id, itemId: "c1" });
+    // Give the test ownership of one socket. A pooled fetch can open a replacement connection
+    // after aborting the response, so graceful server teardown would depend on the pool.
+    const req = request(`${server.url}/api/workspaces/${ws}/tutor`, {
+      agent: false,
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+    });
+    try {
+      const response = once(req, "response") as Promise<[IncomingMessage]>;
+      req.end(body);
+      const [res] = await response;
+      expect(res.statusCode).toBe(200);
+      const [chunk] = (await once(res, "data")) as [Buffer];
+      expect(chunk.toString()).toContain("Chlorophyll");
+      const closed = once(res, "close");
+      res.destroy();
+      await closed;
+    } finally {
+      req.destroy();
+    }
     await expect.poll(() => fake.interrupted, { timeout: 3000 }).toBeGreaterThan(0);
     await expect.poll(() => fake.closed, { timeout: 3000 }).toBe(1);
   });
