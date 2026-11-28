@@ -695,7 +695,9 @@ export class AgentService {
     const started = Date.now();
     const store = this.#o.store;
     const existing = store.listWorkspaces()[0];
+    const emptyGroups = store.subjects?.structure().groups.length === 0;
     const ws = existing ?? store.createWorkspace({ name: "Mnemo connection test" });
+    const temporaryGroup = !existing && emptyGroups ? store.getSubject(ws.id).groupId : undefined;
     const sid = newId();
     const dir = safeJoin(this.#o.dataRoot, ".runtime", "test", sid);
     fs.mkdirSync(dir, { recursive: true });
@@ -732,7 +734,15 @@ export class AgentService {
       clearTimeout(timer);
       await session?.close().catch(() => undefined);
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
-      if (!existing) store.deleteWorkspace(ws.id);
+      if (!existing) {
+        store.deleteWorkspace(ws.id);
+        if (
+          temporaryGroup &&
+          store.subjects?.structure().groups.find(({ id }) => id === temporaryGroup)?.children
+            .length === 0
+        )
+          store.subjects.deleteGroup(temporaryGroup);
+      }
     }
     const ms = Date.now() - started;
     const ok = toolCalled && toolOk;

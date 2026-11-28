@@ -1,4 +1,4 @@
-import { parseWorkspaceFileDocument, type WorkspaceDto } from "@mnemo/core";
+import { parseWorkspaceFileDocument, SubjectMetadataSchema, type WorkspaceDto } from "@mnemo/core";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,10 +32,12 @@ function readJson(file: string): unknown {
   }
 }
 
-/** `workspace.json` in `dir` or a parent (agents run with cwd = workspace folder). */
+/** Find subject metadata in cwd or a parent, including the pre-migration workspace format. */
 function workspaceFromCwd(dir: string): string | undefined {
   let cur = path.resolve(dir);
   for (let i = 0; i < 4; i++) {
+    const subject = SubjectMetadataSchema.safeParse(readJson(path.join(cur, "subject.json")));
+    if (subject.success) return subject.data.id;
     try {
       return parseWorkspaceFileDocument(readJson(path.join(cur, "workspace.json"))).data.id;
     } catch {

@@ -56,7 +56,11 @@ function planFile(file: string, workspace: boolean): RenamePlan | null {
 }
 
 /** Plan against an immutable set of bytes so a concurrent external edit is never overwritten. */
-export function planFileMigrations(root: string, changed = root): RenamePlan[] {
+export function planFileMigrations(
+  root: string,
+  changed = root,
+  legacyMetadata = true,
+): RenamePlan[] {
   if (!isInside(root, changed) || !statOrNull(root)?.isDirectory()) return [];
   const [slug, second, name] = path.relative(root, changed).split(path.sep);
   if (slug?.startsWith(".") || (second && second !== WORKSPACE_FILE && second !== OBJECTS_DIR))
@@ -70,7 +74,7 @@ export function planFileMigrations(root: string, changed = root): RenamePlan[] {
   for (const workspace of workspaces) {
     const directory = path.join(root, workspace);
     if (!statOrNull(directory)?.isDirectory()) continue;
-    if (second !== OBJECTS_DIR) {
+    if (legacyMetadata && second !== OBJECTS_DIR) {
       const plan = planFile(path.join(directory, WORKSPACE_FILE), true);
       if (plan) plans.push(plan);
     }

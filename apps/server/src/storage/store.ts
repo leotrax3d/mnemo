@@ -32,6 +32,8 @@ import {
   type ObjectType,
   type ItemHit,
   type SearchHit,
+  type SubjectDto,
+  type SubjectStructure,
   type Workspace,
   type WorkspaceColor,
   type WorkspaceDto,
@@ -47,12 +49,15 @@ import {
   WORKSPACE_FILE,
   writeVersionedFile,
 } from "./file-migrations.js";
+import { SUBJECT_FILE } from "./subject-migration.js";
+import { readSubjectFile, type SubjectRegistry } from "./subject-registry.js";
 
 export interface StoreOptions {
   dataRoot: string;
   db: Db;
   bus: EventBus;
   now?: () => Date;
+  subjects?: SubjectRegistry;
 }
 
 interface WorkspaceEntry {
@@ -107,6 +112,8 @@ export function toFtsQuery(q: string): string {
 export class Store {
   readonly dataRoot: string;
   readonly workspacesDir: string;
+  readonly metadataFile: string;
+  readonly subjects?: SubjectRegistry;
   readonly #db: Db;
   readonly #bus: EventBus;
   readonly #now: () => Date;
@@ -114,7 +121,9 @@ export class Store {
 
   constructor(opts: StoreOptions) {
     this.dataRoot = path.resolve(opts.dataRoot);
-    this.workspacesDir = path.join(this.dataRoot, "workspaces");
+    this.subjects = opts.subjects;
+    this.workspacesDir = opts.subjects?.directory ?? path.join(this.dataRoot, "workspaces");
+    this.metadataFile = opts.subjects ? SUBJECT_FILE : WORKSPACE_FILE;
     this.#db = opts.db;
     this.#bus = opts.bus;
     this.#now = opts.now ?? (() => new Date());
@@ -146,7 +155,7 @@ export class Store {
   #readWorkspaceDir(slug: string, report?: LoadReport): WorkspaceEntry | null {
     const dir = safeJoin(this.workspacesDir, slug);
     if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
-    const file = path.join(dir, WORKSPACE_FILE);
+    const file = path.join(dir, this.metadataFile);
     const ws = this.#parseWorkspaceFile(file, report);
     if (!ws || this.#byId.has(ws.id)) return null;
     const entry: WorkspaceEntry = { ws, slug, dir, objects: new Map() };
@@ -170,6 +179,12 @@ export class Store {
 
   #parseWorkspaceFile(file: string, report?: LoadReport): Workspace | null {
     try {
+      if (this.subjects) {
+        const subject = readSubjectFile(file);
+        if (!subject) return null;
+        const { id, name, color, createdAt } = subject;
+        return { id, name, color, createdAt };
+      }
       const raw = readManagedFile(file);
       return raw === null ? null : parseWorkspaceFileDocument(JSON.parse(raw)).data;
     } catch (err) {
@@ -292,6 +307,26 @@ export class Store {
     return this.#dto(this.#entry(wsId));
   }
 
+  #subjectRegistry(): SubjectRegistry {
+    if (!this.subjects) throw new NotFoundError("Subject layout is unavailable");
+    return this.subjects;
+  }
+
+  getSubject(id: string): SubjectDto {
+    return this.#subjectRegistry().subject(this.#entry(id).slug);
+  }
+
+  listSubjects(): SubjectDto[] {
+    return this.listWorkspaces().map(({ id }) => this.getSubject(id));
+  }
+
+  moveSubjectEntry(id: string, parentId: string | null, index: number): SubjectStructure {
+    const slug = this.#byId.get(id)?.slug;
+    const structure = this.#subjectRegistry().move(id, parentId, index, slug);
+    if (slug) this.#emit({ kind: "workspace.updated", workspaceId: id, origin: "api" });
+    return structure;
+  }
+
   /** Absolute workspace folder, e.g. for agent cwd. */
   workspaceDir(wsId: string): string {
     return this.#entry(wsId).dir;
@@ -305,7 +340,12 @@ export class Store {
     }
   }
 
-  createWorkspace(input: { name: string; color?: WorkspaceColor | undefined }): WorkspaceDto {
+  createWorkspace(input: {
+    name: string;
+    color?: WorkspaceColor | undefined;
+    groupId?: string;
+    icon?: string;
+  }): WorkspaceDto {
     const ws = parseOrThrow(WorkspaceSchema, {
       id: newId(),
       name: input.name,
@@ -314,14 +354,17 @@ export class Store {
     });
     const slug = this.#uniqueSlug(ws.name);
     const dir = safeJoin(this.workspacesDir, slug);
-    fs.mkdirSync(path.join(dir, OBJECTS_DIR), { recursive: true });
     const entry: WorkspaceEntry = { ws, slug, dir, objects: new Map() };
-    writeVersionedFile(
-      path.join(dir, WORKSPACE_FILE),
-      ws,
-      SUBJECT_FILE_MIGRATIONS,
-      parseWorkspaceFileDocument,
-    );
+    if (this.subjects) this.subjects.create(slug, ws, input);
+    else {
+      fs.mkdirSync(path.join(dir, OBJECTS_DIR), { recursive: true });
+      writeVersionedFile(
+        path.join(dir, this.metadataFile),
+        ws,
+        SUBJECT_FILE_MIGRATIONS,
+        parseWorkspaceFileDocument,
+      );
+    }
     this.#byId.set(ws.id, entry);
     this.#indexWorkspace(entry);
     this.#emit({ kind: "workspace.created", workspaceId: ws.id, origin: "api" });
@@ -330,7 +373,7 @@ export class Store {
 
   updateWorkspace(
     wsId: string,
-    patch: { name?: string | undefined; color?: WorkspaceColor | undefined },
+    patch: { name?: string | undefined; color?: WorkspaceColor | undefined; icon?: string },
   ): WorkspaceDto {
     const entry = this.#entry(wsId);
     const ws = parseOrThrow(WorkspaceSchema, {
@@ -339,13 +382,16 @@ export class Store {
       ...(patch.color !== undefined ? { color: patch.color } : {}),
     });
     this.#guardDirectory(entry.dir);
-    writeVersionedFile(
-      path.join(entry.dir, WORKSPACE_FILE),
-      ws,
-      SUBJECT_FILE_MIGRATIONS,
-      parseWorkspaceFileDocument,
-      entry.ws,
-    );
+    if (this.subjects) this.subjects.update(entry.slug, ws, entry.ws, patch.icon);
+    else {
+      writeVersionedFile(
+        path.join(entry.dir, this.metadataFile),
+        ws,
+        SUBJECT_FILE_MIGRATIONS,
+        parseWorkspaceFileDocument,
+        entry.ws,
+      );
+    }
     entry.ws = ws;
     this.#indexWorkspace(entry);
     this.#emit({ kind: "workspace.updated", workspaceId: ws.id, origin: "api" });
@@ -355,11 +401,14 @@ export class Store {
   /** Moves the folder to `<dataRoot>/.trash/` instead of deleting it. Review history stays. */
   deleteWorkspace(wsId: string): void {
     const entry = this.#entry(wsId);
+    if (this.subjects) this.subjects.remove(entry.slug, wsId);
+    else {
+      const trash = safeJoin(this.dataRoot, ".trash");
+      fs.mkdirSync(trash, { recursive: true });
+      const stamp = this.#now().toISOString().replace(/[:.]/g, "-");
+      fs.renameSync(entry.dir, path.join(trash, `${entry.slug}-${stamp}`));
+    }
     this.#byId.delete(wsId);
-    const trash = safeJoin(this.dataRoot, ".trash");
-    fs.mkdirSync(trash, { recursive: true });
-    const stamp = this.#now().toISOString().replace(/[:.]/g, "-");
-    fs.renameSync(entry.dir, path.join(trash, `${entry.slug}-${stamp}`));
     this.#unindexWorkspace(wsId);
     this.#emit({ kind: "workspace.deleted", workspaceId: wsId, origin: "api" });
   }
@@ -566,7 +615,7 @@ export class Store {
     const parts = path.relative(this.workspacesDir, absPath).split(path.sep).filter(Boolean);
     const [slug, second, third] = parts;
     if (!slug || slug.startsWith(".")) return;
-    if (parts.length === 1 || (parts.length === 2 && second === WORKSPACE_FILE)) {
+    if (parts.length === 1 || (parts.length === 2 && second === this.metadataFile)) {
       this.#reconcileWorkspace(slug);
     } else if (parts.length === 2 && second === OBJECTS_DIR) {
       this.#reconcileObjectsDir(slug);
@@ -589,10 +638,10 @@ export class Store {
     }
     const known = this.#entryBySlug(slug);
     const ws = fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()
-      ? this.#parseWorkspaceFile(path.join(dir, WORKSPACE_FILE))
+      ? this.#parseWorkspaceFile(path.join(dir, this.metadataFile))
       : null;
     if (!ws) {
-      if (known && !fs.existsSync(path.join(dir, WORKSPACE_FILE))) {
+      if (known && !fs.existsSync(path.join(dir, this.metadataFile))) {
         this.#byId.delete(known.ws.id);
         this.#unindexWorkspace(known.ws.id);
         this.#emit({ kind: "workspace.deleted", workspaceId: known.ws.id, origin: "external" });

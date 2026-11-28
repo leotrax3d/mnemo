@@ -23,7 +23,7 @@ export async function startWatcher(store: Store, opts: WatcherOptions = {}): Pro
     const parts = path.relative(root, file).split(path.sep).filter(Boolean);
     if (parts.length <= 1) return true;
     if (parts[0]?.startsWith(".")) return false;
-    if (parts.length === 2) return parts[1] === "workspace.json" || parts[1] === "objects";
+    if (parts.length === 2) return parts[1] === store.metadataFile || parts[1] === "objects";
     return parts.length === 3 && parts[1] === "objects" && parts[2]?.endsWith(".json") === true;
   };
   const watcher = watch(root, {

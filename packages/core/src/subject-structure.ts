@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { NotFoundError, ValidationError } from "./errors.js";
-import { IdSchema } from "./schemas.js";
+import { IdSchema, WorkspaceSchema } from "./schemas.js";
 
 interface SubjectRef {
   kind: "subject";
   id: string;
 }
 
-interface SubjectGroup {
+export interface SubjectGroup {
   kind: "group";
   id: string;
   name: string;
@@ -22,6 +22,23 @@ export interface SubjectStructure {
 }
 
 const groupName = z.string().trim().min(1).max(80);
+export const SubjectIconSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
+export const SubjectMetadataSchema = WorkspaceSchema.extend({
+  schemaVersion: z.literal(2),
+  groupId: IdSchema,
+  icon: SubjectIconSchema,
+}).passthrough();
+export type SubjectMetadata = z.output<typeof SubjectMetadataSchema>;
+
+export interface SubjectDto {
+  id: string;
+  slug: string;
+  name: SubjectMetadata["name"];
+  color: SubjectMetadata["color"];
+  createdAt: SubjectMetadata["createdAt"];
+  groupId: string;
+  icon: string;
+}
 const maxDepth = 16;
 const maxEntries = 10_000;
 const subjectRef = z.object({ kind: z.literal("subject"), id: IdSchema }).passthrough();
@@ -94,6 +111,79 @@ function locate(entries: StructureEntry[], id: string): Located | undefined {
     }
   }
   return undefined;
+}
+
+export function findSubjectGroup(
+  structure: SubjectStructure,
+  id: string,
+): SubjectGroup | undefined {
+  const match = locate(structure.groups, id)?.entry;
+  return match?.kind === "group" ? match : undefined;
+}
+
+export function subjectParentId(structure: SubjectStructure, id: string): string | undefined {
+  for (const group of structure.groups) {
+    const children = [...group.children];
+    if (children.some((child) => child.kind === "subject" && child.id === id)) return group.id;
+    const nested = children.filter((child): child is SubjectGroup => child.kind === "group");
+    const parent = subjectParentId({ schemaVersion: 1, groups: nested }, id);
+    if (parent) return parent;
+  }
+  return undefined;
+}
+
+export function appendSubjectGroup(
+  current: SubjectStructure,
+  group: { id: string; name: string },
+  parentId?: string,
+): SubjectStructure {
+  const next = structuredClone(current);
+  const relation: SubjectGroup = { ...group, kind: "group", children: [] };
+  if (parentId === undefined) next.groups.push(relation);
+  else {
+    const parent = findSubjectGroup(next, parentId);
+    if (!parent) throw new NotFoundError("Destination group not found");
+    parent.children.push(relation);
+  }
+  return parseSubjectStructure(next);
+}
+
+export function appendSubject(
+  current: SubjectStructure,
+  id: string,
+  parentId: string,
+): SubjectStructure {
+  const next = structuredClone(current);
+  const parent = findSubjectGroup(next, parentId);
+  if (!parent) throw new NotFoundError("Destination group not found");
+  parent.children.push({ kind: "subject", id });
+  return parseSubjectStructure(next);
+}
+
+export function renameSubjectGroup(
+  current: SubjectStructure,
+  id: string,
+  name: string,
+): SubjectStructure {
+  const next = structuredClone(current);
+  const group = findSubjectGroup(next, id);
+  if (!group) throw new NotFoundError("Group not found");
+  group.name = name;
+  return parseSubjectStructure(next);
+}
+
+export function removeStructureEntry(
+  current: SubjectStructure,
+  id: string,
+  kind: StructureEntry["kind"],
+): SubjectStructure {
+  const next = structuredClone(current);
+  const result = locate(next.groups, id);
+  if (!result || result.entry.kind !== kind) throw new NotFoundError("Subject or group not found");
+  if (result.entry.kind === "group" && result.entry.children.length)
+    throw new ValidationError("Move subjects and subgroups before deleting this group");
+  result.siblings.splice(result.index, 1);
+  return parseSubjectStructure(next);
 }
 
 /** Moves a group or subject to its final index in the destination after removal. */

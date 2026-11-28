@@ -2,7 +2,7 @@ import { createScheduler, type SchedulerOptions } from "@mnemo/core";
 import type { FSWatcher } from "chokidar";
 import path from "node:path";
 import { AgentService, type ProvidersFactory } from "./agents/service.js";
-import { BackupStore } from "./backup.js";
+import { BackupStore, type BackupInfo } from "./backup.js";
 import { readBackupSettings } from "./backup-settings.js";
 import { EventBus } from "./events.js";
 import { IngestService, type IngestServiceOptions } from "./ingest/service.js";
@@ -13,12 +13,16 @@ import { applyFileMigrations, planFileMigrations } from "./storage/file-migratio
 import { SessionIndex } from "./storage/sessions.js";
 import { AssetStore } from "./storage/assets.js";
 import { SourceStore } from "./storage/sources.js";
+import { migrateLegacySubjects } from "./storage/subject-migration.js";
+import { SubjectRegistry } from "./storage/subject-registry.js";
 import { StudyService } from "./study.js";
 import { Store, type LoadReport } from "./storage/store.js";
 import { startWatcher, type WatcherOptions } from "./storage/watcher.js";
 
 export interface ContextOptions {
   dataRoot: string;
+  /** Enable the subject registry and cut over the on-disk layout for this data root. */
+  subjectLayout?: boolean;
   now?: () => Date;
   /** Watch files for external edits. Default true. */
   watch?: boolean | WatcherOptions;
@@ -59,11 +63,19 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
   const database = path.join(dataRoot, DB_FILE);
   const version = readDatabaseVersion(database);
   const oldDatabase = version !== null && version < SCHEMA_VERSION;
-  const filesRoot = path.join(dataRoot, "workspaces");
-  const plans = planFileMigrations(filesRoot);
+  let migrationBackup: Promise<BackupInfo> | undefined;
+  const backupOnce = () => {
+    migrationBackup ??= new BackupStore({ dataRoot, ...readBackupSettings(dataRoot), now }).create(
+      "before-migration",
+    );
+    return migrationBackup;
+  };
+  if (opts.subjectLayout) await migrateLegacySubjects(dataRoot, { create: backupOnce });
+  const subjects = opts.subjectLayout ? new SubjectRegistry(dataRoot, now) : undefined;
+  const filesRoot = subjects?.directory ?? path.join(dataRoot, "workspaces");
+  const plans = planFileMigrations(filesRoot, filesRoot, !subjects);
   if (oldDatabase || plans.length) {
-    const offline = new BackupStore({ dataRoot, ...readBackupSettings(dataRoot), now });
-    await offline.create("before-migration");
+    await backupOnce();
     if (plans.length) applyFileMigrations(filesRoot, plans);
   }
   const db = openDb(database, oldDatabase ? version : undefined);
@@ -81,7 +93,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
   const bus = new EventBus();
   const plugins = new Plugins(db, bus);
   await plugins.load(dataRoot);
-  const store = new Store({ dataRoot, db, bus, now });
+  const store = new Store({ dataRoot, db, bus, now, subjects });
   const loadReport = store.load();
   const scheduler = createScheduler(opts.scheduler);
   const reviews = new ReviewService({
@@ -123,7 +135,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
       ...(typeof opts.watch === "object" ? opts.watch : {}),
       beforeReconcile(changed) {
         const migration = migrationQueue.then(async () => {
-          const plans = planFileMigrations(filesRoot, changed);
+          const plans = planFileMigrations(filesRoot, changed, !subjects);
           if (!plans.length) return;
           await backups().create("before-migration");
           applyFileMigrations(filesRoot, plans);

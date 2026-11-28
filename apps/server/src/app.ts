@@ -16,6 +16,7 @@ import { registerPluginRoutes } from "./plugin-routes.js";
 import { registerRoutes } from "./routes.js";
 import { registerSetupRoutes, type SetupOptions } from "./setup/routes.js";
 import { serveWeb } from "./static.js";
+import { registerSubjectRoutes } from "./subject-routes.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -74,6 +75,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     (api, _opts, done) => {
       registerAuthRoutes(api, auth, runtime);
       registerRoutes(api, opts.ctx);
+      registerSubjectRoutes(api, opts.ctx.store);
       registerPluginRoutes(api, opts.ctx);
       registerBackupRoutes(api, opts.ctx);
       registerSetupRoutes(api, opts.ctx, {
