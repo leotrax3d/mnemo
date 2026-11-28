@@ -85,6 +85,12 @@ export const WeakQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(10),
 });
 
+export const PaletteQuery = z.strictObject({
+  q: z.string().trim().min(1, "empty").max(200),
+  workspaceId: IdSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(20).default(6),
+});
+
 export const SearchQuery = z.strictObject({
   q: z.string().trim().min(1, "empty").max(200),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -220,6 +226,31 @@ export interface StatsOverview {
   plans?: PlanSummary[];
   /** Latest exam simulation results. */
   exams?: ExamResultDto[];
+}
+
+/** One item (card, entry, node…) matching a palette search. */
+export interface ItemHit {
+  workspaceId: string;
+  objectId: string;
+  objectTitle: string;
+  type: ObjectType;
+  itemId: string;
+  snippet: string;
+}
+
+/** One source chunk matching a palette search. */
+export interface SourceHit {
+  workspaceId: string;
+  sourceId: string;
+  title: string;
+  chunk: number;
+  snippet: string;
+}
+
+export interface PaletteResults {
+  objects: SearchHit[];
+  items: ItemHit[];
+  sources: SourceHit[];
 }
 
 export interface SearchHit {

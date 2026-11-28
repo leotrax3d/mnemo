@@ -126,6 +126,17 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (workspace_id, a_key, b_key)
   );
   `,
+  // 6: command palette search (Phase 12): items and source chunks. Rebuilt from files on start.
+  `
+  CREATE VIRTUAL TABLE items_fts USING fts5(
+    text, workspace_id UNINDEXED, object_id UNINDEXED, item_id UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+  CREATE VIRTUAL TABLE sources_fts USING fts5(
+    title, text, workspace_id UNINDEXED, source_id UNINDEXED, chunk UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

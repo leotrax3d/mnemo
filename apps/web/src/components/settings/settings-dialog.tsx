@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { KeyboardPage } from "./keyboard-page";
 import { RemotePage } from "./remote-page";
 import { AutoApproveToggle, DiagnosticsPage } from "./diagnostics-page";
 import { useProviders } from "@/hooks/use-data";
@@ -32,7 +33,8 @@ import { useUiStore } from "@/stores/ui";
 export function SettingsDialog() {
   const open = useUiStore((s) => s.settingsOpen);
   const setOpen = useUiStore((s) => s.setSettingsOpen);
-  const [page, setPage] = useState("providers");
+  const page = useUiStore((s) => s.settingsPage);
+  const setPage = (p: string) => useUiStore.setState({ settingsPage: p });
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl">
@@ -43,6 +45,7 @@ export function SettingsDialog() {
             <TabsList className="w-fit">
               <TabsTrigger value="providers">{t("settings.providers")}</TabsTrigger>
               <TabsTrigger value="remote">{t("settings.remote")}</TabsTrigger>
+              <TabsTrigger value="keyboard">{t("settings.keyboard")}</TabsTrigger>
               <TabsTrigger value="diagnostics">{t("settings.diagnostics")}</TabsTrigger>
             </TabsList>
           </DialogHeader>
@@ -56,6 +59,9 @@ export function SettingsDialog() {
                 </TabsContent>
                 <TabsContent value="remote">
                   <RemotePage />
+                </TabsContent>
+                <TabsContent value="keyboard">
+                  <KeyboardPage />
                 </TabsContent>
                 <TabsContent value="diagnostics">
                   <DiagnosticsPage onOpenSection={setPage} />

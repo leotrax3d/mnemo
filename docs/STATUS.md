@@ -244,6 +244,23 @@ Update this file at the end of every work session.
   56 Playwright (wizard, Diagnostics, plan, exam run, Feynman, confusions; desktop + 390 px),
   smoke test (now skips the wizard).
 
+- Phase 11: image occlusion + math generator (core types)
+  - image_occlusion: masks in % of the image, hide-one/hide-all, agent masks are proposals until
+    confirmed; editor (draw/move/resize/rename/confirm); workspace `assets/` (upload, copy from an
+    image source, sniffed type + nosniff); New object dialog (upload/drop/paste).
+  - math_generator: `{var}` templates, `[min,max,step]` ranges, formula evaluated by allow-listed
+    mathjs (AST check), never by the model; auto-graded review; worksheet PDF.
+  - MCP create_image_occlusion / create_math_generator, skills make-occlusion / make-math, lint,
+    4 eval cases. Tool token ceiling 2800 -> 3300.
+  - Timeline (spec item 3) not built: it was planned as the Phase 13 plugin, which is postponed.
+- Phase 12: command palette + keyboard
+  - Ctrl/⌘+K palette: workspaces, objects, FTS search over items and source chunks (migration 6:
+    items_fts, sources_fts; `GET /api/palette`), commands (review, new object, new chat, stats,
+    settings, theme, shortcuts), chat actions for the open object.
+  - Shortcuts: `?` cheat sheet, g w / g r / g s / g t, Ctrl+1-9 tabs, Ctrl+N new chat, review keys;
+    remappable in Settings -> Keyboard (per device, conflict check); plain keys never fire in inputs.
+  - Tests: shortcut engine unit tests, palette search server tests, Playwright palette/keys/remap.
+
 ## In progress
 
 -
@@ -287,7 +304,7 @@ Update this file at the end of every work session.
   explains from the review card); the tutor's chunk choice is word overlap over the object's
   `sourceRefs` (switch to FTS5 once sources are indexed in Phase 6); the gallery has no Stats page
   (it needs the REST API; covered by Playwright with a mocked API instead).
-- Next up: Phases 11-14 (occlusion/timeline/math, command palette, plugins, sharing)
+- Next up: Phase 13 (plugins, incl. timeline type) and 14 (sharing) - postponed by the user
 
 ## Roadmap overview
 - 0–7: v0.1 (scaffold → release), 2b: agent guidance

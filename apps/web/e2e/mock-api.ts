@@ -380,6 +380,31 @@ export async function mockApi(
     });
     if (path === "/workspaces") return json([WS]);
     if (path === "/providers") return json(PROVIDERS);
+    if (path === "/palette") {
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      const items = deck.cards
+        .filter((c) => `${c.front} ${c.back}`.toLowerCase().includes(q))
+        .map((c) => ({
+          workspaceId: "ws1",
+          objectId: deck.id,
+          objectTitle: deck.title,
+          type: "deck",
+          itemId: c.id,
+          snippet: c.front,
+        }));
+      const sources = "thylakoid".includes(q)
+        ? [
+            {
+              workspaceId: "ws1",
+              sourceId: "src1",
+              title: "Leaf notes",
+              chunk: 0,
+              snippet: "The **thylakoid** membrane…",
+            },
+          ]
+        : [];
+      return json({ objects: [], items, sources });
+    }
     if (path === "/workspaces/ws1/assets" && method === "POST")
       return json({ asset: "img1.png", width: 640, height: 400 }, 201);
     if (path.startsWith("/workspaces/ws1/assets/"))

@@ -14,6 +14,7 @@ import {
   itemCount,
   lintObject,
   newId,
+  itemTexts,
   objectText,
   parseOrThrow,
   removeItems,
@@ -26,6 +27,7 @@ import {
   type LearningObject,
   type ObjectSummary,
   type ObjectType,
+  type ItemHit,
   type SearchHit,
   type Workspace,
   type WorkspaceColor,
@@ -120,7 +122,9 @@ export class Store {
     this.#byId.clear();
     const report: LoadReport = { workspaces: 0, objects: 0, invalid: [] };
     const tx = this.#db.transaction(() => {
-      this.#db.exec("DELETE FROM objects; DELETE FROM objects_fts; DELETE FROM workspaces;");
+      this.#db.exec(
+        "DELETE FROM objects; DELETE FROM objects_fts; DELETE FROM items_fts; DELETE FROM workspaces;",
+      );
       for (const dirent of fs.readdirSync(this.workspacesDir, { withFileTypes: true })) {
         if (!dirent.isDirectory() || dirent.name.startsWith(".")) continue;
         const entry = this.#readWorkspaceDir(dirent.name, report);
@@ -207,6 +211,7 @@ export class Store {
       this.#db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
       this.#db.prepare("DELETE FROM objects WHERE workspace_id = ?").run(id);
       this.#db.prepare("DELETE FROM objects_fts WHERE workspace_id = ?").run(id);
+      this.#db.prepare("DELETE FROM items_fts WHERE workspace_id = ?").run(id);
     })();
   }
 
@@ -237,6 +242,13 @@ export class Store {
           "INSERT INTO objects_fts (title, body, workspace_id, object_id) VALUES (?, ?, ?, ?)",
         )
         .run(obj.title, objectText(obj), wsId, obj.id);
+      this.#db
+        .prepare("DELETE FROM items_fts WHERE workspace_id = ? AND object_id = ?")
+        .run(wsId, obj.id);
+      const insert = this.#db.prepare(
+        "INSERT INTO items_fts (text, workspace_id, object_id, item_id) VALUES (?, ?, ?, ?)",
+      );
+      for (const item of itemTexts(obj)) insert.run(item.text, wsId, obj.id, item.id);
     })();
   }
 
@@ -245,6 +257,9 @@ export class Store {
       this.#db.prepare("DELETE FROM objects WHERE workspace_id = ? AND id = ?").run(wsId, id);
       this.#db
         .prepare("DELETE FROM objects_fts WHERE workspace_id = ? AND object_id = ?")
+        .run(wsId, id);
+      this.#db
+        .prepare("DELETE FROM items_fts WHERE workspace_id = ? AND object_id = ?")
         .run(wsId, id);
     })();
   }
@@ -483,6 +498,32 @@ export class Store {
     return rows.flatMap((row) => {
       const obj = this.#byId.get(row.workspaceId)?.objects.get(row.objectId);
       return obj ? [{ ...row, type: obj.type }] : [];
+    });
+  }
+
+  /** Items (cards, entries, nodes…) matching `q`, best first. */
+  searchItems(q: string, opts: { workspaceId?: string; limit?: number } = {}): ItemHit[] {
+    const match = toFtsQuery(q);
+    if (!match) return [];
+    if (opts.workspaceId) this.#entry(opts.workspaceId);
+    const rows = this.#db
+      .prepare(
+        `SELECT workspace_id AS workspaceId, object_id AS objectId, item_id AS itemId,
+                snippet(items_fts, 0, '**', '**', '…', 10) AS snippet
+         FROM items_fts
+         WHERE items_fts MATCH ? ${opts.workspaceId ? "AND workspace_id = ?" : ""}
+         ORDER BY bm25(items_fts)
+         LIMIT ?`,
+      )
+      .all(...[match, ...(opts.workspaceId ? [opts.workspaceId] : []), opts.limit ?? 20]) as {
+      workspaceId: string;
+      objectId: string;
+      itemId: string;
+      snippet: string;
+    }[];
+    return rows.flatMap((row) => {
+      const obj = this.#byId.get(row.workspaceId)?.objects.get(row.objectId);
+      return obj ? [{ ...row, type: obj.type, objectTitle: obj.title }] : [];
     });
   }
 

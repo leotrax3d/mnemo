@@ -10,6 +10,7 @@ import {
   toStableJson,
   type SourceChunk,
   type SourceChunkDto,
+  type SourceHit,
   type SourceKind,
   type SourceMeta,
   type SourceOverview,
@@ -18,7 +19,8 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import { readFileOrNull, safeJoin, writeFileAtomic } from "./fs-utils.js";
-import type { Store } from "./store.js";
+import type { Db } from "./db.js";
+import { toFtsQuery, type Store } from "./store.js";
 
 const SOURCES_DIR = "sources";
 const META_FILE = "source.json";
@@ -38,10 +40,62 @@ interface Loaded {
 export class SourceStore {
   readonly #store: Store;
   readonly #now: () => Date;
+  /** Search index (sources_fts); without it, search returns nothing (some tests). */
+  readonly #db: Db | undefined;
 
-  constructor(store: Store, now: () => Date = () => new Date()) {
+  constructor(store: Store, now: () => Date = () => new Date(), db?: Db) {
     this.#store = store;
     this.#now = now;
+    this.#db = db;
+  }
+
+  /** Rebuilds the chunk search index from the files (on start). */
+  reindex(): number {
+    const db = this.#db;
+    if (!db) return 0;
+    let n = 0;
+    db.transaction(() => {
+      db.exec("DELETE FROM sources_fts");
+      for (const ws of this.#store.listWorkspaces()) {
+        for (const s of this.list(ws.id)) {
+          const src = this.#load(ws.id, s.id);
+          if (src) n += this.#index(ws.id, src);
+        }
+      }
+    })();
+    return n;
+  }
+
+  #index(wsId: string, { meta, chunks }: Loaded): number {
+    const db = this.#db;
+    if (!db) return 0;
+    db.prepare("DELETE FROM sources_fts WHERE workspace_id = ? AND source_id = ?").run(
+      wsId,
+      meta.id,
+    );
+    const insert = db.prepare(
+      "INSERT INTO sources_fts (title, text, workspace_id, source_id, chunk) VALUES (?, ?, ?, ?, ?)",
+    );
+    for (const c of chunks) insert.run(meta.title, c.text, wsId, meta.id, c.index);
+    return chunks.length;
+  }
+
+  /** Source chunks matching `q`, best first. */
+  search(q: string, opts: { workspaceId?: string; limit?: number } = {}): SourceHit[] {
+    const match = toFtsQuery(q);
+    if (!match || !this.#db) return [];
+    return this.#db
+      .prepare(
+        `SELECT workspace_id AS workspaceId, source_id AS sourceId, title, chunk,
+                snippet(sources_fts, 1, '**', '**', '…', 10) AS snippet
+         FROM sources_fts
+         WHERE sources_fts MATCH ? ${opts.workspaceId ? "AND workspace_id = ?" : ""}
+         ORDER BY bm25(sources_fts, 3.0, 1.0)
+         LIMIT ?`,
+      )
+      .all(
+        ...[match, ...(opts.workspaceId ? [opts.workspaceId] : []), opts.limit ?? 20],
+      ) as SourceHit[];
   }
 
   #root(wsId: string): string {
@@ -173,6 +227,7 @@ export class SourceStore {
     writeFileAtomic(path.join(dir, EXTRACTED_FILE), input.markdown);
     writeFileAtomic(path.join(dir, CHUNKS_FILE), toStableJson(chunks));
     writeFileAtomic(path.join(dir, META_FILE), toStableJson(meta));
+    this.#index(wsId, { meta, chunks });
     return this.#summary({ meta, chunks });
   }
 

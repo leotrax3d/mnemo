@@ -1,6 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { NewObjectDialog } from "@/components/new-object-dialog";
+import { CommandPalette } from "@/components/palette/command-palette";
+import { ShortcutsDialog } from "@/components/palette/shortcuts-dialog";
+import { useGlobalShortcuts } from "@/hooks/use-global-shortcuts";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { SetupAutoOpen, SetupWizard } from "@/components/setup/setup-wizard";
 import { AppShell } from "@/components/shell/app-shell";
@@ -16,6 +19,7 @@ import { queryClient } from "@/lib/api";
 
 function LiveUpdates() {
   useServerEvents();
+  useGlobalShortcuts();
   return null;
 }
 
@@ -35,6 +39,8 @@ export function App() {
             <ExamRunner />
             <FeynmanDialog />
             <NewObjectDialog />
+            <CommandPalette />
+            <ShortcutsDialog />
           </AuthGate>
           <Toaster />
         </TooltipProvider>

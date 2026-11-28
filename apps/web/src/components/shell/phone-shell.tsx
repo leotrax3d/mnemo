@@ -3,6 +3,7 @@ import {
   ChartColumn,
   GalleryVerticalEnd,
   Library,
+  Search,
   MessageSquare,
   Plus,
   Settings,
@@ -133,6 +134,14 @@ function LibraryScreen() {
             {t("library.objects", { workspace: workspace.name })}
           </h2>
           <ConfusionSuggestions wsId={workspace.id} />
+          <Button
+            variant="outline"
+            className="h-11 w-full justify-start text-muted-foreground"
+            onClick={() => useUiStore.getState().setPalette({ mode: "all" })}
+          >
+            <Search />
+            {t("palette.open")}
+          </Button>
           <Button
             variant="outline"
             className="h-11 w-full justify-start"

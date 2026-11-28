@@ -37,6 +37,38 @@ export function objectText(obj: LearningObject): string {
   return parts.filter((p): p is string => Boolean(p)).join("\n");
 }
 
+/** Searchable text per item (card, entry, node, section, question, step, mask, template). */
+export function itemTexts(obj: LearningObject): { id: string; text: string }[] {
+  const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join("\n");
+  switch (obj.type) {
+    case "deck":
+      return obj.cards.map((c) => ({ id: c.id, text: join(c.front, c.back, c.hint, c.extra) }));
+    case "vocab":
+      return obj.entries.map((e) => ({
+        id: e.id,
+        text: join(e.term, e.translation, e.example, e.notes),
+      }));
+    case "mindmap": {
+      const out: { id: string; text: string }[] = [];
+      walkMindmap(obj.root, (n) => out.push({ id: n.id, text: join(n.label, n.note) }));
+      return out;
+    }
+    case "sheet":
+      return obj.sections.map((s) => ({ id: s.id, text: join(s.heading, s.markdown) }));
+    case "quiz":
+      return obj.questions.map((q) => ({
+        id: q.id,
+        text: join(q.prompt, ...(q.options ?? []), q.explanation),
+      }));
+    case "animation":
+      return obj.steps.map((s) => ({ id: s.id, text: join(s.title, s.text) }));
+    case "image_occlusion":
+      return obj.masks.map((m) => ({ id: m.id, text: join(m.label, m.hint) }));
+    case "math_generator":
+      return obj.templates.map((t) => ({ id: t.id, text: join(t.text, t.explanation) }));
+  }
+}
+
 /**
  * Both sides of one review unit as Markdown (cloze gaps hidden on the prompt, shown on the
  * answer). Null when the item or side doesn't exist.

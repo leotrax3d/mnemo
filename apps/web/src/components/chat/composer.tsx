@@ -207,6 +207,7 @@ export function Composer({
           onPaste={onPaste}
           placeholder={t("chat.placeholder")}
           aria-label={t("chat.placeholder")}
+          data-composer-input
           rows={2}
           maxLength={20_000}
           className="max-h-48 min-h-0 resize-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 dark:bg-transparent"

@@ -13,6 +13,7 @@ import {
   ImportTextSourceBody,
   IngestTextBody,
   IngestUrlBody,
+  PaletteQuery,
   ListObjectsQuery,
   MAX_UPLOAD_BYTES,
   RemoveItemsBody,
@@ -398,6 +399,17 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
     const { wsId } = parse(WsParams, req.params);
     const { q, limit } = parse(SearchQuery, req.query);
     return store.search(q, { workspaceId: wsId, limit });
+  });
+
+  /** Command palette: objects, items and source chunks in one go. */
+  api.get("/palette", (req) => {
+    const { q, workspaceId, limit } = parse(PaletteQuery, req.query);
+    const scope = { ...(workspaceId ? { workspaceId } : {}), limit };
+    return {
+      objects: store.search(q, scope),
+      items: store.searchItems(q, scope),
+      sources: sources.search(q, scope),
+    };
   });
 
   api.get("/search", (req) => {

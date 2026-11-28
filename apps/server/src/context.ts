@@ -62,7 +62,8 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
   });
   const study = new StudyService({ db, store, reviews, bus, now });
   const sessions = new SessionIndex(db);
-  const sources = new SourceStore(store, now);
+  const sources = new SourceStore(store, now, db);
+  sources.reindex();
   const assets = new AssetStore(store, sources);
   const agents = new AgentService({
     dataRoot,

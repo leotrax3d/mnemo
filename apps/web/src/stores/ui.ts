@@ -24,6 +24,15 @@ interface UiState {
   /** Provider + model for the next new chat; falls back to the server's default. */
   nextChat: { provider: ProviderId; model: string | null } | null;
   settingsOpen: boolean;
+  /** Settings tab to show when it opens. */
+  settingsPage: string;
+  openSettings: (page?: string) => void;
+  /** Command palette (null: closed). `workspaces` shows only the workspace switcher. */
+  palette: { mode: "all" | "workspaces" } | null;
+  setPalette: (p: { mode: "all" | "workspaces" } | null) => void;
+  /** Keyboard shortcut cheat sheet. */
+  shortcutsHelp: boolean;
+  setShortcutsHelp: (open: boolean) => void;
   /** "New object" dialog (null: closed); `type` preselects one. */
   newObject: { type?: ObjectType } | null;
   setNewObject: (v: { type?: ObjectType } | null) => void;
@@ -85,6 +94,12 @@ export const useUiStore = create<UiState>()(
       activeSession: {},
       nextChat: null,
       settingsOpen: false,
+      settingsPage: "providers",
+      openSettings: (page = "providers") => set({ settingsOpen: true, settingsPage: page }),
+      palette: null,
+      setPalette: (palette) => set({ palette }),
+      shortcutsHelp: false,
+      setShortcutsHelp: (shortcutsHelp) => set({ shortcutsHelp }),
       newObject: null,
       setNewObject: (newObject) => set({ newObject }),
       setupOpen: false,

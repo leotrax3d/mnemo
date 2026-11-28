@@ -1,5 +1,13 @@
 import type { Grade } from "@mnemo/core";
 import { useEffect } from "react";
+import {
+  SequenceMatcher,
+  eventChord,
+  isTypingTarget,
+  parseBinding,
+  type ShortcutId,
+} from "@/lib/shortcuts";
+import { currentBindings } from "@/stores/shortcuts";
 import type { ReviewQueue } from "./use-review-queue";
 
 export const GRADE_KEYS: { grade: Grade; key: string }[] = [
@@ -9,12 +17,17 @@ export const GRADE_KEYS: { grade: Grade; key: string }[] = [
   { grade: "easy", key: "4" },
 ];
 
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return Boolean(el?.closest("input, textarea, select, [contenteditable=true]"));
-}
+const REVIEW_IDS: ShortcutId[] = [
+  "review.reveal",
+  "review.again",
+  "review.hard",
+  "review.good",
+  "review.easy",
+  "review.tutor",
+  "review.close",
+];
 
-/** Space reveals, 1-4 grade, Escape closes. */
+/** Reveal, grade (1-4 by default), tutor and close; keys follow Settings → Keyboard. */
 export function useReviewKeys(
   q: ReviewQueue,
   onClose: () => void,
@@ -23,36 +36,57 @@ export function useReviewKeys(
 ) {
   useEffect(() => {
     if (!enabled) return;
+    const matcher = new SequenceMatcher();
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-      if (e.key === "Escape") {
+      if (e.defaultPrevented || isTypingTarget(e.target)) return;
+      const chord = eventChord(e);
+      if (!chord) return;
+      // Enter keeps working as "show answer" / "continue" next to the remappable reveal key.
+      const enter = chord.key === "enter" && !chord.mod && !chord.alt;
+      const b = currentBindings();
+      const hit = enter
+        ? { id: "review.reveal" as const }
+        : matcher.feed(
+            chord,
+            REVIEW_IDS.map((id) => ({ id, chords: parseBinding(b[id]) ?? [] })),
+            Date.now(),
+          );
+      if (hit === null || hit === "pending") {
+        if (hit === "pending") e.preventDefault();
+        return;
+      }
+      if (hit.id === "review.close") {
         e.preventDefault();
         onClose();
         return;
       }
       if (q.status !== "ready") return;
-      if ((e.key === "t" || e.key === "T") && onTutor) {
-        e.preventDefault();
-        onTutor();
-        return;
-      }
-      // Math units are answered in their input; after the check, Enter/Space apply the result.
+      // Math units are answered in their input; afterwards reveal/continue applies the result.
       if (q.current?.face.custom?.kind === "math") {
-        if (q.revealed && q.auto && (e.key === " " || e.key === "Enter")) {
+        if (q.revealed && q.auto && hit.id === "review.reveal") {
           e.preventDefault();
           q.grade(q.auto.correct ? "good" : "again");
         }
         return;
       }
-      if ((e.key === " " || e.key === "Enter") && !q.revealed) {
-        e.preventDefault();
-        q.reveal();
+      if (hit.id === "review.tutor") {
+        if (onTutor) {
+          e.preventDefault();
+          onTutor();
+        }
         return;
       }
-      const hit = GRADE_KEYS.find((g) => g.key === e.key);
-      if (hit && q.revealed) {
+      if (hit.id === "review.reveal") {
+        if (!q.revealed) {
+          e.preventDefault();
+          q.reveal();
+        }
+        return;
+      }
+      const grade = hit.id.slice("review.".length) as "again" | "hard" | "good" | "easy";
+      if (q.revealed) {
         e.preventDefault();
-        q.grade(hit.grade);
+        q.grade(grade);
       }
     };
     window.addEventListener("keydown", onKey);

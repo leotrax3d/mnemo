@@ -4,11 +4,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Search,
   Settings,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { Logo, LogoMark } from "@/components/logo";
+import { Kbd } from "@/components/palette/kbd";
+import { useBindings } from "@/stores/shortcuts";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -35,6 +38,7 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: 
   const toggleLabel = collapsed ? t("sidebar.expand") : t("sidebar.collapse");
   const [creating, setCreating] = useState(false);
   const openSettings = useUiStore((s) => s.setSettingsOpen);
+  const paletteKey = useBindings()["palette.open"];
 
   return (
     <aside
@@ -94,6 +98,17 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate, className }: 
           >
             <Plus />
             {t("sidebar.newWorkspace")}
+          </Button>
+        )}
+        {!collapsed && (
+          <Button
+            variant="ghost"
+            className="mt-1 w-full justify-start text-muted-foreground"
+            onClick={() => useUiStore.getState().setPalette({ mode: "all" })}
+          >
+            <Search />
+            {t("palette.open")}
+            <Kbd binding={paletteKey} className="ml-auto" />
           </Button>
         )}
       </div>
