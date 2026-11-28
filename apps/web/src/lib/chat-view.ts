@@ -1,9 +1,32 @@
 import type { AssistantPart, ToolCallDto, TranscriptEntry } from "@mnemo/core";
 import type { LiveTurn } from "@/stores/chat-live";
 
-/** Tools of the agent itself (Claude Code's Read/Skill etc.) stay out of the chat. */
+const MNEMO_TOOLS = new Set([
+  "list_objects",
+  "get_object",
+  "create_deck",
+  "create_vocab",
+  "create_mindmap",
+  "create_sheet",
+  "create_quiz",
+  "create_animation",
+  "create_image_occlusion",
+  "create_math_generator",
+  "add_items",
+  "update_items",
+  "remove_items",
+  "update_mindmap_node",
+  "update_object",
+  "lint_object",
+  "list_sources",
+  "get_source",
+  "get_weak_items",
+  "search",
+]);
+
+/** Provider tools outside Mnemo stay out of the learning transcript. */
 export function isMnemoTool(name: string): boolean {
-  return /^[a-z_]+$/.test(name);
+  return MNEMO_TOOLS.has(name) || /^plugin_[a-z0-9_-]+_[a-f0-9]{12}$/.test(name);
 }
 
 export interface AssistantView {

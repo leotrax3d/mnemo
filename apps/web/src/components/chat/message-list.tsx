@@ -1,8 +1,10 @@
-import type { ObjectSummary, ToolCallDto, TranscriptEntry } from "@mnemo/core";
-import { CircleAlert, FileText, LoaderCircle, Paperclip } from "lucide-react";
-import { Fragment } from "react";
+import type { ObjectSummary, TranscriptEntry } from "@mnemo/core";
+import { CircleAlert, FileText, Paperclip } from "lucide-react";
+import { ProgressStatus } from "@/components/chat/progress-status";
 import { ToolChip } from "@/components/chat/tool-chip";
 import { t } from "@/i18n";
+import { agentProgress } from "@/lib/chat-progress";
+import { MAX_ANIMATED_ITEMS } from "@/lib/motion";
 import { isMnemoTool, type AssistantView } from "@/lib/chat-view";
 
 export function UserMessage({ entry }: { entry: Extract<TranscriptEntry, { kind: "user" }> }) {
@@ -41,31 +43,32 @@ export function AssistantMessage({
   const visible = view.parts.filter(
     (p) => p.type === "text" || isMnemoTool(view.tools[p.id]?.name ?? ""),
   );
-  const last = visible.at(-1);
-  const waiting = view.running && (!last || last.type === "tool");
+  const progress = agentProgress(view);
+  const live = view.running !== undefined;
   return (
     <div className="space-y-3 text-sm leading-relaxed">
-      {visible.map((p, i) => (
-        <Fragment key={p.type === "tool" ? p.id : `t${i}`}>
-          {p.type === "text" ? (
-            <p className="break-words whitespace-pre-wrap">{p.text}</p>
-          ) : (
-            view.tools[p.id] && (
-              <ToolChip
-                call={view.tools[p.id] as ToolCallDto}
-                object={objects?.find((o) => o.id === view.tools[p.id]?.objectId)}
-                onOpen={onOpen}
-              />
-            )
-          )}
-        </Fragment>
-      ))}
-      {waiting && (
-        <p className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
-          <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden />
-          {t("chat.working")}
-        </p>
-      )}
+      {visible.map((part, index) => {
+        if (part.type === "text")
+          return (
+            <p key={`t${index}`} className="break-words whitespace-pre-wrap">
+              {part.text}
+            </p>
+          );
+        const call = view.tools[part.id];
+        if (!call) return null;
+        return (
+          <ToolChip
+            key={part.id}
+            call={call}
+            object={objects?.find((object) => object.id === call.objectId)}
+            onOpen={onOpen}
+            running={view.running === true}
+            animate={live && index < MAX_ANIMATED_ITEMS}
+            active={progress?.activeCallId === call.id}
+          />
+        );
+      })}
+      {progress && <ProgressStatus progress={progress} />}
       {view.errors.map((e, i) => (
         <p
           key={i}

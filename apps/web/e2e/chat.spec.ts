@@ -1,3 +1,4 @@
+import type { ChatStreamEvent } from "@mnemo/core";
 import { expect, test } from "@playwright/test";
 import { mockApi, streamDeckTurn } from "./mock-api";
 
@@ -38,6 +39,55 @@ test("sending a message streams the reply and the deck chip opens it in the canv
   await expect(page.getByText("Which pigment absorbs light?")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`canvas-${testInfo.project.name}.png`) });
 });
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(`agent progress follows real tool events (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    const api = await mockApi(page);
+    await page.goto("/");
+    const connection = await api.socket;
+    const input = page.getByRole("textbox", { name: /Ask/ });
+    await input.fill("Make cards from my notes");
+    await input.press("Enter");
+    await expect.poll(() => api.sent.length).toBe(1);
+
+    const socket = connection();
+    const turn = { workspaceId: "ws1", sessionId: "s1", turnId: "t1" };
+    const emit = (event: ChatStreamEvent) =>
+      socket.send(JSON.stringify({ kind: "chat.event", ...turn, event }));
+    socket.send(JSON.stringify({ kind: "chat.turn", ...turn, status: "running" }));
+    const progress = page.getByTestId("agent-progress");
+    await expect(progress).toHaveText("Working…");
+
+    emit({
+      type: "tool_call",
+      id: "read",
+      name: "get_source",
+      input: { sourceId: "notes", chunk: 2 },
+    });
+    await expect(progress).toHaveText("Reading source section 3…");
+    const read = page.getByTestId("tool-chip").filter({ hasText: "get_source" });
+    await expect(read).toHaveAttribute("data-state", "pending");
+    await expect(read.getByTestId("tool-shimmer")).toHaveCount(reducedMotion === "reduce" ? 0 : 1);
+
+    emit({ type: "tool_result", id: "read", ok: true, summary: "Read" });
+    await expect(read).toHaveAttribute("data-state", "complete");
+    await expect(read.getByTestId("tool-shimmer")).toHaveCount(0);
+    expect(await progress.textContent()).not.toContain("Reading");
+
+    emit({ type: "tool_call", id: "create", name: "create_deck", input: { cards: [] } });
+    await expect(progress).toHaveText("Building flashcards…");
+    emit({ type: "tool_result", id: "create", ok: false, summary: "No cards supplied" });
+    await expect(page.getByTestId("tool-chip").filter({ hasText: "create_deck" })).toHaveAttribute(
+      "data-state",
+      "failed",
+    );
+    emit({ type: "text", delta: "I need more details." });
+    await expect(progress).toHaveText("Writing the reply…");
+    socket.send(JSON.stringify({ kind: "chat.turn", ...turn, status: "idle" }));
+    await expect(progress).toHaveCount(0);
+  });
+}
 
 test("chips send an MCP prompt action", async ({ page }) => {
   const api = await mockApi(page);
