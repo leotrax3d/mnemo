@@ -13,7 +13,7 @@
 # Safe to run again: it updates Mnemo and skips what is already there.
 # Undo everything with: mnemo uninstall   (your learning data is kept)
 #
-# Options: sh install.sh --yes --no-launch --no-shortcuts --dry-run
+# Options: sh install.sh --yes --no-launch --no-shortcuts --dry-run --trust-local-https
 #          (with curl | sh: curl ... | sh -s -- --yes)
 
 set -eu
@@ -26,12 +26,14 @@ YES=${MNEMO_YES:-0}
 LAUNCH=1
 SHORTCUTS=1
 DRY=0
+TRUST=0
 for arg in "$@"; do
   case "$arg" in
     --yes|-y) YES=1 ;;
     --no-launch) LAUNCH=0 ;;
     --no-shortcuts) SHORTCUTS=0 ;;
     --dry-run) DRY=1 ;;
+    --trust-local-https) TRUST=1 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -80,7 +82,7 @@ say "  - run: npm install -g $PACKAGE@latest (or into $MNEMO_HOME/npm if the glo
 if [ "$SHORTCUTS" = 1 ]; then
   if [ "$PLATFORM" = darwin ]; then say "  - create ~/Applications/Mnemo.command"; else say "  - add Mnemo to your app menu (~/.local/share/applications)"; fi
 fi
-[ "$LAUNCH" = 1 ] && say "  - start Mnemo and open http://127.0.0.1:4321"
+[ "$LAUNCH" = 1 ] && say "  - start Mnemo on https://127.0.0.1:7443 and open it after certificate trust"
 say "No sudo needed. Undo with: mnemo uninstall"
 say ""
 
@@ -90,6 +92,11 @@ if [ "$YES" != 1 ]; then
     printf 'Continue? [Y/n] '
     read -r answer </dev/tty || answer=""
     case "$answer" in ""|y|Y|yes|YES) ;; *) say "Nothing changed."; exit 0 ;; esac
+    if [ "$LAUNCH" = 1 ] && [ "$TRUST" = 0 ] && [ "$PLATFORM" = darwin ]; then
+      printf 'Trust Mnemo’s separate local HTTPS root in your login keychain? [y/N] '
+      read -r answer </dev/tty || answer=""
+      case "$answer" in y|Y|yes|YES) TRUST=1 ;; esac
+    fi
   else
     die "no terminal to ask; re-run with --yes"
   fi
@@ -158,6 +165,8 @@ step "Installing Mnemo (npm install -g $PACKAGE)"
 npm install -g --prefix "$PREFIX" "$PACKAGE@latest" --no-fund --no-audit
 MNEMO_BIN="$PREFIX/bin/mnemo"
 [ -x "$MNEMO_BIN" ] || die "mnemo was not installed to $MNEMO_BIN"
+[ -f "$installed/node_modules/@mnemo/server/src/desktop-https.ts" ] ||
+  die "This registry release does not have desktop HTTPS yet. Retry the installer once the HTTPS release is available."
 
 LINK=""
 if ! command -v mnemo >/dev/null 2>&1 || [ "$(command -v mnemo)" != "$MNEMO_BIN" ]; then
@@ -209,6 +218,13 @@ say "Check your setup any time with: mnemo doctor"
 
 if [ "$LAUNCH" = 1 ]; then
   step "Starting Mnemo"
-  nohup "$MNEMO_BIN" --open >"$MNEMO_HOME/mnemo.log" 2>&1 &
+  set -- --open
+  if [ "$TRUST" = 1 ]; then
+    set -- "$@" --trust-local-https
+  else
+    say "Approve the certificate once with: mnemo trust-local-https"
+    say "Open https://127.0.0.1:7443 after approval."
+  fi
+  nohup "$MNEMO_BIN" "$@" >"$MNEMO_HOME/mnemo.log" 2>&1 &
   say "    Running in the background (log: $MNEMO_HOME/mnemo.log)."
 fi

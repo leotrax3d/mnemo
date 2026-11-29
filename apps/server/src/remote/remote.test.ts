@@ -61,8 +61,8 @@ function sessionCookie(setCookie: string | string[] | undefined): string {
 }
 
 describe("remote access settings (loopback only)", () => {
-  it("needs a password before it can be turned on, and only applies after a restart", async () => {
-    const { app } = await make(false);
+  it("rejects direct LAN activation while supporting passwords and clearing saved legacy mode", async () => {
+    const { app, auth } = await make(false);
     const status = (await app.inject({ url: "/api/auth/status" })).json<AuthStatus>();
     expect(status).toEqual({ remote: false, local: true, authenticated: true });
     const off = (await app.inject({ url: "/api/remote" })).json<RemoteSettingsDto>();
@@ -74,7 +74,7 @@ describe("remote access settings (loopback only)", () => {
       payload: { enabled: true },
     });
     expect(noPw.statusCode).toBe(400);
-    expect(noPw.json().error).toMatch(/set a password/);
+    expect(noPw.json().error).toMatch(/managed HTTPS/);
     const short = await app.inject({
       method: "PUT",
       url: "/api/remote",
@@ -82,16 +82,25 @@ describe("remote access settings (loopback only)", () => {
     });
     expect(short.statusCode).toBe(400);
 
-    const on = await app.inject({
+    const invalid = await app.inject({
       method: "PUT",
       url: "/api/remote",
       payload: { password: PASSWORD, enabled: true },
     });
-    expect(on.json<RemoteSettingsDto>()).toMatchObject({
-      enabled: true,
+    expect(invalid.statusCode).toBe(400);
+    expect(auth.passwordSet()).toBe(false);
+    auth.store.update({ enabled: true });
+    const recovered = await app.inject({
+      method: "PUT",
+      url: "/api/remote",
+      payload: { password: PASSWORD, enabled: false },
+    });
+    expect(recovered.json<RemoteSettingsDto>()).toMatchObject({
+      enabled: false,
       active: false,
-      restartNeeded: true,
+      restartNeeded: false,
       passwordSet: true,
+      urls: [],
     });
     const saved = JSON.parse(fs.readFileSync(path.join(ctx.dataRoot, "remote.json"), "utf8")) as {
       passwordHash: string;
@@ -179,6 +188,18 @@ describe("remote access guard", () => {
       }),
     );
     expect(String(https.headers["set-cookie"])).toMatch(/; Secure/);
+    const cookie = sessionCookie(https.headers["set-cookie"]);
+    expect(
+      (await app.inject(lan({ url: "/api/remote", cookie }))).json<RemoteSettingsDto>().urls,
+    ).toEqual([]);
+    const external = await app.inject(
+      lan({
+        url: "/api/remote",
+        cookie,
+        headers: { host: "mnemo.example.com", "x-forwarded-proto": "https" },
+      }),
+    );
+    expect(external.json<RemoteSettingsDto>().urls).toEqual(["https://mnemo.example.com"]);
     for (let i = 0; i < 10; i++)
       await app.inject(lan({ method: "POST", url: "/api/auth/login", payload: { password: "x" } }));
     const blocked = await app.inject(

@@ -34,7 +34,7 @@ test("a remote device logs in, then sends the CSRF token with writes", async ({
   expect(api.writeHeaders.at(-1)?.["x-mnemo-csrf"]).toBe("csrf-1");
 });
 
-test("Settings → Remote access: password first, then on, with a restart notice", async ({
+test("Settings → Remote access manages passwords without offering a raw LAN toggle", async ({
   page,
 }, testInfo) => {
   const api = await mockApi(page);
@@ -43,9 +43,8 @@ test("Settings → Remote access: password first, then on, with a restart notice
   await page.getByRole("button", { name: "Settings" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("tab", { name: "Remote access" }).click();
-  const toggle = dialog.getByRole("checkbox", { name: "Allow other devices" });
-  await expect(toggle).toBeDisabled();
-  await expect(dialog).toContainText("Set a password first.");
+  await expect(dialog.getByRole("checkbox", { name: "Allow other devices" })).toHaveCount(0);
+  await expect(dialog).toContainText("Use the managed HTTPS homeserver installer");
 
   await dialog.getByLabel("New password").fill("short");
   await expect(dialog.getByRole("alert")).toContainText("At least 10 characters");
@@ -54,12 +53,10 @@ test("Settings → Remote access: password first, then on, with a restart notice
   await expect(dialog.getByRole("alert")).toHaveText("The passwords don't match.");
   await dialog.getByLabel("Repeat password").fill("correct horse battery");
   await dialog.getByRole("button", { name: "Save password" }).click();
-  await expect(toggle).toBeEnabled();
+  await expect(dialog).toContainText("Change password");
   // Local requests send no CSRF header.
   expect(api.writeHeaders.at(-1)?.["x-mnemo-csrf"]).toBeUndefined();
 
-  await toggle.click();
-  await expect(dialog).toContainText("Restart Mnemo to start listening on the network.");
   await noHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath(`remote-${testInfo.project.name}.png`) });
 });

@@ -319,18 +319,23 @@ drop / pick / paste (web) --upload|url|text--> IngestService (one job at a time)
 - `bin/mnemo.mjs` parses `--port/--host/--data-dir/--open`, sets `MNEMO_*` env vars plus
   `MNEMO_WEB_DIR`, registers tsx and imports the server's `main.ts`. It finds the server either in
   `node_modules/@mnemo/server` (installed package) or `apps/server` (checkout).
+- The packaged desktop CLI serves HTTPS on loopback by default. It downloads the pinned Caddy
+  artifact, verifies SHA-256 and keeps the local CA and keys under `MNEMO_HOME/desktop-https`.
+  Trust requires explicit user approval. The browser launches after a platform trust check.
 - The server serves `MNEMO_WEB_DIR` (`static.ts`): files under the build, SPA fallback to
   `index.html` for extension-less paths, 404 for missing assets, `immutable` caching for
   `/assets/*`, `no-cache` for the rest (service worker, manifest, index).
 - `scripts/release.mjs` builds the npm package `mnemo-app` in `release/mnemo-app/`: the runtime
   workspace packages are copied as TypeScript sources into `node_modules/@mnemo/*` and listed in
   `bundleDependencies`; their third-party dependencies (plus tsx) become the package's
-  dependencies. Sources rather than a bundle because providers, skills and ingest read files next
+  dependencies, with the generated embedded workspace manifests leaving dependency resolution to
+  the app manifest. Sources rather than a bundle because providers, skills and ingest read files next
   to their sources and mnemo-mcp runs as its own tsx process.
 - Docker: two-stage build (pnpm install + `release:build`, then `npm i -g` of the tarball on
-  `node:22-bookworm-slim`), `MNEMO_HOST=0.0.0.0`, data in `/data`, the `node` user's home as a
-  volume for agent CLI logins.
-- `pnpm e2e:smoke`: Playwright against the real server started by `bin/mnemo.mjs` in a fresh data
+  `node:22-bookworm-slim`), with an authenticated backend on the private Docker network. Caddy
+  alone publishes port 443 in Compose. Data lives in `/data` and the `node` user's home persists
+  agent CLI logins.
+- `pnpm e2e:smoke`: Playwright against the explicitly loopback-only `bin/mnemo.mjs --http` in a fresh data
   folder whose default provider is a scripted fake Ollama (`apps/web/e2e/smoke/fake-ollama.mjs`).
 
 ## Setup and diagnostics (`apps/server/src/setup`, `install/`)

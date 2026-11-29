@@ -37,7 +37,7 @@ irm https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/install.ps1 |
 curl -fsSL https://raw.githubusercontent.com/leotrax3d/mnemo/main/install/install.sh | sh
 ```
 
-A setup wizard then helps you pick a data folder, connect an agent (one-click install, login in your own terminal, connection test), turn on phone access and create your first workspace. `mnemo doctor` checks everything; `mnemo uninstall` removes Mnemo and keeps your data.
+A setup wizard helps you pick a data folder, connect an agent, and create your first workspace. Run `mnemo doctor` to check the installation. Use `mnemo uninstall` to remove the app and keep your data.
 
 **With Node.js 22+ already installed:**
 
@@ -46,11 +46,11 @@ npx mnemo-app --open           # try it
 npm i -g mnemo-app && mnemo    # or install the `mnemo` command
 ```
 
-Mnemo starts on <http://127.0.0.1:4321> and keeps its data in `~/Documents/Mnemo Data` (`mnemo --help` for port, data folder and more). The npm package is called `mnemo-app` because `mnemo` was taken; the command is `mnemo`.
+Mnemo starts at <https://127.0.0.1:7443> and keeps its data in `~/Documents/Mnemo Data`. Approve its dedicated local certificate once with `mnemo trust-local-https`. See `mnemo --help` for ports and data folder options.
 
-**Home server:** `docker compose up -d` with [`compose.yaml`](compose.yaml); see [`docs/INSTALL.md`](docs/INSTALL.md#home-server-docker).
+**Home server.** The one-command installer runs Mnemo with managed HTTPS. [Home-server setup](docs/INSTALL.md#home-server-docker)
 
-**Phone and other computers:** off by default. Turn on Settings → Remote access, set a password, and reach the computer over your VPN (NetBird, Tailscale) or an HTTPS reverse proxy: [`docs/remote-access.md`](docs/remote-access.md).
+**Phone and other computers.** Connect to the HTTPS homeserver address and sign in with a password or pairing code. [Remote access](docs/remote-access.md)
 
 ## What you can do
 

@@ -27,7 +27,24 @@ The installer prints what it will do and asks first. It uses your Node.js if it 
 otherwise it downloads a portable Node.js 22 from nodejs.org (checked against its SHA-256 list)
 into your user folder, so no admin rights or sudo are needed. Then it installs Mnemo with npm,
 adds a Start menu/desktop shortcut (Windows), an app-menu entry (Linux) or
-`~/Applications/Mnemo.command` (macOS), and starts Mnemo. Running it again updates Mnemo.
+`~/Applications/Mnemo.command` (macOS), and starts desktop HTTPS. Running it again
+updates Mnemo.
+
+Desktop shortcuts open `https://127.0.0.1:7443` after your computer trusts Mnemo's
+dedicated local certificate. The installer offers a separate approval on Windows and
+macOS. To approve later, run `mnemo trust-local-https` after the first launch. Linux
+users can install the public root in their OS trust store using the path shown by Mnemo.
+Browsers with separate trust stores may need that public root too.
+
+Mnemo stores the local CA and its private keys under `~/.mnemo/desktop-https`. Keep
+the private keys on this computer. Run `mnemo untrust-local-https` before uninstalling
+to remove the exact Mnemo certificate from your Windows or macOS user store. On Linux,
+remove that same public root from the trust store where you installed it.
+
+Desktop HTTPS listens on loopback. If a previous installation has LAN access enabled,
+start `mnemo --http --open`, choose **Clear old LAN setting** in Settings → Remote access,
+and restart Mnemo. The [home-server installer](#home-server-docker) provides the
+managed HTTPS route for other devices.
 
 On first start a setup wizard walks you through the data folder, connecting an agent (with
 one-click install and a connection test), phone access and your first workspace. Open it again
@@ -51,8 +68,12 @@ The npm package is `mnemo-app` (the name `mnemo` was taken); the command it inst
 |---|---|---|
 | `-p, --port` | `4321` | env `MNEMO_PORT` |
 | `-d, --data-dir` | `~/Documents/Mnemo Data` (or `~/Mnemo` if it exists) | env `MNEMO_DATA_DIR`; the setup wizard can pick another |
-| `--host` | `127.0.0.1` | anything else turns on remote access (logins required), env `MNEMO_HOST` |
+| `--host` | `127.0.0.1` | loopback address, env `MNEMO_HOST` |
 | `--open` | off | open the browser when ready |
+| `--https` | on | use the managed desktop HTTPS listener on loopback |
+| `--http` | off | explicit loopback HTTP for development or recovery |
+| `--proxy-backend` | off | authenticated local backend for your HTTPS reverse proxy |
+| `--https-port <n>` | `7443` | env `MNEMO_HTTPS_PORT` |
 
 Stop with `Ctrl+C`. To start Mnemo with your computer, use your OS's tools (a Windows scheduled task "At log on", a macOS LaunchAgent, a systemd user service running `mnemo`).
 
@@ -69,9 +90,10 @@ To build the npm tarball yourself: `pnpm release:build`, then `npm install -g ./
 
 ## Using it on your phone
 
-1. Settings → Remote access → set a password → **Allow other devices** → restart Mnemo.
-2. Reach your computer over your VPN (NetBird/Tailscale) at `http://<computer-ip>:4321`.
-3. Log in, then **Add to Home Screen** in the phone browser to install the app.
+1. Start the [managed HTTPS home-server setup](#home-server-docker).
+2. Open its HTTPS address on your phone. For local mode, trust the exported public
+   certificate on the phone first.
+3. Log in and choose **Add to Home Screen** in the phone browser.
 
 The computer must be running Mnemo; AI features run there. Details, HTTPS and security notes: [remote-access.md](remote-access.md).
 

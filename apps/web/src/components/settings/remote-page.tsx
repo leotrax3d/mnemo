@@ -5,12 +5,11 @@ import {
   type UpdateRemoteBody,
 } from "@mnemo/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Info, LogOut, MonitorSmartphone, RotateCw } from "lucide-react";
+import { Info, LogOut, MonitorSmartphone } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +19,7 @@ import { relativeTime } from "@/lib/time";
 
 const DOCS = "docs/remote-access.md";
 
-/** Settings → Remote access: LAN/VPN mode, password, pairing codes and signed-in devices. */
+/** Settings → Remote access: HTTPS endpoint, password, pairing codes and signed-in devices. */
 export function RemotePage() {
   const { data, isLoading, error } = useQuery({
     queryKey: qk.remote,
@@ -55,28 +54,29 @@ export function RemotePage() {
         <>
           <div className="space-y-3 rounded-xl border p-4">
             <div className="flex items-start gap-3">
-              <Checkbox
-                id="remote-enabled"
-                checked={data.enabled}
-                disabled={save.isPending || (!data.passwordSet && !data.enabled)}
-                onCheckedChange={(v) => save.mutate({ enabled: v === true })}
-                className="mt-0.5"
-              />
               <div className="min-w-0 flex-1 space-y-1">
-                <Label htmlFor="remote-enabled">{t("remote.enable")}</Label>
+                <h3 className="text-sm font-medium">{t("remote.httpsStatus")}</h3>
                 <p className="text-[13px] text-muted-foreground">
-                  {data.passwordSet ? t("remote.enableHint") : t("remote.needPassword")}
+                  {t(data.active ? "remote.enableHint" : "remote.setupHttps")}
                 </p>
               </div>
               <Badge variant={data.active ? "default" : "secondary"}>
                 {data.active ? t("remote.on") : t("remote.off")}
               </Badge>
             </div>
-            {data.restartNeeded && (
-              <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-[13px]">
-                <RotateCw className="mt-0.5 size-4 shrink-0" aria-hidden />
-                {data.enabled ? t("remote.restartOn") : t("remote.restartOff")}
-              </p>
+            {data.enabled && (
+              <div className="space-y-2 rounded-lg bg-muted p-3 text-[13px]">
+                <p>{t("remote.legacyLan")}</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="pointer-coarse:h-11"
+                  disabled={save.isPending}
+                  onClick={() => save.mutate({ enabled: false })}
+                >
+                  {t("remote.clearLegacyLan")}
+                </Button>
+              </div>
             )}
             {data.active && data.urls.length > 0 && (
               <div className="space-y-1">

@@ -14,6 +14,7 @@ RUN pnpm install --frozen-lockfile \
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production \
     MNEMO_HOST=0.0.0.0 \
+    MNEMO_PROXY_BACKEND=container \
     MNEMO_PORT=4321 \
     MNEMO_DATA_DIR=/data
 COPY --from=build /src/release/mnemo-app-*.tgz /tmp/
@@ -24,4 +25,4 @@ USER node
 VOLUME ["/data"]
 EXPOSE 4321
 HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:4321/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["mnemo"]
+CMD ["mnemo", "--proxy-backend"]

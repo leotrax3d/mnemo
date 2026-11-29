@@ -27,7 +27,6 @@ import {
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import crypto from "node:crypto";
-import os from "node:os";
 import { z } from "zod";
 import { isLoopbackHost } from "../config.js";
 import { parse } from "../http.js";
@@ -321,12 +320,16 @@ export function installAuthGuard(app: FastifyInstance, auth: AuthService): void 
 
 /* ------------------------------------------------------------------ routes */
 
-function lanUrls(port: number): string[] {
-  const out: string[] = [];
-  for (const list of Object.values(os.networkInterfaces()))
-    for (const a of list ?? [])
-      if (!a.internal && a.family === "IPv4") out.push(`http://${a.address}:${port}`);
-  return out;
+function proxyHttpsUrls(req: FastifyRequest): string[] {
+  if (!isHttps(req) || !req.headers.host) return [];
+  try {
+    const url = new URL(`https://${req.headers.host}`);
+    return url.username || url.password || url.pathname !== "/" || url.search || url.hash
+      ? []
+      : [url.origin];
+  } catch {
+    return [];
+  }
 }
 
 function deviceLabel(req: FastifyRequest, fallback: string): string {
@@ -438,11 +441,11 @@ export function registerAuthRoutes(
     return {
       enabled: saved.enabled,
       active: runtime.active,
-      restartNeeded: saved.enabled !== runtime.active,
+      restartNeeded: saved.enabled,
       passwordSet: auth.passwordSet(),
       host: runtime.host,
       port: runtime.port,
-      urls: runtime.active ? lanUrls(runtime.port) : [],
+      urls: runtime.active ? proxyHttpsUrls(req) : [],
       devices: auth.devices(req.mnemoAuth?.session?.id),
     };
   };
@@ -455,12 +458,12 @@ export function registerAuthRoutes(
   api.put("/remote", async (req, reply) => {
     if (!requireAccess(req, reply)) return;
     const body = parse(UpdateRemoteBody, req.body);
+    if (body.enabled === true)
+      throw new ValidationError(
+        "Use the managed HTTPS homeserver installer or an existing HTTPS proxy for remote access",
+      );
     if (body.password) await auth.setPassword(body.password);
-    if (body.enabled !== undefined) {
-      if (body.enabled && !auth.passwordSet())
-        throw new ValidationError("password: set a password before turning on remote access");
-      auth.store.update({ enabled: body.enabled });
-    }
+    if (body.enabled === false) auth.store.update({ enabled: false });
     return dto(req);
   });
 

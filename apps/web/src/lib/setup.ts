@@ -73,7 +73,7 @@ export function useAutoAdvance(count: number, ms: number, playing: boolean) {
   return [i, setI] as const;
 }
 
-/** The URL a phone should open: prefer a VPN-looking (100.x) address, else the first LAN one. */
+/** The phone QR code opens the advertised HTTPS endpoint. */
 export function phoneUrl(urls: readonly string[]): string | null {
-  return urls.find((u) => /\/\/100\./.test(u)) ?? urls[0] ?? null;
+  return urls.find((url) => url.startsWith("https://")) ?? null;
 }

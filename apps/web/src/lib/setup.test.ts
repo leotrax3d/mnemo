@@ -40,10 +40,11 @@ describe("setup wizard helpers", () => {
     ).toBeNull();
   });
 
-  it("prefers a VPN address for the phone QR code", () => {
-    expect(phoneUrl(["http://192.168.1.4:4321", "http://100.64.0.2:4321"])).toBe(
-      "http://100.64.0.2:4321",
+  it("only uses HTTPS addresses for the phone QR code", () => {
+    expect(phoneUrl(["http://192.168.1.4:4321", "https://mnemo.example.com"])).toBe(
+      "https://mnemo.example.com",
     );
+    expect(phoneUrl(["http://192.168.1.4:4321"])).toBeNull();
     expect(phoneUrl([])).toBeNull();
   });
 });

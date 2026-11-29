@@ -2,12 +2,12 @@
 
 ## 1. First start
 
-Install with the one-line installer ([INSTALL.md](INSTALL.md#one-line-install-recommended)) or run `npx mnemo-app --open`. Mnemo opens at <http://127.0.0.1:4321> with a **setup wizard**:
+Run the one-line installer or `npx mnemo-app --open`. Once you approve Mnemo's local certificate, open the setup wizard at <https://127.0.0.1:7443>. [Installation guide](INSTALL.md#one-line-install-recommended)
 
 1. **Data folder**: where your learning data lives (default `~/Documents/Mnemo Data`; an existing `~/Mnemo` keeps working). Put it in a Syncthing or Nextcloud folder to use it on several computers. A new folder applies after a restart.
 2. **AI agents**: status cards for Claude Code, Codex, Ollama and API keys. **Install** runs `npm install -g` for you; **Log in** opens a terminal where you sign in yourself (Mnemo never sees your login); **Test connection** checks that the agent can use Mnemo's tools.
 3. **Default agent**, with a recommendation.
-4. **Phone** (optional): remote access with a password and a QR code to scan.
+4. **Phone** (optional): set up a managed HTTPS homeserver or scan its HTTPS address.
 5. **First workspace**, optionally with a sample deck, then a 30-second tour.
 
 You can skip any step and open the wizard again from **Settings → Diagnostics**, which also checks Node.js, the port, the data folder, the agents and Mnemo's tools, with a **Fix** button where possible. In a terminal, `mnemo doctor` does the same.
@@ -76,7 +76,7 @@ Re-importing an updated Anki export into Anki updates the notes instead of dupli
 
 ## 8. Phone and other computers
 
-Install the app on your phone (browser menu → **Add to Home Screen**) after turning on remote access: [remote-access.md](remote-access.md). The computer running Mnemo must be on.
+Open the HTTPS homeserver address on your phone and choose **Add to Home Screen** in the browser. The computer running Mnemo must be on. [Remote access](remote-access.md)
 
 ## 9. Your data
 

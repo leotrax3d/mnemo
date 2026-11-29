@@ -1,5 +1,4 @@
 import {
-  MIN_PASSWORD,
   SETUP_STEPS,
   WORKSPACE_COLORS,
   type ConnectionTest,
@@ -503,72 +502,29 @@ function PhoneStep() {
     queryKey: qk.remote,
     queryFn: () => api<RemoteSettingsDto>("GET", "/remote"),
   });
-  const [password, setPassword] = useState("");
-  const save = useMutation({
-    mutationFn: (body: { enabled?: boolean; password?: string }) =>
-      api<RemoteSettingsDto>("PUT", "/remote", body),
-    onSuccess: (d) => {
-      queryClient.setQueryData(qk.remote, d);
-      setPassword("");
-    },
-    onError: (e) => toast.error(e.message),
-  });
   const url = data ? phoneUrl(data.urls) : null;
   return (
     <div className="space-y-4">
       <StepHeading title={t("setup.phone.heading")} body={t("setup.phone.body")} />
       {isLoading && <Skeleton className="h-32 w-full" />}
       {error && <ErrorText>{error.message}</ErrorText>}
-      {data && (
-        <div className="space-y-4">
-          <form
-            className="space-y-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save.mutate({ enabled: true, ...(password ? { password } : {}) });
-            }}
-          >
-            {!data.passwordSet && (
-              <>
-                <Label htmlFor="phone-pw">{t("setup.phone.password")}</Label>
-                <Input
-                  id="phone-pw"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={MIN_PASSWORD}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </>
-            )}
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="phone-enabled"
-                checked={data.enabled}
-                disabled={!data.passwordSet && password.length < MIN_PASSWORD}
-                onCheckedChange={(v) =>
-                  save.mutate({ enabled: v === true, ...(password ? { password } : {}) })
-                }
-              />
-              <Label htmlFor="phone-enabled">{t("setup.phone.enable")}</Label>
-            </div>
-          </form>
-          {data.enabled && data.restartNeeded && (
-            <p className="text-[13px] text-amber-700 dark:text-amber-400">
-              {t("setup.phone.restart")}
-            </p>
-          )}
-          {data.active &&
-            (url ? (
-              <div className="flex flex-col items-center gap-2">
-                <QrCode value={url} label={url} />
-                <p className="text-xs text-muted-foreground">{t("setup.phone.scan")}</p>
-                <code className="text-xs">{url}</code>
-              </div>
-            ) : (
-              <p className="text-[13px] text-muted-foreground">{t("setup.phone.noUrl")}</p>
-            ))}
+      {url ? (
+        <div className="flex flex-col items-center gap-2">
+          <QrCode value={url} label={url} />
+          <p className="text-xs text-muted-foreground">{t("setup.phone.scan")}</p>
+          <code className="text-xs break-all">{url}</code>
         </div>
+      ) : (
+        data && (
+          <a
+            className="text-sm underline"
+            href="https://github.com/leotrax3d/mnemo/blob/main/docs/INSTALL.md#home-server-docker"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("setup.phone.setupHttps")}
+          </a>
+        )
       )}
     </div>
   );

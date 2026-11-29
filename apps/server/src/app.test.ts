@@ -84,6 +84,7 @@ describe("readConfig", () => {
       host: "0.0.0.0",
       hostFromEnv: true,
       forceRemote: false,
+      containerBackend: false,
       port: 5000,
       dataRoot: path.resolve("/tmp/m"),
       dataRootFromEnv: true,
@@ -91,11 +92,11 @@ describe("readConfig", () => {
     });
   });
 
-  it("listens on the network only when MNEMO_HOST or the Remote access setting says so", () => {
+  it("rejects direct LAN listeners and allows the authenticated private container backend", () => {
     const off = { enabled: false, host: "0.0.0.0" };
     const on = { enabled: true, host: "0.0.0.0" };
     expect(resolveListen(readConfig({}), off)).toEqual({ host: "127.0.0.1", remote: false });
-    expect(resolveListen(readConfig({}), on)).toEqual({ host: "0.0.0.0", remote: true });
+    expect(() => resolveListen(readConfig({}), on)).toThrow("Direct LAN HTTP is unavailable");
     expect(resolveListen(readConfig({ MNEMO_HOST: "127.0.0.1" }), on)).toEqual({
       host: "127.0.0.1",
       remote: false,
@@ -104,7 +105,12 @@ describe("readConfig", () => {
       host: "127.0.0.1",
       remote: true,
     });
-    expect(resolveListen(readConfig({ MNEMO_HOST: "0.0.0.0" }), off)).toEqual({
+    expect(() => resolveListen(readConfig({ MNEMO_HOST: "0.0.0.0" }), off)).toThrow(
+      "Direct LAN HTTP is unavailable",
+    );
+    expect(
+      resolveListen(readConfig({ MNEMO_HOST: "0.0.0.0", MNEMO_PROXY_BACKEND: "container" }), off),
+    ).toEqual({
       host: "0.0.0.0",
       remote: true,
     });

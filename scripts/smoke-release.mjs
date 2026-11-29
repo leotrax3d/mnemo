@@ -44,7 +44,16 @@ try {
   );
   const child = spawn(
     process.execPath,
-    [cli, "--host", "127.0.0.1", "--port", String(port), "--data-dir", path.join(recent, "data")],
+    [
+      cli,
+      "--http",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--data-dir",
+      path.join(recent, "data"),
+    ],
     {
       cwd: recent,
       env: { ...process.env, MNEMO_HOME: path.join(recent, "home") },

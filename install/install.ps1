@@ -11,7 +11,7 @@
 # Safe to run again: it updates Mnemo and skips what is already there.
 # Undo everything with: mnemo uninstall   (your learning data is kept)
 #
-# Options (when saved as a file): -Yes (don't ask), -NoLaunch, -NoShortcuts, -DryRun.
+# Options (when saved as a file): -Yes, -NoLaunch, -NoShortcuts, -DryRun, -TrustLocalHttps.
 # With `irm | iex`, set $env:MNEMO_YES = "1" first to skip the question.
 
 [CmdletBinding()]
@@ -19,7 +19,8 @@ param(
   [switch]$Yes,
   [switch]$NoLaunch,
   [switch]$NoShortcuts,
-  [switch]$DryRun
+  [switch]$DryRun,
+  [switch]$TrustLocalHttps
 )
 
 $ErrorActionPreference = "Stop"
@@ -68,7 +69,7 @@ if ($needNode) {
 Write-Host "  - save a backup of existing learning data before updating Mnemo"
 Write-Host "  - run: npm install -g $Package@latest"
 if (-not $NoShortcuts) { Write-Host "  - create shortcuts: $StartMenu, $Desktop" }
-if (-not $NoLaunch) { Write-Host "  - start Mnemo and open http://127.0.0.1:4321" }
+if (-not $NoLaunch) { Write-Host "  - start Mnemo on https://127.0.0.1:7443 and open it after certificate trust" }
 Write-Host "No admin rights needed. Undo with: mnemo uninstall"
 Write-Host ""
 
@@ -76,6 +77,10 @@ if ($DryRun) { Write-Host "Dry run: nothing changed."; return }
 if (-not $Yes) {
   $answer = Read-Host "Continue? [Y/n]"
   if ($answer -and $answer.Trim().ToLower() -notin @("y", "yes")) { Write-Host "Nothing changed."; return }
+  if (-not $NoLaunch -and -not $TrustLocalHttps) {
+    $trustAnswer = Read-Host "Trust Mnemo's separate local HTTPS root for this Windows user? [y/N]"
+    $TrustLocalHttps = $trustAnswer -and $trustAnswer.Trim().ToLower() -in @("y", "yes")
+  }
 }
 
 New-Item -ItemType Directory -Force -Path $AppDir, $MnemoHome | Out-Null
@@ -128,7 +133,8 @@ if ((Test-Path -LiteralPath $installed) -or (Test-Path -LiteralPath (Join-Path $
     $stage = Join-Path $tempRoot "mnemo-update-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $stage | Out-Null
     try {
-      & $npmCmd install -g --prefix $stage "$Package@latest" --no-fund --no-audit
+      # A local prefix also works with registry releases affected by npm's global fsevents bug.
+      & $npmCmd install --prefix $stage "$Package@latest" --no-fund --no-audit
       if ($LASTEXITCODE -ne 0) { throw "Could not stage the backup command. Mnemo was not updated." }
       & $nodeExe (Join-Path $stage "node_modules/$Package/bin/mnemo.mjs") backup --before-update
       if ($LASTEXITCODE -ne 0) { throw "Backup failed. Mnemo was not updated." }
@@ -147,6 +153,9 @@ if ($LASTEXITCODE -ne 0) { throw "npm install failed (exit $LASTEXITCODE)." }
 
 $mnemoCmd = Join-Path $prefix "mnemo.cmd"
 if (-not (Test-Path $mnemoCmd)) { throw "mnemo.cmd not found in $prefix." }
+$desktopHttps = Test-Path -LiteralPath (Join-Path $installed "node_modules/@mnemo/server/src/desktop-https.ts")
+if (-not $desktopHttps) { throw "This registry release does not have desktop HTTPS yet. Retry the installer once the HTTPS release is available." }
+$launchArgs = "--open"
 
 # ---------------------------------------------------------------- shortcuts
 $shortcuts = @()
@@ -156,7 +165,7 @@ if (-not $NoShortcuts) {
   foreach ($path in @($StartMenu, $Desktop)) {
     $lnk = $shell.CreateShortcut($path)
     $lnk.TargetPath = $mnemoCmd
-    $lnk.Arguments = "--open"
+    $lnk.Arguments = $launchArgs
     $lnk.WorkingDirectory = $HOME
     $lnk.WindowStyle = 7  # minimized: the server window stays out of the way
     $lnk.Description = "Mnemo: learning tools on top of your AI agent"
@@ -174,10 +183,15 @@ $record = [ordered]@{
 $record | ConvertTo-Json | Out-File -Encoding utf8 (Join-Path $MnemoHome "install.json")
 
 Write-Host ""
-Write-Host "Mnemo is installed. Start it from the Start menu or run: mnemo --open" -ForegroundColor Green
+Write-Host "Mnemo is installed. Start it from the Start menu or run: mnemo $launchArgs" -ForegroundColor Green
 Write-Host "Check your setup any time with: mnemo doctor"
 
 if (-not $NoLaunch) {
   Write-Step "Starting Mnemo"
-  Start-Process -FilePath $mnemoCmd -ArgumentList "--open" -WindowStyle Minimized
+  if ($TrustLocalHttps) { $launchArgs += " --trust-local-https" }
+  if (-not $TrustLocalHttps) {
+    Write-Host "Approve the certificate once with: mnemo trust-local-https"
+    Write-Host "Open https://127.0.0.1:7443 after approval."
+  }
+  Start-Process -FilePath $mnemoCmd -ArgumentList $launchArgs -WindowStyle Minimized
 }

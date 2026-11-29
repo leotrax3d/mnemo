@@ -50,5 +50,5 @@ const cleanup = () => fs.rmSync(data, { recursive: true, force: true, maxRetries
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(0));
 
-process.argv = [process.argv[0], "mnemo", "--port", PORT, "--data-dir", data];
+process.argv = [process.argv[0], "mnemo", "--http", "--port", PORT, "--data-dir", data];
 await import(pathToFileURL(path.join(repo, "bin", "mnemo.mjs")).href);

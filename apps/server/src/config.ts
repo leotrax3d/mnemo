@@ -5,10 +5,12 @@ import { z } from "zod";
 
 export interface ServerConfig {
   host: string;
-  /** MNEMO_HOST was set: it wins over the Remote access setting. */
+  /** MNEMO_HOST was set; the native listener still requires loopback. */
   hostFromEnv: boolean;
   /** MNEMO_REMOTE=1: require logins even on loopback (Mnemo behind a local reverse proxy). */
   forceRemote: boolean;
+  /** Explicit marker for the nonpublished Docker Compose backend. */
+  containerBackend: boolean;
   port: number;
   /** Folder holding mnemo.db and workspaces/. */
   dataRoot: string;
@@ -80,6 +82,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     host: envHost || LOOPBACK_HOST,
     hostFromEnv: Boolean(envHost),
     forceRemote: env.MNEMO_REMOTE === "1",
+    containerBackend: env.MNEMO_PROXY_BACKEND === "container",
     port,
     dataRoot,
     dataRootFromEnv: Boolean(rawRoot),
@@ -89,16 +92,19 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
 }
 
 /**
- * Where to listen: MNEMO_HOST if set, else the Remote access setting (0.0.0.0 when on), else
- * loopback. Any non-loopback address turns on the login guard.
+ * Desktop and independently configured proxies use a loopback backend. Only the explicitly
+ * designated Docker backend may listen on the private container network.
  */
 export function resolveListen(
   config: ServerConfig,
   remote: { enabled: boolean; host: string },
 ): { host: string; remote: boolean } {
   const host = config.hostFromEnv ? config.host : remote.enabled ? remote.host : LOOPBACK_HOST;
-  // MNEMO_REMOTE=1: logins required although Mnemo listens on loopback (behind a reverse proxy).
-  return { host, remote: config.forceRemote || !isLoopbackHost(host) };
+  if (!isLoopbackHost(host) && !config.containerBackend)
+    throw new Error(
+      "Direct LAN HTTP is unavailable. Run mnemo --http for local recovery or use managed HTTPS for remote access.",
+    );
+  return { host, remote: config.forceRemote || config.containerBackend };
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);

@@ -274,12 +274,12 @@ export async function mockApi(
   };
   const remote = {
     enabled: false,
-    active: false,
+    active: opts.remoteLogin === true,
     restartNeeded: false,
-    passwordSet: false,
+    passwordSet: opts.remoteLogin === true,
     host: "127.0.0.1",
     port: 4321,
-    urls: [] as string[],
+    urls: opts.remoteLogin ? ["https://mnemo.example.com"] : [],
     devices: [] as {
       id: string;
       label: string;
@@ -337,10 +337,11 @@ export async function mockApi(
     if (path === "/remote" && method === "GET") return json(remote);
     if (path === "/remote" && method === "PUT") {
       const body = route.request().postDataJSON() as { enabled?: boolean; password?: string };
+      if (body.enabled === true) return json({ error: "Use a managed HTTPS proxy" }, 400);
       if (body.password) remote.passwordSet = true;
-      if (body.enabled !== undefined) {
-        remote.enabled = body.enabled;
-        remote.restartNeeded = remote.enabled !== remote.active;
+      if (body.enabled === false) {
+        remote.enabled = false;
+        remote.restartNeeded = false;
       }
       return json(remote);
     }
