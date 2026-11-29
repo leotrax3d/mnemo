@@ -14,11 +14,14 @@ Update this file at the end of every work session.
 - Phase 21.2–3: pre-migration snapshots, versioned files and SQLite, daily backups, CLI and Settings restore, and installer pre-update backups.
 - Phase 22: shared palette, mindmap styles and chat progress from tool events. Rendering and motion coverage remain in progress.
 
+- Phase 7 packaging: fixed Windows global npm installation and added a fresh-prefix Windows release gate.
+- Phase 23.1: first-run setup, grouped sidebar and subject storage are enabled by default. The migration takes a backup first and preserves stable IDs. Legacy API aliases are available.
+- Phase 21.4 and 23.4: isolated recoverable operation log is tested. Store integration and undo are pending.
+- Phase 14 and 21.8: the portable archive codec validates content and excludes source material by default. Import/export routes, UI and share links are pending.
+
 ## In progress
 
 - [codex] Phases 7/8, managed HTTPS desktop default and installer verification – branch codex/7-8-managed-https – since 2026-11-29
-- [codex] Phase 23.1, default subject layout and migration smoke tests – branch codex/23-subject-cutover – since 2026-11-29
-- [codex] Phases 21.4 and 23.4, recoverable operation log – branch codex/21-operation-log – since 2026-11-29
 
 ## MVP
 
@@ -39,7 +42,8 @@ work after the MVP.
 
 ## Next
 
-- Finish backup and migration integration, then move existing workspaces into the subject model.
+- Verify the first Windows-gated npm release and finish desktop default HTTPS.
+- Connect the portable archive codec to subject routes and the import conflict preview.
 - Define the shared edit operation path before wiring full editors, undo and AI change proposals.
 - Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
 
