@@ -56,9 +56,9 @@ describe("versioned learning files", () => {
     fs.writeFileSync(object, toStableJson(deck));
     const filename = path.join(root, "mnemo.db");
     const old = openDb(filename);
-    const previousVersion = SCHEMA_VERSION - 1;
+    const previousVersion = 7;
     old.exec(`
-      DROP TABLE plugin_permissions; DROP TABLE plugin_objects; DROP TABLE plugin_reviews;
+      DROP TABLE plugin_attempts;
       PRAGMA user_version = ${previousVersion};
       CREATE TABLE migration_sentinel (value TEXT);
       INSERT INTO migration_sentinel (value) VALUES ('persist me');
