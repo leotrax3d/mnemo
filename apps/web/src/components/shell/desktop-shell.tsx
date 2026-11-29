@@ -4,10 +4,11 @@ import { ChatPanel } from "@/components/shell/chat-panel";
 import { MainPanel } from "@/components/shell/main-panel";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { useActiveWorkspace } from "@/hooks/use-data";
 import { t } from "@/i18n";
 import { useUiStore } from "@/stores/ui";
 
-/** Desktop (>= 1024 px): sidebar | resizable chat (420 px) | canvas. */
+/** Desktop: center the chat until the user opens an object or a workspace tool. */
 export function DesktopShell() {
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
@@ -45,15 +46,39 @@ function ChatCanvasSplit({
   chatDefault: number;
   onOpenSidebar?: () => void;
 }) {
+  const workspaceId = useActiveWorkspace().workspace?.id;
+  const canvasOpen = useUiStore((s) =>
+    workspaceId ? (s.canvasOpen[workspaceId] ?? Boolean(s.tabs[workspaceId]?.active)) : false,
+  );
+  const mainView = useUiStore((s) => s.mainView);
+  const setCanvasOpen = useUiStore((s) => s.setCanvasOpen);
+  const split = mainView !== "canvas" || canvasOpen;
+
   return (
     <ResizablePanelGroup orientation="horizontal" className="min-w-0 flex-1">
-      <ResizablePanel id="chat" defaultSize={chatDefault} minSize={320} maxSize="60%">
-        <ChatPanel {...(onOpenSidebar ? { onOpenSidebar } : {})} />
+      <ResizablePanel
+        id="chat"
+        defaultSize={split ? chatDefault : "100%"}
+        minSize={split ? 320 : 0}
+        maxSize={split ? "60%" : "100%"}
+      >
+        <ChatPanel
+          {...(onOpenSidebar ? { onOpenSidebar } : {})}
+          {...(workspaceId && mainView === "canvas"
+            ? {
+                canvas: { open: canvasOpen, toggle: () => setCanvasOpen(workspaceId, !canvasOpen) },
+              }
+            : {})}
+        />
       </ResizablePanel>
-      <ResizableHandle />
-      <ResizablePanel id="canvas" minSize="30%">
-        <MainPanel />
-      </ResizablePanel>
+      {split && (
+        <>
+          <ResizableHandle />
+          <ResizablePanel id="canvas" minSize="30%">
+            <MainPanel />
+          </ResizablePanel>
+        </>
+      )}
     </ResizablePanelGroup>
   );
 }

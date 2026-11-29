@@ -1,5 +1,13 @@
 import type { ChatAction, ProviderId, SessionDto } from "@mnemo/core";
-import { FolderPlus, Menu, MessageSquare, TriangleAlert } from "lucide-react";
+import {
+  FolderPlus,
+  Menu,
+  MessageSquare,
+  PanelRightClose,
+  PanelRightOpen,
+  Plus,
+  TriangleAlert,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Composer } from "@/components/chat/composer";
@@ -26,6 +34,7 @@ interface ChatPanelProps {
   onOpenSidebar?: () => void;
   /** Hide the header (the phone layout renders its own). */
   showHeader?: boolean;
+  canvas?: { open: boolean; toggle: () => void };
   className?: string;
 }
 
@@ -58,8 +67,9 @@ function usePick(wsId: string | undefined, session: SessionDto | undefined) {
   };
 }
 
-export function ChatPanel({ onOpenSidebar, showHeader = true, className }: ChatPanelProps) {
+export function ChatPanel({ onOpenSidebar, showHeader = true, canvas, className }: ChatPanelProps) {
   const subjectMode = Boolean(useSubjectStructure().data);
+  const setNewObject = useUiStore((s) => s.setNewObject);
   const { workspace, loading, wsId, sid, detail, live } = useActiveChat();
   const session = detail.data?.session;
   const target = useChatTarget(session);
@@ -88,6 +98,29 @@ export function ChatPanel({ onOpenSidebar, showHeader = true, className }: ChatP
             onPick={(p, m) => void pick(p, m)}
             className="ml-auto"
           />
+          {canvas && !canvas.open && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("newObject.title")}
+              title={t("newObject.title")}
+              onClick={() => setNewObject({})}
+            >
+              <Plus />
+            </Button>
+          )}
+          {canvas && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-expanded={canvas.open}
+              aria-label={t(canvas.open ? "canvas.hide" : "canvas.show")}
+              title={t(canvas.open ? "canvas.hide" : "canvas.show")}
+              onClick={canvas.toggle}
+            >
+              {canvas.open ? <PanelRightClose /> : <PanelRightOpen />}
+            </Button>
+          )}
         </header>
       )}
       {!showHeader && wsId && (
@@ -102,7 +135,7 @@ export function ChatPanel({ onOpenSidebar, showHeader = true, className }: ChatP
         </div>
       )}
       {loading ? (
-        <div className="flex-1 space-y-4 p-4" aria-busy="true">
+        <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 p-4" aria-busy="true">
           <Skeleton className="ml-auto h-12 w-2/3" />
           <Skeleton className="h-20 w-full" />
         </div>
@@ -206,7 +239,7 @@ function ChatBody({
     <>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         {sid && detail.isLoading ? (
-          <div className="space-y-4 p-4" aria-busy="true">
+          <div className="mx-auto w-full max-w-3xl space-y-4 p-4" aria-busy="true">
             <Skeleton className="ml-auto h-12 w-2/3" />
             <Skeleton className="h-20 w-full" />
           </div>
@@ -238,7 +271,7 @@ function ChatBody({
             )}
           </div>
         ) : (
-          <div className="space-y-6 px-4 py-5">
+          <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-5">
             {shown.map((e) =>
               e.kind === "user" ? (
                 <UserMessage key={e.id} entry={e} />
@@ -256,15 +289,17 @@ function ChatBody({
           </div>
         )}
       </div>
-      <Composer
-        wsId={wsId}
-        sessionId={sid}
-        running={running}
-        blockedReason={blockedReason}
-        onSend={send}
-        onStop={stop}
-        onOpen={open}
-      />
+      <div className="mx-auto w-full max-w-3xl shrink-0">
+        <Composer
+          wsId={wsId}
+          sessionId={sid}
+          running={running}
+          blockedReason={blockedReason}
+          onSend={send}
+          onStop={stop}
+          onOpen={open}
+        />
+      </div>
     </>
   );
 }

@@ -162,6 +162,8 @@ export const en = {
   "chat.chipFlashcards": "Flashcards",
   "chat.chipMindmap": "Mind map",
   "canvas.label": "Canvas",
+  "canvas.show": "Open canvas",
+  "canvas.hide": "Close canvas",
   "canvas.tabs": "Open objects",
   "canvas.emptyTitle": "Nothing open",
   "canvas.emptyBody": "Decks, mind maps, sheets and quizzes you create open here as tabs.",

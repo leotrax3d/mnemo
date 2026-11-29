@@ -19,6 +19,8 @@ interface UiState {
   activeWorkspaceId: string | null;
   /** Open canvas tabs per workspace. */
   tabs: Record<string, CanvasTabs>;
+  canvasOpen: Record<string, boolean>;
+  setCanvasOpen: (workspace: string, open: boolean) => void;
   /** Selected chat per workspace (null: a new chat starts on the next message). */
   activeSession: Record<string, string | null>;
   /** Provider + model for the next new chat; falls back to the server's default. */
@@ -91,6 +93,8 @@ export const useUiStore = create<UiState>()(
       mobileTab: "chat",
       activeWorkspaceId: null,
       tabs: {},
+      canvasOpen: {},
+      setCanvasOpen: (ws, open) => set((s) => ({ canvasOpen: { ...s.canvasOpen, [ws]: open } })),
       activeSession: {},
       nextChat: null,
       settingsOpen: false,
@@ -129,11 +133,20 @@ export const useUiStore = create<UiState>()(
       openObject: (ws, id) =>
         set((s) => ({
           tabs: { ...s.tabs, [ws]: withOpened(s.tabs[ws], id) },
+          canvasOpen: { ...s.canvasOpen, [ws]: true },
           phoneObjectOpen: true,
           mainView: "canvas",
         })),
       closeObject: (ws, id) =>
-        set((s) => ({ tabs: { ...s.tabs, [ws]: withClosed(s.tabs[ws], id) } })),
+        set((s) => {
+          const tabs = withClosed(s.tabs[ws], id);
+          return {
+            tabs: { ...s.tabs, [ws]: tabs },
+            ...(s.tabs[ws]?.ids.includes(id) && tabs.ids.length === 0
+              ? { canvasOpen: { ...s.canvasOpen, [ws]: false } }
+              : {}),
+          };
+        }),
       setActiveTab: (ws, id) =>
         set((s) => ({ tabs: { ...s.tabs, [ws]: { ids: s.tabs[ws]?.ids ?? [id], active: id } } })),
       setActiveSession: (ws, sid) =>
@@ -148,6 +161,7 @@ export const useUiStore = create<UiState>()(
         sidebarCollapsed: s.sidebarCollapsed,
         activeWorkspaceId: s.activeWorkspaceId,
         tabs: s.tabs,
+        canvasOpen: s.canvasOpen,
         activeSession: s.activeSession,
         nextChat: s.nextChat,
       }),
