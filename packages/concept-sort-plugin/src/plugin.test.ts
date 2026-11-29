@@ -1,5 +1,5 @@
 import type { PluginCreateElement, PluginObject } from "@mnemo/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import created from "../examples/create-from-cell-notes.json";
 import updated from "../examples/update-with-vacuole.json";
 import {
@@ -77,7 +77,24 @@ describe("concept sorting", () => {
       true,
       true,
     ]);
-    const checked = action("check", { assignments });
+    const recordAttempt = vi.fn();
+    plugin.action({ object, state: null, action: "check", fields: {}, recordAttempt });
+    expect(recordAttempt).not.toHaveBeenCalled();
+    const checked = plugin.action({
+      object,
+      state: { assignments },
+      action: "check",
+      fields: {},
+      recordAttempt,
+    });
+    expect(recordAttempt).toHaveBeenCalledExactlyOnceWith({
+      items: [
+        { id: "wall", correct: false },
+        { id: "chloro", correct: true },
+        { id: "membrane", correct: true },
+        { id: "mito", correct: true },
+      ],
+    });
     const result = JSON.stringify(plugin.renderer({ object, state: checked, createElement: h }));
     expect(result).toContain("3 of 4 correct");
     expect(result).toContain("Expected: Protect and support");

@@ -14,5 +14,6 @@ answer and read the explanation for each concept. The plugin also offers per-ite
 FSRS review.
 
 The current plugin host supports desktop drag and tap or keyboard assignment.
-Touch drag, global attempt logging, Phase 10 confusion reports, skill routing,
-central evals and dev gallery discovery need shared host integration.
+Graded attempts record per-item correct or incorrect outcomes. Touch drag, Phase 10
+confusion reports, global stats, daily mix, skill routing, central evals and gallery
+discovery need shared host integration.

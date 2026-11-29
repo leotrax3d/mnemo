@@ -105,20 +105,24 @@ const plugin = {
         : h("button", { action: "grade" }, "Check answers"),
     );
   },
-  action({ object, state, action, fields }) {
+  action({ object, state, action, fields, recordAttempt }) {
     const current = readState(state);
     if (action === "restart") return initial;
     if (action === "next" && current.answers && current.pass < 3) return { pass: current.pass + 1 };
     if (action !== "grade" || current.answers) return current;
-    return {
-      pass: current.pass,
-      answers: Object.fromEntries(
-        hiddenTerms(object.data, current.pass).map(({ id }) => {
-          const key = `answer_${id}`;
-          return [key, (fields[key] ?? "").slice(0, 500)];
-        }),
-      ),
-    };
+    const answers = Object.fromEntries(
+      hiddenTerms(object.data, current.pass).map(({ id }) => {
+        const key = `answer_${id}`;
+        return [key, (fields[key] ?? "").slice(0, 500)];
+      }),
+    );
+    recordAttempt?.({
+      items: gradePass(object.data, current.pass, answers).map(({ id, correct }) => ({
+        id,
+        correct,
+      })),
+    });
+    return { pass: current.pass, answers };
   },
   review: ({ data }) =>
     data.keyTerms.map((term) => ({

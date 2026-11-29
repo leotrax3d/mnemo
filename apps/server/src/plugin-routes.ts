@@ -2,6 +2,7 @@ import { GRADES, isDue, SrsStateSchema, ValidationError, type PluginView } from 
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "./context.js";
+import { PluginAttempts, parseAttempt } from "./plugin-attempts.js";
 import { parse } from "./http.js";
 
 const view: z.ZodType<PluginView> = z.lazy(() =>
@@ -43,6 +44,7 @@ const action = z.strictObject({
   state: z.json().optional(),
   action: z.string().min(1).max(200).optional(),
   fields: z.record(z.string(), z.string().max(1000)).optional(),
+  requestId: z.uuid().optional(),
 });
 const reviewItems = z
   .array(
@@ -61,6 +63,7 @@ const objectParams = scopeParams.extend({ id: z.uuid() });
 export function registerPluginRoutes(api: FastifyInstance, ctx: AppContext): void {
   const { plugins, db, store } = ctx;
   const scheduler = ctx.scheduler;
+  const attempts = new PluginAttempts(db);
   api.get("/plugins", () => plugins.list());
   api.put("/plugins/:name/permission", async (req, reply) => {
     if ((req.mnemoAuth && !req.mnemoAuth.local) || req.headers.authorization)
@@ -91,6 +94,15 @@ export function registerPluginRoutes(api: FastifyInstance, ctx: AppContext): voi
       .header("x-content-type-options", "nosniff")
       .send(RENDERER_MODULE);
   });
+  api.get("/workspaces/:wsId/plugins/attempts", (req) => {
+    const { wsId } = parse(workspaceParams, req.params);
+    store.getWorkspace(wsId);
+    const { limit } = parse(
+      z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }),
+      req.query,
+    );
+    return attempts.list(wsId, limit);
+  });
   api.get("/workspaces/:wsId/plugins/:name/objects", (req) => {
     const { wsId, name } = parse(scopeParams, req.params);
     store.getWorkspace(wsId);
@@ -104,15 +116,30 @@ export function registerPluginRoutes(api: FastifyInstance, ctx: AppContext): voi
   };
 
   api.post(`${base}/render`, async (req) => {
-    const { name, object } = objectFor(req.params);
-    const { state, action: event, fields } = parse(action, req.body);
+    const { wsId, name, id, object } = objectFor(req.params);
+    const { state, action: event, fields, requestId } = parse(action, req.body);
+    const pending: ReturnType<typeof parseAttempt>[] = [];
     const next = event
-      ? await plugins.run(name, "action", { object, state, action: event, fields: fields ?? {} })
+      ? await plugins.runAction(
+          name,
+          { object, state, action: event, fields: fields ?? {} },
+          (raw) => {
+            if (!requestId)
+              throw new ValidationError("Provide a requestId to record a plugin attempt");
+            if (pending.length) throw new ValidationError("Record at most one attempt per action");
+            pending.push(parseAttempt(raw));
+          },
+        )
       : (state ?? null);
     const output = await plugins.run(name, "render", { object, state: next });
     checkViewSize(output);
     const { tree } = parse(z.object({ tree: view }), { tree: output });
     const features = plugins.active(name).description;
+    if (requestId && pending[0]) {
+      if (JSON.stringify(objectFor(req.params).object) !== JSON.stringify(object))
+        throw new ValidationError("Plugin object changed. Reload it before submitting an attempt.");
+      attempts.record(wsId, name, id, requestId, ctx.now(), pending[0]);
+    }
     return {
       title: object.title,
       state: next,

@@ -337,7 +337,24 @@ export class Plugins {
     return result;
   }
 
-  async run(name: string, operation: "render" | "action" | "review" | "export", input: unknown) {
+  async runAction(name: string, input: unknown, recordAttempt: (outcome: unknown) => void) {
+    const result = await runPlugin(
+      this.active(name).source,
+      "action",
+      input,
+      [],
+      (method, args) => {
+        if (method !== "recordAttempt" || !Array.isArray(args) || args.length !== 1)
+          return noBridge();
+        recordAttempt(args[0]);
+        return null;
+      },
+    );
+    this.active(name);
+    return result;
+  }
+
+  async run(name: string, operation: "render" | "review" | "export", input: unknown) {
     const result = await runPlugin(this.active(name).source, operation, input, [], noBridge);
     this.active(name);
     return result;

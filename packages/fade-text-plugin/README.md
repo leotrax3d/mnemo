@@ -20,6 +20,5 @@ The four passes hide 25%, 50%, 75% and 100% of the terms, rounding up to a whole
 gap. Grading accepts case, whitespace, Latin accent and trailing punctuation
 variations. Each term also becomes a contextual FSRS item with the same ID.
 
-This package uses the plugin's object view and local FSRS queue. The shared
-learning-mode attempt log, global stats, daily mix, dev gallery, skill routing and
-central eval runner still need plugin integration.
+This package uses the plugin's object view and local FSRS queue. Graded passes record per-term correct or incorrect outcomes. Global stats, daily
+mix, dev gallery, skill routing and the central eval runner still need plugin integration.

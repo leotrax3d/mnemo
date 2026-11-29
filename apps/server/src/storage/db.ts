@@ -154,6 +154,16 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (workspace_id, plugin, object_id, item_id)
   );
   `,
+  // 8: graded plugin attempts, deduplicated by the originating action.
+  `
+  CREATE TABLE plugin_attempts (
+    workspace_id TEXT NOT NULL, plugin TEXT NOT NULL, object_id TEXT NOT NULL,
+    request_id TEXT NOT NULL, created_at TEXT NOT NULL, correct INTEGER NOT NULL,
+    total INTEGER NOT NULL, outcomes TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, plugin, object_id, request_id)
+  );
+  CREATE INDEX plugin_attempts_ws_date ON plugin_attempts(workspace_id, created_at DESC);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

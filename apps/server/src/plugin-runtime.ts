@@ -147,7 +147,10 @@ const BOOTSTRAP = `(async (source, request, host) => {
       ...input,
       createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) }),
     }),
-    action: () => plugin.action?.(input),
+    action: () => plugin.action?.({
+      ...input,
+      recordAttempt: (outcome) => call("recordAttempt", outcome),
+    }),
     review: () => plugin.review?.(input) ?? [],
     export: () => {
       if (!has(plugin.exporters ?? {}, input.format)) throw new Error("Unknown exporter");

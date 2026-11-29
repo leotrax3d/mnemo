@@ -115,6 +115,19 @@ Check that your dependencies can run without Node or browser globals.
 - `exporters` optionally maps file extensions such as `json` or `txt` to functions that
   return downloadable text.
 
+### Recording learning attempts
+
+Inside an action, call `recordAttempt?.({ items: [{ id, correct }] })` once after
+grading. Item IDs must be stable and unique. The host accepts up to 128 outcomes
+per attempt. It stores IDs, correctness and totals locally after the renderer
+succeeds. Raw answers and client action state stay out of attempt storage.
+
+Custom clients should attach a new UUID as `requestId` on each graded action
+request, and reuse the UUID if retrying that request. The built-in renderer does
+this automatically. Reusing a UUID with a different outcome produces a conflict.
+Workspace attempt history is available at
+`GET /api/workspaces/:wsId/plugins/attempts?limit=50`.
+
 ## Capability permissions
 
 Plugin JavaScript runs in a fresh QuickJS runtime with memory and time limits. Plugin code

@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { api, queryClient } from "@/lib/api";
+import { ApiError, api, queryClient } from "@/lib/api";
 
 const statusKey = ["plugins"] as const;
 const permissionLabels = {
@@ -225,8 +225,14 @@ function PluginObjectPane({
     queryFn: () => api<RenderResponse>("POST", `${path}/render`, {}),
   });
   const action = useMutation({
-    mutationFn: (body: { state: unknown; action: string; fields: Record<string, string> }) =>
-      api<RenderResponse>("POST", `${path}/render`, body),
+    mutationFn: (body: {
+      state: unknown;
+      action: string;
+      fields: Record<string, string>;
+      requestId: string;
+    }) => api<RenderResponse>("POST", `${path}/render`, body),
+    retry: (count, error) =>
+      count < 1 && error instanceof ApiError && (error.status === 0 || error.status >= 500),
   });
   const [reviewing, setReviewing] = React.useState(false);
   const Renderer = module.data;
@@ -260,7 +266,12 @@ function PluginObjectPane({
               <Renderer
                 tree={current.tree}
                 onAction={(name, fields) =>
-                  action.mutate({ state: current.state, action: name, fields })
+                  action.mutate({
+                    state: current.state,
+                    action: name,
+                    fields,
+                    requestId: crypto.randomUUID(),
+                  })
                 }
               />
             </fieldset>

@@ -73,6 +73,11 @@ export function definePluginTool<Input, Data>(tool: PluginTool<Input, Data>) {
   return tool;
 }
 
+/** Local grading summary. Keep identifiers stable and exclude raw answers. */
+export interface PluginAttemptOutcome {
+  items: { id: string; correct: boolean }[];
+}
+
 export interface PluginDefinition<Data> {
   schema: z.ZodType<Data>;
   tools: Record<
@@ -89,6 +94,7 @@ export interface PluginDefinition<Data> {
     state: unknown;
     action: string;
     fields: Record<string, string>;
+    recordAttempt?: (outcome: PluginAttemptOutcome) => void;
   }): unknown;
   review?(object: PluginObject<Data>): { id: string; prompt: string; answer: string }[];
   exporters?: Record<string, (object: PluginObject<Data>) => string>;

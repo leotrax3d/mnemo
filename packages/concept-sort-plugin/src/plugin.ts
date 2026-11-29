@@ -135,12 +135,18 @@ const plugin = {
         : h("p", null, `${Object.keys(assignments).length} of ${data.items.length} items placed`),
     );
   },
-  action({ object: { data }, state, action, fields }) {
+  action({ object: { data }, state, action, fields, recordAttempt }) {
     const current = stateFor(data, state);
     if (action === "restart") return initial;
     if (current.checked) return current;
-    if (action === "check")
-      return { ...current, checked: Object.keys(current.assignments).length === data.items.length };
+    if (action === "check") {
+      const checked = Object.keys(current.assignments).length === data.items.length;
+      if (checked)
+        recordAttempt?.({
+          items: gradeSort(data, current.assignments).map(({ id, correct }) => ({ id, correct })),
+        });
+      return { ...current, checked };
+    }
 
     const split = /^(select|place|drop):([a-zA-Z0-9_-]{0,64})$/.exec(action);
     if (!split) return current;

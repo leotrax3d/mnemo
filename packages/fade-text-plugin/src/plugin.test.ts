@@ -1,5 +1,5 @@
 import type { PluginCreateElement, PluginObject } from "@mnemo/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import created from "../examples/create-from-passage.json";
 import updated from "../examples/update-reordered-passage.json";
 import {
@@ -70,13 +70,18 @@ describe("progressive cloze", () => {
     expect(initialView).toContain("answer_light");
     expect(initialView).not.toContain("sunlight");
     expect(plugin.action({ object, state: null, action: "next", fields: {} })).toEqual({ pass: 0 });
+    const recordAttempt = vi.fn();
     const state = plugin.action({
       object,
       state: null,
       action: "grade",
+      recordAttempt,
       fields: { answer_light: "Sunlight.", answer_gas: "not hidden yet" },
     });
     expect(state).toEqual({ pass: 0, answers: { answer_light: "Sunlight." } });
+    expect(recordAttempt).toHaveBeenCalledExactlyOnceWith({
+      items: [{ id: "light", correct: true }],
+    });
     const gradedView = JSON.stringify(plugin.renderer({ object, state, createElement: h }));
     expect(gradedView).toContain("1 of 1 correct");
     expect(plugin.action({ object, state, action: "next", fields: {} })).toEqual({ pass: 1 });
