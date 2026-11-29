@@ -67,7 +67,7 @@ describe("versioned learning files", () => {
     expect(() => openDb(filename)).toThrow(/Back up mnemo.db/);
     expect(readDatabaseVersion(filename)).toBe(previousVersion);
 
-    ctx = await createContext({ dataRoot: root, watch: false });
+    ctx = await createContext({ dataRoot: root, subjectLayout: false, watch: false });
     expect(ctx.loadReport).toEqual({ workspaces: 1, objects: 1, invalid: [] });
     expect(readDatabaseVersion(filename)).toBe(SCHEMA_VERSION);
     expect(ctx.db.prepare("SELECT value FROM migration_sentinel").pluck().get()).toBe("persist me");
@@ -115,7 +115,7 @@ describe("versioned learning files", () => {
     });
     await ctx.close();
     ctx = undefined;
-    ctx = await createContext({ dataRoot: root, watch: false });
+    ctx = await createContext({ dataRoot: root, subjectLayout: false, watch: false });
     expect(await ctx.backups.list()).toEqual(snapshots);
   });
 
@@ -124,7 +124,9 @@ describe("versioned learning files", () => {
     fs.writeFileSync(object, toStableJson(deck));
     // The default backup folder is unavailable because that path is an ordinary file.
     fs.writeFileSync(path.join(root, "backups"), "");
-    await expect(createContext({ dataRoot: root, watch: false })).rejects.toThrow();
+    await expect(
+      createContext({ dataRoot: root, subjectLayout: false, watch: false }),
+    ).rejects.toThrow();
     expect(fs.readFileSync(object, "utf8")).toBe(toStableJson(deck));
     expect(fs.readFileSync(metadata, "utf8")).toBe(toStableJson(workspace));
     expect(readDatabaseVersion(path.join(root, "mnemo.db"))).toBeNull();
@@ -148,7 +150,7 @@ describe("versioned learning files", () => {
 
   it("backs up a legacy object added by a sync tool before writing its version", async () => {
     fs.writeFileSync(metadata, toStableJson({ ...workspace, schemaVersion: 1 }));
-    ctx = await createContext({ dataRoot: root, watch: { stabilityMs: 50 } });
+    ctx = await createContext({ dataRoot: root, subjectLayout: false, watch: { stabilityMs: 50 } });
     fs.writeFileSync(object, toStableJson(deck));
     const store = ctx.store;
     await waitFor(() => store.listObjects(workspaceId).some((item) => item.id === id));

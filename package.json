@@ -25,7 +25,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "pnpm --filter @mnemo/web e2e",
-    "e2e:smoke": "pnpm --filter @mnemo/timeline build && pnpm --filter @mnemo/web build && pnpm --filter @mnemo/web exec playwright test -c playwright.smoke.config.ts",
+    "e2e:smoke": "pnpm --filter @mnemo/timeline build && pnpm --filter @mnemo/web build && pnpm --filter @mnemo/web exec playwright test -c playwright.smoke.config.ts main-flow.smoke.ts plugins.smoke.ts && pnpm --filter @mnemo/web exec playwright test -c playwright.smoke.config.ts subjects.smoke.ts",
     "seed:demo": "pnpm --filter @mnemo/server seed:demo",
     "rebuild-index": "pnpm --filter @mnemo/server rebuild-index",
     "mcp": "pnpm --silent --filter @mnemo/mcp start",

@@ -1,4 +1,10 @@
-import type { SubjectDto, SubjectStructure, WorkspaceDto } from "@mnemo/core";
+import type {
+  SessionDetail,
+  SubjectDto,
+  SubjectStructure,
+  TranscriptEntry,
+  WorkspaceDto,
+} from "@mnemo/core";
 import type { FastifyInstance } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +26,7 @@ describe("subject registry API", () => {
     ctx = undefined;
   }
 
-  async function open(subjectLayout = true) {
+  async function open(subjectLayout?: boolean) {
     const context = await createContext({ dataRoot, subjectLayout, watch: { stabilityMs: 40 } });
     ctx = context;
     const api = buildApp({ ctx: context });
@@ -145,6 +151,29 @@ describe("subject registry API", () => {
     const objects = legacy.store.objects(old.id);
     const folder = legacy.store.workspaceDir(old.id);
     const assetNames = fs.readdirSync(path.join(folder, "assets"));
+    const chatId = "legacy-chat";
+    const at = "2026-11-27T09:00:00Z";
+    legacy.sessions.upsert({
+      id: chatId,
+      workspaceId: old.id,
+      provider: "ollama",
+      model: null,
+      title: "Biology study plan",
+      resumeId: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const transcript: TranscriptEntry = {
+      kind: "user",
+      id: "legacy-message",
+      at,
+      text: "Quiz me on cells.",
+    };
+    fs.mkdirSync(path.join(folder, "chats"), { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, "chats", `${chatId}.jsonl`),
+      JSON.stringify(transcript) + "\n",
+    );
     const examples = legacy.db.prepare("SELECT COUNT(*) FROM review_log").pluck().get();
     expect(Number(examples)).toBeGreaterThan(0);
     await close();
@@ -161,10 +190,39 @@ describe("subject registry API", () => {
     expect(nextFolder).toBe(path.join(dataRoot, "subjects", old.slug));
     expect(fs.readdirSync(path.join(nextFolder, "assets"))).toEqual(assetNames);
     expect(migrated.db.prepare("SELECT COUNT(*) FROM review_log").pluck().get()).toBe(examples);
-    expect(
-      (await migrated.backups.list()).filter(({ reason }) => reason === "before-migration"),
-    ).toHaveLength(1);
+    const snapshots = (await migrated.backups.list()).filter(
+      ({ reason }) => reason === "before-migration",
+    );
+    expect(snapshots).toHaveLength(1);
+    const snapshot = snapshots[0];
+    if (!snapshot) throw new Error("missing pre-migration backup");
+    const restoreParent = tempDir();
+    try {
+      const destination = await migrated.backups.restore(
+        snapshot.id,
+        path.join(restoreParent, "restored"),
+      );
+      const restored = await createContext({
+        dataRoot: destination,
+        subjectLayout: false,
+        watch: false,
+      });
+      try {
+        expect(restored.store.workspaceDir(old.id)).toBe(
+          path.join(destination, "workspaces", old.slug),
+        );
+        expect(restored.store.objects(old.id)).toEqual(objects);
+        expect(restored.agents.getSession(old.id, chatId).entries).toEqual([transcript]);
+      } finally {
+        await restored.close();
+      }
+    } finally {
+      fs.rmSync(restoreParent, { recursive: true, force: true, maxRetries: 5 });
+    }
     expect((await api.inject(`/api/workspaces/${old.id}/objects`)).statusCode).toBe(200);
+    expect(
+      (await api.inject(`/api/workspaces/${old.id}/sessions/${chatId}`)).json<SessionDetail>(),
+    ).toMatchObject({ session: { id: chatId, workspaceId: old.id }, entries: [transcript] });
 
     await close();
     const { context: restarted } = await open();
@@ -172,6 +230,9 @@ describe("subject registry API", () => {
     expect(
       (await restarted.backups.list()).filter(({ reason }) => reason === "before-migration"),
     ).toHaveLength(1);
+    await expect(createContext({ dataRoot, subjectLayout: false, watch: false })).rejects.toThrow(
+      "already uses subject storage",
+    );
   });
 
   it("recovers a subject move interrupted between updating metadata and publishing the tree", async () => {

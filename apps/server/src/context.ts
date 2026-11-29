@@ -1,5 +1,6 @@
-import { createScheduler, type SchedulerOptions } from "@mnemo/core";
+import { ConflictError, createScheduler, type SchedulerOptions } from "@mnemo/core";
 import type { FSWatcher } from "chokidar";
+import fs from "node:fs";
 import path from "node:path";
 import { AgentService, type ProvidersFactory } from "./agents/service.js";
 import { BackupStore, type BackupInfo } from "./backup.js";
@@ -13,7 +14,11 @@ import { applyFileMigrations, planFileMigrations } from "./storage/file-migratio
 import { SessionIndex } from "./storage/sessions.js";
 import { AssetStore } from "./storage/assets.js";
 import { SourceStore } from "./storage/sources.js";
-import { migrateLegacySubjects } from "./storage/subject-migration.js";
+import {
+  migrateLegacySubjects,
+  SUBJECT_STRUCTURE_FILE,
+  SUBJECTS_DIR,
+} from "./storage/subject-migration.js";
 import { SubjectRegistry } from "./storage/subject-registry.js";
 import { StudyService } from "./study.js";
 import { Store, type LoadReport } from "./storage/store.js";
@@ -21,7 +26,7 @@ import { startWatcher, type WatcherOptions } from "./storage/watcher.js";
 
 export interface ContextOptions {
   dataRoot: string;
-  /** Enable the subject registry and cut over the on-disk layout for this data root. */
+  /** The legacy layout remains available for pre-cutover migration fixtures. */
   subjectLayout?: boolean;
   now?: () => Date;
   /** Watch files for external edits. Default true. */
@@ -60,6 +65,14 @@ export const DB_FILE = "mnemo.db";
 export async function createContext(opts: ContextOptions): Promise<AppContext> {
   const dataRoot = path.resolve(opts.dataRoot);
   const now = opts.now ?? (() => new Date());
+  const useSubjects = opts.subjectLayout !== false;
+  if (
+    !useSubjects &&
+    fs.existsSync(path.join(dataRoot, SUBJECTS_DIR)) &&
+    fs.existsSync(path.join(dataRoot, SUBJECT_STRUCTURE_FILE))
+  ) {
+    throw new ConflictError("This data folder already uses subject storage");
+  }
   const database = path.join(dataRoot, DB_FILE);
   const version = readDatabaseVersion(database);
   const oldDatabase = version !== null && version < SCHEMA_VERSION;
@@ -70,8 +83,8 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     );
     return migrationBackup;
   };
-  if (opts.subjectLayout) await migrateLegacySubjects(dataRoot, { create: backupOnce });
-  const subjects = opts.subjectLayout ? new SubjectRegistry(dataRoot, now) : undefined;
+  if (useSubjects) await migrateLegacySubjects(dataRoot, { create: backupOnce });
+  const subjects = useSubjects ? new SubjectRegistry(dataRoot, now) : undefined;
   const filesRoot = subjects?.directory ?? path.join(dataRoot, "workspaces");
   const plans = planFileMigrations(filesRoot, filesRoot, !subjects);
   if (oldDatabase || plans.length) {

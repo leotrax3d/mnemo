@@ -5,11 +5,11 @@ import { expect, test } from "@playwright/test";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * The main flow on a real server: create a workspace, drop a PDF (real extraction and chunking),
+ * The main flow on a real server: create a subject, drop a PDF (real extraction and chunking),
  * ask for flashcards and a mind map (fake Ollama → real tool loop → real MCP tools → files),
  * review the new deck and see the review in Stats.
  */
-test("workspace → PDF → deck + mind map → review → stats", async ({ page }, info) => {
+test("subject → PDF → deck + mind map → review → stats", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
@@ -20,11 +20,12 @@ test("workspace → PDF → deck + mind map → review → stats", async ({ page
   await wizard.getByRole("button", { name: "Skip setup" }).click();
   await expect(wizard).toHaveCount(0);
 
-  // 1. Workspace.
-  await page.getByRole("button", { name: "New workspace" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "New workspace" });
-  await dialog.getByLabel("Name").fill("Cell biology");
-  await dialog.getByRole("button", { name: "Create" }).click();
+  // 1. Subject.
+  await page.getByRole("button", { name: "New subject" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New subject" });
+  await dialog.getByLabel("Group name").fill("Sciences");
+  await dialog.getByLabel("Subject name").fill("Cell biology");
+  await dialog.getByRole("button", { name: "Create subject" }).click();
   await expect(dialog).toHaveCount(0);
 
   // 2. PDF → extracted, chunked source.

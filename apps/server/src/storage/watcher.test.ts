@@ -1,4 +1,4 @@
-import { toStableJson, type ChangeEvent } from "@mnemo/core";
+import { appendSubject, toStableJson, type ChangeEvent } from "@mnemo/core";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,7 +22,7 @@ describe("external edit detection", () => {
   it("picks up an edited, added and deleted object file", async () => {
     const ws = ctx.store.createWorkspace({ name: "Sync" });
     const deck = ctx.store.createObject(ws.id, createBody("deck"));
-    const dir = path.join(ctx.dataRoot, "workspaces", ws.slug, "objects");
+    const dir = path.join(ctx.store.workspaceDir(ws.id), "objects");
     const file = path.join(dir, `${deck.id}.json`);
 
     // Edit as another device would.
@@ -51,7 +51,7 @@ describe("external edit detection", () => {
   it("reports invalid edits and keeps the last good version", async () => {
     const ws = ctx.store.createWorkspace({ name: "Sync" });
     const deck = ctx.store.createObject(ws.id, createBody("deck"));
-    const file = path.join(ctx.dataRoot, "workspaces", ws.slug, "objects", `${deck.id}.json`);
+    const file = path.join(ctx.store.workspaceDir(ws.id), "objects", `${deck.id}.json`);
     fs.writeFileSync(file, toStableJson({ ...deck, cards: [{ id: "x", front: "" }] }));
     await waitFor(() => external("object.invalid").length === 1);
     const ev = external("object.invalid")[0];
@@ -68,8 +68,17 @@ describe("external edit detection", () => {
     expect(events.filter((e) => e.origin === "external")).toEqual([]);
   });
 
-  it("detects a workspace synced in and removed", async () => {
-    const dir = path.join(ctx.dataRoot, "workspaces", "synced");
+  it("detects a subject synced in and removed", async () => {
+    const registry = ctx.store.subjects;
+    if (!registry) throw new Error("subject registry unavailable");
+    const structure = registry.createGroup("Sync");
+    const groupId = structure.groups[0]?.id;
+    if (!groupId) throw new Error("missing group");
+    fs.writeFileSync(
+      path.join(ctx.dataRoot, "structure.json"),
+      toStableJson(appendSubject(structure, "syncedWs01", groupId)),
+    );
+    const dir = path.join(ctx.store.workspacesDir, "synced");
     fs.mkdirSync(path.join(dir, "objects"), { recursive: true });
     const deck = {
       ...createBody("deck"),
@@ -78,27 +87,20 @@ describe("external edit detection", () => {
       updatedAt: "2026-11-01T00:00:00Z",
     };
     fs.writeFileSync(path.join(dir, "objects", "syncDeck01.json"), toStableJson(deck));
-    fs.writeFileSync(
-      path.join(dir, "workspace.json"),
-      toStableJson({
-        id: "syncedWs01",
-        name: "Synced",
-        color: "sky",
-        createdAt: "2026-11-01T00:00:00Z",
-      }),
-    );
+    const subject = {
+      id: "syncedWs01",
+      groupId,
+      name: "Synced",
+      color: "sky",
+      icon: "book-open",
+      schemaVersion: 2,
+      createdAt: "2026-11-01T00:00:00Z",
+    };
+    fs.writeFileSync(path.join(dir, "subject.json"), toStableJson(subject));
     await waitFor(() => external("workspace.created").length === 1);
     await waitFor(() => ctx.store.listObjects("syncedWs01").length === 1);
 
-    fs.writeFileSync(
-      path.join(dir, "workspace.json"),
-      toStableJson({
-        id: "syncedWs01",
-        name: "Renamed",
-        color: "sky",
-        createdAt: "2026-11-01T00:00:00Z",
-      }),
-    );
+    fs.writeFileSync(path.join(dir, "subject.json"), toStableJson({ ...subject, name: "Renamed" }));
     await waitFor(() => external("workspace.updated").length === 1);
     expect(ctx.store.getWorkspace("syncedWs01").name).toBe("Renamed");
 

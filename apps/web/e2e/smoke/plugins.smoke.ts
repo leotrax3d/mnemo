@@ -6,7 +6,7 @@ test("plugin Settings and dynamically imported timeline renderer", async ({ page
   const setupStatus = page.waitForResponse((response) => response.url().endsWith("/api/setup"));
   await page.goto("/");
   const wizard = page.getByRole("dialog", { name: "Set up Mnemo" });
-  const workspaceButton = page.getByRole("button", { name: "New workspace" }).first();
+  const subjectButton = page.getByRole("button", { name: "New subject" }).first();
   const { completed } = (await (await setupStatus).json()) as { completed: boolean };
   if (!completed) {
     await wizard.getByRole("button", { name: "Skip setup" }).click();
@@ -24,11 +24,13 @@ test("plugin Settings and dynamically imported timeline renderer", async ({ page
   await expect(fixture.getByText("denied", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await workspaceButton.click();
-  const createWs = page.getByRole("dialog", { name: "New workspace" });
-  await createWs.getByLabel("Name").fill("Timeline browser test");
-  await createWs.getByRole("button", { name: "Create" }).click();
-  await expect(createWs).toHaveCount(0);
+  await subjectButton.click();
+  const createSubject = page.getByRole("dialog", { name: "New subject" });
+  const groupName = createSubject.getByLabel("Group name");
+  if (await groupName.isVisible()) await groupName.fill("History");
+  await createSubject.getByLabel("Subject name").fill("Timeline browser test");
+  await createSubject.getByRole("button", { name: "Create subject" }).click();
+  await expect(createSubject).toHaveCount(0);
   const workspaces = await (await page.request.get("/api/workspaces")).json();
   const workspace = workspaces.find(
     (item: { name: string }) => item.name === "Timeline browser test",

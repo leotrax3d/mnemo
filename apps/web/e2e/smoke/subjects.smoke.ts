@@ -1,8 +1,6 @@
 import type { SubjectDto, SubjectStructure } from "@mnemo/core";
 import { expect, test } from "@playwright/test";
 
-test.skip(process.env.MNEMO_SUBJECT_LAYOUT !== "1", "Requires the opted-in subject layout");
-
 test("create the first group and subject, then organize the sidebar on desktop and phone", async ({
   page,
 }) => {

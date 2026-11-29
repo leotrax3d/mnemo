@@ -78,16 +78,18 @@ describe("Store", () => {
   });
   afterEach(() => ctx.cleanup());
 
-  it("creates workspaces as folders with workspace.json", () => {
+  it("creates subjects with versioned metadata and a chosen group", () => {
     const ws = ctx.store.createWorkspace({ name: "Biologie für Anfänger" });
     expect(ws.slug).toBe("biologie-fur-anfanger");
-    const file = path.join(ctx.dataRoot, "workspaces", ws.slug, "workspace.json");
+    const file = path.join(ctx.store.workspaceDir(ws.id), "subject.json");
     expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({
       id: ws.id,
       name: "Biologie für Anfänger",
       color: "zinc",
       createdAt: clock.now().toISOString(),
-      schemaVersion: 1,
+      schemaVersion: 2,
+      groupId: ctx.store.getSubject(ws.id).groupId,
+      icon: "book-open",
     });
     expect(ctx.store.createWorkspace({ name: "Biologie für Anfänger" }).slug).toBe(
       "biologie-fur-anfanger-2",
@@ -101,7 +103,7 @@ describe("Store", () => {
       ctx.store.createObject(ws.id, createBody(t as "deck")),
     );
     for (const obj of created) {
-      const file = path.join(ctx.dataRoot, "workspaces", "bio", "objects", `${obj.id}.json`);
+      const file = path.join(ctx.store.workspaceDir(ws.id), "objects", `${obj.id}.json`);
       const text = fs.readFileSync(file, "utf8");
       expect(text.startsWith(`{\n  "id": "${obj.id}",\n  "type": "${obj.type}"`)).toBe(true);
       expect(parseObjectFileDocument(JSON.parse(text))).toMatchObject({
@@ -147,8 +149,9 @@ describe("Store", () => {
     const obj = ctx.store.createObject(ws.id, createBody("sheet"));
     ctx.store.deleteObject(ws.id, obj.id);
     expect(() => ctx.store.getObject(ws.id, obj.id)).toThrow(NotFoundError);
+    const folder = ctx.store.workspaceDir(ws.id);
     ctx.store.deleteWorkspace(ws.id);
-    expect(fs.existsSync(path.join(ctx.dataRoot, "workspaces", "bio"))).toBe(false);
+    expect(fs.existsSync(folder)).toBe(false);
     expect(fs.readdirSync(path.join(ctx.dataRoot, ".trash"))[0]).toMatch(/^bio-/);
     expect(ctx.store.listWorkspaces()).toEqual([]);
   });
@@ -179,7 +182,7 @@ describe("Store", () => {
   it("rebuilds the index from files, skipping invalid ones", async () => {
     const ws = ctx.store.createWorkspace({ name: "Bio" });
     ctx.store.createObject(ws.id, createBody("deck"));
-    const objectsDir = path.join(ctx.dataRoot, "workspaces", "bio", "objects");
+    const objectsDir = path.join(ctx.store.workspaceDir(ws.id), "objects");
     fs.writeFileSync(path.join(objectsDir, "broken.json"), "{ nope");
     fs.writeFileSync(
       path.join(objectsDir, "wrongname.json"),
