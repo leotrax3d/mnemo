@@ -38,9 +38,11 @@ import {
 } from "@/hooks/use-subjects";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+import { subjectArchivePath } from "@/lib/archive";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import { SubjectIcon } from "./subject-icon";
+import { ArchiveExportDialog, ArchiveImportDialog } from "./archive-dialogs";
 
 interface Placement {
   parentId: string | null;
@@ -89,6 +91,11 @@ export function SubjectTree({
   const [renamed, setRenamed] = useState("");
   const [newParent, setNewParent] = useState<string | null>();
   const [moveId, setMoveId] = useState<string>();
+  const [archive, setArchive] = useState<{
+    mode: "export" | "import";
+    id: string;
+    title: string;
+  }>();
   const byId = new Map(subjects.data?.map((subject) => [subject.id, subject]));
   const moveSelection = moveId ? locate(structure.groups, moveId) : undefined;
   const mutation = useMutation({
@@ -315,6 +322,24 @@ export function SubjectTree({
                         <DropdownMenuItem onSelect={() => setMoveId(entry.id)}>
                           {t("subjects.move")}
                         </DropdownMenuItem>
+                        {subject && (
+                          <>
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                setArchive({ mode: "export", id: subject.id, title: subject.name })
+                              }
+                            >
+                              {t("archive.exportSubject")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                setArchive({ mode: "import", id: subject.id, title: subject.name })
+                              }
+                            >
+                              {t("archive.importSubject")}
+                            </DropdownMenuItem>
+                          </>
+                        )}
                         {entry.kind === "group" && (
                           <>
                             <DropdownMenuItem onSelect={() => setNewParent(entry.id)}>
@@ -411,6 +436,20 @@ export function SubjectTree({
             />
           )}
         </>
+      )}
+      {archive?.mode === "export" && (
+        <ArchiveExportDialog
+          path={subjectArchivePath(archive.id)}
+          title={archive.title}
+          close={() => setArchive(undefined)}
+        />
+      )}
+      {archive?.mode === "import" && (
+        <ArchiveImportDialog
+          subjectId={archive.id}
+          title={archive.title}
+          close={() => setArchive(undefined)}
+        />
       )}
       {newParent !== undefined && (
         <GroupDialog

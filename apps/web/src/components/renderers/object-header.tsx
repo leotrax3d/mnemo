@@ -47,7 +47,9 @@ export function ObjectHeader({
       {(actions || info.exportBase) && (
         <div className="flex flex-wrap items-center gap-2">
           {actions}
-          {info.exportBase && <ExportMenu type={info.type} base={info.exportBase} />}
+          {info.exportBase && (
+            <ExportMenu type={info.type} base={info.exportBase} title={info.title} />
+          )}
         </div>
       )}
     </header>

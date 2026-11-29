@@ -1,0 +1,279 @@
+import { useMutation } from "@tanstack/react-query";
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { t } from "@/i18n";
+import { ApiError, qk, queryClient } from "@/lib/api";
+import {
+  canReplaceArchiveRow,
+  downloadArchive,
+  importArchive,
+  previewArchive,
+  type ArchiveAction,
+  type ArchivePreview,
+  type ArchivePreviewRow,
+} from "@/lib/archive";
+import { typeLabel } from "@/lib/objects";
+
+export function ArchiveExportDialog({
+  path,
+  title,
+  close,
+}: {
+  path: string;
+  title: string;
+  close(): void;
+}) {
+  const [withSources, setWithSources] = useState(false);
+  const consent = useId();
+  const request = useMutation({
+    mutationFn: () => downloadArchive(path, title, withSources),
+    onSuccess: close,
+  });
+  return (
+    <Dialog open onOpenChange={(open) => !open && !request.isPending && close()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("archive.exportTitle", { title })}</DialogTitle>
+          <DialogDescription>{t("archive.exportBody")}</DialogDescription>
+        </DialogHeader>
+        <div className="flex items-start gap-3 rounded-md border p-3">
+          <Checkbox
+            id={consent}
+            checked={withSources}
+            disabled={request.isPending}
+            onCheckedChange={(value) => setWithSources(value === true)}
+          />
+          <div className="space-y-1">
+            <Label htmlFor={consent}>{t("archive.includeSources")}</Label>
+            <p className="text-sm text-muted-foreground">{t("archive.sourceRights")}</p>
+          </div>
+        </div>
+        {request.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {request.error.message}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={close} disabled={request.isPending}>
+            {t("common.cancel")}
+          </Button>
+          <Button onClick={() => request.mutate()} disabled={request.isPending}>
+            {t(request.isPending ? "archive.exporting" : "archive.download")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const ACTIONS = ["duplicate", "replace", "skip"] as const;
+
+function ArchiveConflict({
+  row,
+  choice,
+  change,
+  disabled,
+}: {
+  row: ArchivePreviewRow;
+  choice?: ArchiveAction;
+  change(action: ArchiveAction): void;
+  disabled: boolean;
+}) {
+  const prefix = useId();
+  return (
+    <RadioGroup
+      aria-label={t("archive.choiceFor", { title: row.title })}
+      value={choice ?? ""}
+      disabled={disabled}
+      onValueChange={(value) => {
+        const action = ACTIONS.find((action) => action === value);
+        if (action) change(action);
+      }}
+      className="flex flex-wrap gap-1"
+    >
+      {ACTIONS.filter((action) => action !== "replace" || canReplaceArchiveRow(row)).map(
+        (action) => (
+          <div key={action} className="flex items-center gap-2 rounded-md px-2">
+            <RadioGroupItem id={`${prefix}-${action}`} value={action} />
+            <Label
+              className="min-h-9 cursor-pointer py-1 pointer-coarse:min-h-11"
+              htmlFor={`${prefix}-${action}`}
+            >
+              {t(`archive.${action}`)}
+            </Label>
+          </div>
+        ),
+      )}
+    </RadioGroup>
+  );
+}
+
+export function ArchiveImportDialog({
+  subjectId,
+  title,
+  close,
+}: {
+  subjectId: string;
+  title: string;
+  close(): void;
+}) {
+  const [file, setFile] = useState<File>();
+  const [preview, setPreview] = useState<ArchivePreview>();
+  const [actions, setActions] = useState<ReadonlyMap<string, ArchiveAction>>(new Map());
+  const fileInput = useId();
+  const inspect = useMutation({
+    mutationFn: (next: File) => previewArchive(subjectId, next),
+    onSuccess: setPreview,
+  });
+  const commit = useMutation({
+    mutationFn: ({ file, preview }: { file: File; preview: ArchivePreview }) =>
+      importArchive(subjectId, file, preview, actions),
+    onSuccess: async (result) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.objects(subjectId) }),
+        queryClient.invalidateQueries({ queryKey: qk.overview }),
+        ...result.objects
+          .filter(({ status }) => status !== "skipped" && status !== "identical")
+          .map(({ id }) => queryClient.invalidateQueries({ queryKey: qk.object(subjectId, id) })),
+      ]);
+    },
+  });
+  const busy = inspect.isPending || commit.isPending;
+  const inspectFile = (next: File | undefined) => {
+    setFile(next);
+    setPreview(undefined);
+    setActions(new Map());
+    inspect.reset();
+    commit.reset();
+    if (next) inspect.mutate(next);
+  };
+  const complete = Boolean(commit.data);
+  const ready =
+    file &&
+    preview?.canApply &&
+    preview.objects.length > 0 &&
+    preview.objects.every(({ status, id }) => status !== "conflict" || actions.has(id));
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !commit.isPending && close()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t("archive.importTitle", { title })}</DialogTitle>
+          <DialogDescription>{t("archive.importBody")}</DialogDescription>
+        </DialogHeader>
+        {complete ? (
+          <p role="status">
+            {t("archive.importDone", {
+              changed:
+                commit.data?.objects.filter(
+                  ({ status }) =>
+                    status === "created" || status === "replaced" || status === "duplicated",
+                ).length ?? 0,
+            })}
+          </p>
+        ) : (
+          <>
+            <div className="grid gap-2">
+              <Label htmlFor={fileInput}>{t("archive.pickFile")}</Label>
+              <Input
+                id={fileInput}
+                type="file"
+                accept=".mnemo,application/vnd.mnemo+zip"
+                disabled={busy}
+                onChange={(event) => inspectFile(event.target.files?.[0])}
+              />
+            </div>
+            {inspect.isPending && (
+              <p role="status" className="text-sm">
+                {t("archive.inspecting")}
+              </p>
+            )}
+            {preview && (
+              <section aria-label={t("archive.preview")} className="min-w-0 space-y-2">
+                <h3 className="truncate text-sm">{preview.manifest.title}</h3>
+                {!preview.canApply && (
+                  <p className="rounded-md border p-3 text-sm" role="alert">
+                    {t("archive.sourceImportUnavailable")}
+                  </p>
+                )}
+                {preview.manifest.omittedAssets.length > 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    {t("archive.omittedAssets", { count: preview.manifest.omittedAssets.length })}
+                  </p>
+                )}
+                {!preview.objects.length && (
+                  <p className="text-sm text-muted-foreground">{t("archive.empty")}</p>
+                )}
+                <ul
+                  className="max-h-[35dvh] space-y-2 overflow-y-auto p-0.5"
+                  aria-label={t("archive.objects")}
+                >
+                  {preview.objects.map((row) => (
+                    <li key={row.id} className="space-y-2 rounded-md border p-2">
+                      <div className="flex min-w-0 flex-wrap justify-between gap-x-2 text-sm">
+                        <span className="min-w-0 font-medium break-words">{row.title}</span>
+                        <span className="text-muted-foreground">
+                          {typeLabel(row.type)} · {t(`archive.status.${row.status}`)}
+                        </span>
+                      </div>
+                      {row.status === "conflict" && row.existing && (
+                        <p className="text-xs break-words text-muted-foreground">
+                          {t("archive.existing", { title: row.existing.title })}
+                        </p>
+                      )}
+                      {row.status === "conflict" && preview.canApply && (
+                        <ArchiveConflict
+                          row={row}
+                          choice={actions.get(row.id)}
+                          disabled={busy}
+                          change={(action) =>
+                            setActions((prev) => new Map(prev).set(row.id, action))
+                          }
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {(inspect.error ?? commit.error) && (
+              <p role="alert" className="text-sm text-destructive">
+                {(inspect.error ?? commit.error)?.message}
+              </p>
+            )}
+            {commit.error instanceof ApiError && commit.error.status === 409 && file && (
+              <Button variant="outline" onClick={() => inspectFile(file)}>
+                {t("archive.refresh")}
+              </Button>
+            )}
+          </>
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={commit.isPending} onClick={close}>
+            {t(complete ? "common.close" : "common.cancel")}
+          </Button>
+          {!complete && (
+            <Button
+              disabled={!ready || busy}
+              onClick={() => file && preview && commit.mutate({ file, preview })}
+            >
+              {t(commit.isPending ? "archive.importing" : "archive.apply")}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
