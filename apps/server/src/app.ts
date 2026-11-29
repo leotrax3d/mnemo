@@ -19,6 +19,7 @@ import { registerRoutes } from "./routes.js";
 import { registerSetupRoutes, type SetupOptions } from "./setup/routes.js";
 import { serveWeb } from "./static.js";
 import { registerSubjectRoutes } from "./subject-routes.js";
+import { registerShareManagement, registerSharePublic, ShareLinks } from "./share-links.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -66,6 +67,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     port: opts.listen?.port ?? 0,
   };
 
+  const shareLinks = new ShareLinks(opts.ctx.now);
+  registerSharePublic(app, opts.ctx, shareLinks, runtime.active);
+
   app.get("/api/health", () => ({
     ok: true,
     name: "mnemo",
@@ -81,6 +85,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       registerPluginRoutes(api, opts.ctx);
       registerBackupRoutes(api, opts.ctx);
       registerArchiveRoutes(api, opts.ctx);
+      registerShareManagement(api, opts.ctx, shareLinks, runtime.active);
       registerOperationRoutes(api, opts.ctx.store);
       registerSetupRoutes(api, opts.ctx, {
         homeDir: path.join(opts.ctx.dataRoot, ".mnemo-home"),
