@@ -46,9 +46,12 @@ import {
   type ImageAttachment,
   type ToolHost,
 } from "@mnemo/providers";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { readApiInfo } from "../api-token.js";
+import { isLoopbackHost } from "../config.js";
 import type { EventBus } from "../events.js";
 import { safeJoin } from "../storage/fs-utils.js";
 import type { SessionIndex, SessionRecord } from "../storage/sessions.js";
@@ -58,6 +61,8 @@ import { SettingsStore } from "./settings.js";
 
 /** Chunk index lines sent with an attached source, at most; the rest is one get_source away. */
 const MAX_TOC_LINES = 60;
+
+export const AGENT_TURN_PROOF_HEADER = "x-mnemo-agent-turn-proof";
 
 /** Ranges of consecutive chunks under the same heading collapse into one line. */
 export function sourceContext(src: SourceOverview, summary?: string): string {
@@ -122,11 +127,17 @@ export type ProvidersFactory = (deps: {
   tools: (workspaceDir: string) => ToolHost;
 }) => AgentProvider[];
 
+interface LiveTurn {
+  id: string;
+  interrupted: boolean;
+  proof: string;
+}
+
 interface Live {
   /** Null while the provider session is starting. */
   session: AgentSession | null;
   idleTimer: NodeJS.Timeout | null;
-  turn: { id: string; interrupted: boolean } | null;
+  turn: LiveTurn | null;
 }
 
 function titleFrom(text: string): string {
@@ -140,6 +151,7 @@ export class AgentService {
   readonly #providers = new Map<ProviderId, AgentProvider>();
   readonly #detect = new Map<ProviderId, { at: number; result: DetectResult }>();
   readonly #live = new Map<string, Live>();
+  readonly #turnProof = new AsyncLocalStorage<string>();
 
   constructor(o: AgentServiceOptions) {
     this.#o = o;
@@ -183,7 +195,42 @@ export class AgentService {
       .find((w) => path.resolve(store.workspaceDir(w.id)) === path.resolve(dir));
     const api = readApiInfo(dataRoot);
     if (!ws || !api) throw new Error("Mnemo's API isn't ready yet; try again in a moment.");
-    return createMnemoToolHost({ dataRoot, url: api.url, token: api.token, workspaceId: ws.id });
+    const endpoint = new URL(api.url);
+    if (!isLoopbackHost(endpoint.hostname) || !["http:", "https:"].includes(endpoint.protocol))
+      throw new Error("Mnemo internal tools require a loopback API.");
+    return createMnemoToolHost({
+      dataRoot,
+      url: api.url,
+      token: api.token,
+      workspaceId: ws.id,
+      fetch: (input, options) => {
+        const proof = this.#turnProof.getStore();
+        if (!proof || !options?.method || options.method === "GET") return fetch(input, options);
+        const headers = new Headers(options.headers);
+        headers.set(AGENT_TURN_PROOF_HEADER, proof);
+        return fetch(input, { ...options, headers, redirect: "error" });
+      },
+    });
+  }
+
+  /** A caller-supplied header can prove a live turn only with its server-created secret. */
+  authorizedTurn(workspaceId: string, proof: unknown): string | undefined {
+    if (proof === undefined) return undefined;
+    const sessionId =
+      typeof proof === "string"
+        ? /^([A-Za-z0-9_-]{1,40})\.[A-Za-z0-9_-]{43}$/.exec(proof)?.[1]
+        : undefined;
+    const turn = sessionId ? this.#live.get(sessionId)?.turn : undefined;
+    if (
+      sessionId &&
+      turn &&
+      !turn.interrupted &&
+      turn.proof === proof &&
+      this.#o.sessions.get(sessionId)?.workspaceId === workspaceId
+    ) {
+      return turn.id;
+    }
+    throw Object.assign(new Error("Invalid or expired agent turn proof"), { statusCode: 403 });
   }
 
   /* ---------------------------------------------------------- providers */
@@ -490,7 +537,11 @@ export class AgentService {
 
     const emit = (event: ChatStreamEvent) =>
       this.#o.bus.emit({ kind: "chat.event", workspaceId: wsId, sessionId: sid, turnId, event });
-    const turn = { id: turnId, interrupted: false };
+    const turn: LiveTurn = {
+      id: turnId,
+      interrupted: false,
+      proof: sid + "." + randomBytes(32).toString("base64url"),
+    };
     // Placeholder so a second send is rejected while the session starts.
     const pending: Live = { session: null, idleTimer: null, turn };
     const existing = this.#live.get(sid);
@@ -507,14 +558,14 @@ export class AgentService {
       status: "running",
     });
 
-    void this.#runTurn(rec, body, turn, emit);
+    void this.#turnProof.run(turn.proof, () => this.#runTurn(rec, body, turn, emit));
     return { turnId };
   }
 
   async #runTurn(
     rec: SessionRecord,
     body: SendMessageBody,
-    turn: { id: string; interrupted: boolean },
+    turn: LiveTurn,
     emit: (e: ChatStreamEvent) => void,
   ): Promise<void> {
     const wsId = rec.workspaceId;

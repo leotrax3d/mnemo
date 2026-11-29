@@ -485,6 +485,7 @@ export class Store {
     id: string,
     next: LearningObject | null,
     expected?: LearningObject,
+    turnId?: string,
   ) {
     const document = prepareVersionedFile(
       this.#objectFile(entry, id),
@@ -493,11 +494,9 @@ export class Store {
       parseObjectFileDocument,
       expected,
     );
-    // Attribution for authenticated provider turns is bound at the route in a later slice.
-    // Existing mutations are user actions until a trusted server-side author is available.
     return this.#operationLog(entry.dir).commit({
       objectId: id,
-      author: "user",
+      ...(turnId === undefined ? { author: "user" } : { author: "agent", turnId }),
       before: document.before as OperationDocument,
       after: document.after as OperationDocument,
     });
@@ -507,9 +506,10 @@ export class Store {
     entry: WorkspaceEntry,
     obj: LearningObject,
     kind: "object.created" | "object.updated",
+    turnId?: string,
   ): void {
     const expected = kind === "object.updated" ? this.#get(entry, obj.id) : undefined;
-    if (!this.#commitObject(entry, obj.id, obj, expected)) return;
+    if (!this.#commitObject(entry, obj.id, obj, expected, turnId)) return;
     this.#publishObject(entry, obj.id, obj, kind);
   }
 
@@ -610,7 +610,7 @@ export class Store {
   }
 
   /** Optional `id` is honoured if free (imports); item IDs are generated when missing. */
-  createObject(wsId: string, raw: unknown): LearningObject {
+  createObject(wsId: string, raw: unknown, turnId?: string): LearningObject {
     const entry = this.#entry(wsId);
     const body = parseOrThrow(CreateObjectBody, raw);
     const id = body.id === undefined ? newId() : body.id;
@@ -623,12 +623,12 @@ export class Store {
       createdAt: now,
       updatedAt: now,
     });
-    this.#persist(entry, obj, "object.created");
+    this.#persist(entry, obj, "object.created", turnId);
     return obj;
   }
 
   /** Full replacement. Keeps id and createdAt; type can't change. */
-  replaceObject(wsId: string, id: string, raw: unknown): LearningObject {
+  replaceObject(wsId: string, id: string, raw: unknown, turnId?: string): LearningObject {
     const entry = this.#entry(wsId);
     const existing = this.#get(entry, id);
     const body = parseOrThrow(ReplaceObjectBody, raw);
@@ -641,11 +641,11 @@ export class Store {
       createdAt: existing.createdAt,
       updatedAt: this.#now().toISOString(),
     });
-    this.#persist(entry, obj, "object.updated");
+    this.#persist(entry, obj, "object.updated", turnId);
     return obj;
   }
 
-  patchObject(wsId: string, id: string, raw: unknown): LearningObject {
+  patchObject(wsId: string, id: string, raw: unknown, turnId?: string): LearningObject {
     const entry = this.#entry(wsId);
     const existing = this.#get(entry, id);
     const patch = parseOrThrow(PatchObjectBody, raw);
@@ -654,13 +654,13 @@ export class Store {
       ...patch,
       updatedAt: this.#now().toISOString(),
     });
-    this.#persist(entry, obj, "object.updated");
+    this.#persist(entry, obj, "object.updated", turnId);
     return obj;
   }
 
-  deleteObject(wsId: string, id: string): void {
+  deleteObject(wsId: string, id: string, turnId?: string): void {
     const entry = this.#entry(wsId);
-    this.#commitObject(entry, id, null, this.#get(entry, id));
+    this.#commitObject(entry, id, null, this.#get(entry, id), turnId);
     this.#publishObject(entry, id, null, "object.deleted");
   }
 
@@ -668,23 +668,30 @@ export class Store {
     wsId: string,
     id: string,
     op: (obj: LearningObject, now: Date) => ItemOpResult,
+    turnId?: string,
   ): ItemsResult {
     const entry = this.#entry(wsId);
     const { object, ids } = op(this.#get(entry, id), this.#now());
-    this.#persist(entry, object, "object.updated");
+    this.#persist(entry, object, "object.updated", turnId);
     return { ok: true, id, count: itemCount(object), ids };
   }
 
-  addItems(wsId: string, id: string, items: readonly unknown[], position?: number): ItemsResult {
-    return this.#itemOp(wsId, id, (obj, now) => addItems(obj, items, now, position));
+  addItems(
+    wsId: string,
+    id: string,
+    items: readonly unknown[],
+    position?: number,
+    turnId?: string,
+  ): ItemsResult {
+    return this.#itemOp(wsId, id, (obj, now) => addItems(obj, items, now, position), turnId);
   }
 
-  updateItems(wsId: string, id: string, patches: readonly unknown[]): ItemsResult {
-    return this.#itemOp(wsId, id, (obj, now) => updateItems(obj, patches, now));
+  updateItems(wsId: string, id: string, patches: readonly unknown[], turnId?: string): ItemsResult {
+    return this.#itemOp(wsId, id, (obj, now) => updateItems(obj, patches, now), turnId);
   }
 
-  removeItems(wsId: string, id: string, ids: readonly string[]): ItemsResult {
-    return this.#itemOp(wsId, id, (obj, now) => removeItems(obj, ids, now));
+  removeItems(wsId: string, id: string, ids: readonly string[], turnId?: string): ItemsResult {
+    return this.#itemOp(wsId, id, (obj, now) => removeItems(obj, ids, now), turnId);
   }
 
   /* -------------------------------------------------------------- search */

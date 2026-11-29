@@ -35,6 +35,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { syncAgentFiles } from "./agent-files.js";
 import { registerAgentRoutes } from "./agents/routes.js";
+import { AGENT_TURN_PROOF_HEADER } from "./agents/service.js";
 import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
 import { TutorService } from "./agents/tutor.js";
@@ -105,7 +106,15 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
 
   api.post("/workspaces/:wsId/objects", (req, reply) => {
     const { wsId } = parse(WsParams, req.params);
-    return reply.status(201).send(store.createObject(wsId, req.body));
+    return reply
+      .status(201)
+      .send(
+        store.createObject(
+          wsId,
+          req.body,
+          ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+        ),
+      );
   });
 
   api.get("/workspaces/:wsId/objects/:id", (req) => {
@@ -115,17 +124,31 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
 
   api.put("/workspaces/:wsId/objects/:id", (req) => {
     const { wsId, id } = parse(ObjParams, req.params);
-    return store.replaceObject(wsId, id, req.body);
+    return store.replaceObject(
+      wsId,
+      id,
+      req.body,
+      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+    );
   });
 
   api.patch("/workspaces/:wsId/objects/:id", (req) => {
     const { wsId, id } = parse(ObjParams, req.params);
-    return store.patchObject(wsId, id, req.body);
+    return store.patchObject(
+      wsId,
+      id,
+      req.body,
+      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+    );
   });
 
   api.delete("/workspaces/:wsId/objects/:id", (req) => {
     const { wsId, id } = parse(ObjParams, req.params);
-    store.deleteObject(wsId, id);
+    store.deleteObject(
+      wsId,
+      id,
+      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+    );
     return { ok: true };
   });
 
@@ -134,17 +157,33 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
   api.post("/workspaces/:wsId/objects/:id/items", (req) => {
     const { wsId, id } = parse(ObjParams, req.params);
     const body = parse(AddItemsBody, req.body);
-    return store.addItems(wsId, id, body.items, body.position);
+    return store.addItems(
+      wsId,
+      id,
+      body.items,
+      body.position,
+      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+    );
   });
 
   api.patch("/workspaces/:wsId/objects/:id/items", (req) => {
     const { wsId, id } = parse(ObjParams, req.params);
-    return store.updateItems(wsId, id, parse(UpdateItemsBody, req.body).items);
+    return store.updateItems(
+      wsId,
+      id,
+      parse(UpdateItemsBody, req.body).items,
+      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+    );
   });
 
   api.post("/workspaces/:wsId/objects/:id/items/remove", (req) => {
     const { wsId, id } = parse(ObjParams, req.params);
-    return store.removeItems(wsId, id, parse(RemoveItemsBody, req.body).ids);
+    return store.removeItems(
+      wsId,
+      id,
+      parse(RemoveItemsBody, req.body).ids,
+      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+    );
   });
 
   /* ---------------------------------------------------------- sources */

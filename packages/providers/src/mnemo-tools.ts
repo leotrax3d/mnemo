@@ -35,13 +35,17 @@ export function createMnemoToolHost(opts: {
   url: string;
   token: string | undefined;
   workspaceId: string;
+  fetch?: typeof fetch;
 }): ToolHost {
-  const api = connect({
-    dataRoot: opts.dataRoot,
-    url: opts.url,
-    token: opts.token,
-    workspace: opts.workspaceId,
-  });
+  const api = connect(
+    {
+      dataRoot: opts.dataRoot,
+      url: opts.url,
+      token: opts.token,
+      workspace: opts.workspaceId,
+    },
+    opts.fetch,
+  );
   const ctx = { api, now: () => new Date(), types: new Map<string, ObjectType>() };
   return {
     definitions: listToolDefinitions().map((t) => ({

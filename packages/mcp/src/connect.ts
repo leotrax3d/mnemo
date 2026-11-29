@@ -93,11 +93,12 @@ export async function pickWorkspace(api: HttpApi, wanted: string | undefined): P
 }
 
 /** HttpApi bound to the resolved workspace (looked up once, on first use). */
-export function connect(conn: ResolvedConnection): HttpApi {
+export function connect(conn: ResolvedConnection, fetch?: typeof globalThis.fetch): HttpApi {
   let wsId: Promise<string> | null = null;
   const api: HttpApi = new HttpApi({
     url: conn.url,
     token: conn.token,
+    ...(fetch ? { fetch } : {}),
     workspaceId: () => {
       wsId ??= pickWorkspace(api, conn.workspace).catch((err: unknown) => {
         wsId = null;
