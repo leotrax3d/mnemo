@@ -1,5 +1,4 @@
-import type { AuthStatus } from "@mnemo/core";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { KeyRound, Loader2, Smartphone } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Logo } from "@/components/logo";
@@ -8,16 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { t } from "@/i18n";
-import { api, qk, queryClient, setCsrfToken } from "@/lib/api";
-
-function useAuthStatus() {
-  return useQuery({
-    queryKey: qk.auth,
-    queryFn: () => api<AuthStatus>("GET", "/auth/status"),
-    staleTime: Infinity,
-    retry: 2,
-  });
-}
+import { api, queryClient, setCsrfToken } from "@/lib/api";
+import { useAuthStatus } from "@/lib/use-auth-status";
 
 /**
  * Shows the app on this machine and to logged-in devices; everyone else gets the login screen.

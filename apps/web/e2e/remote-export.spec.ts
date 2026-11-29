@@ -85,5 +85,85 @@ test("the object header offers PDF and Anki export", async ({ page }) => {
     "href",
     "/api/workspaces/ws1/objects/deck1/export?format=apkg",
   );
+  await expect(page.getByRole("menuitem", { name: "Share link" })).toHaveCount(0);
   await noHorizontalOverflow(page);
+});
+
+test("authenticated HTTPS export creates, copies, and revokes an expiring link", async ({
+  page,
+  baseURL,
+}) => {
+  const origin = "https://mnemo.test";
+  const url = `${origin}/share#${"a".repeat(43)}`;
+  if (!baseURL) throw new Error("Missing Vite test URL");
+  // Serve Vite's assets at a synthetic HTTPS origin.
+  await page.route(`${origin}/**`, async (route) => {
+    const response = await route.fetch({ url: route.request().url().replace(origin, baseURL) });
+    return route.fulfill({ response });
+  });
+  await mockApi(page, { deck: REVIEW_DECK });
+  await page.route("**/api/auth/status", (route) =>
+    route.fulfill({ json: { remote: true, local: false, authenticated: true, csrf: "csrf-1" } }),
+  );
+  const path = "**/api/subjects/ws1/objects/deck1/share-links";
+  let attempts = 0;
+  await page.route(path, (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers()["x-mnemo-csrf"]).toBe("csrf-1");
+    expect(route.request().postDataJSON()).toEqual({ expiresInMinutes: 15 });
+    attempts += 1;
+    if (attempts === 1) return route.fulfill({ status: 409, json: { error: "Try again." } });
+    return route.fulfill({
+      status: 201,
+      json: { id: "link1", url, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() },
+    });
+  });
+  await page.route(`${path}/link1`, (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    expect(route.request().headers()["x-mnemo-csrf"]).toBe("csrf-1");
+    return route.fulfill({ status: 204 });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mnemo-ui",
+      JSON.stringify({
+        state: { activeWorkspaceId: "ws1", tabs: { ws1: { ids: ["deck1"], active: "deck1" } } },
+        version: 0,
+      }),
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value: string) => sessionStorage.setItem("test-clipboard", value),
+      },
+    });
+  });
+
+  await page.goto(origin);
+  if (test.info().project.name === "phone") {
+    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: /Photosynthesis/ }).click();
+  }
+  const exportMenu = page.getByRole("button", { name: "Export" });
+  await exportMenu.click();
+  await page.getByRole("menuitem", { name: "Share link" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share link" });
+  await dialog.getByText("15 minutes", { exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: "15 minutes" })).toBeChecked();
+  const create = dialog.getByRole("button", { name: "Create link" });
+  await create.click();
+  await expect(dialog.getByRole("alert")).toHaveText("Try again.");
+  await create.click();
+  await expect(dialog.getByRole("textbox", { name: "Share URL" })).toHaveValue(url);
+  await noHorizontalOverflow(page);
+  await dialog.getByRole("button", { name: "Copy link" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Link copied.");
+  expect(await page.evaluate("sessionStorage.getItem('test-clipboard')")).toBe(url);
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(exportMenu).toBeFocused();
+  await exportMenu.click();
+  await page.getByRole("menuitem", { name: "Share link" }).click();
+  await dialog.getByRole("button", { name: "Revoke link" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Link revoked.");
+  await expect(dialog.getByRole("textbox", { name: "Share URL" })).toHaveCount(0);
 });
