@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { ApiError, api, qk, queryClient } from "@/lib/api";
+import { ApiError, api, qk, queryClient } from "./api";
 
 export type HistoryAction = "undo" | "redo";
 
