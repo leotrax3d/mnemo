@@ -16,15 +16,23 @@ Update this file at the end of every work session.
 
 - Phase 7 packaging: fixed Windows global npm installation and added a fresh-prefix Windows release gate.
 - Phase 23.1: first-run setup, grouped sidebar and subject storage are enabled by default. The migration takes a backup first and preserves stable IDs. Legacy API aliases are available.
-- Phase 21.4 and 23.4: isolated recoverable operation log is tested. Store integration and undo are pending.
-- Phase 14 and 21.8: the portable archive codec validates content and excludes source material by default. Import/export routes, UI and share links are pending.
+- Phase 21.4 and 23.4: core writes are recoverably journaled. Per-object history and revision-checked undo/redo work in the canvas. Agent/turn attribution, grouped undo, and AI proposal review remain open.
+- Phase 14 and 21.8: the portable archive codec validates content and excludes source material by default.
 
 - Phase 7/8 follow-up: managed desktop HTTPS is the default. Explicit loopback HTTP is available for development and authenticated proxy backends. Windows package installation is verified on npm `0.1.5`. Live macOS trust and full Compose launch are still unverified.
 
+- Phase 23.2: desktop chat centers when the canvas is closed, with saved tabs and a resizable canvas. Other chat refinements remain open.
+
+- Phase 15.1: the progressive cloze plugin renders and grades four passes and exposes per-term review. Gallery, attempt tracking and shared skill/eval integration remain open.
+
+- Phase 14: core archive export/import with conflict preview is available. Archives with source files can be previewed but cannot yet be applied.
+- Phase 16.3: concept sorting plugin implements deterministic grading with per-item review. Shared attempts, central evals and gallery are pending.
+
 ## In progress
 
-- [codex] Phase 21.4 and 23.4, wire the durable operation log into the Store – branch codex/21-store-operations – since 2026-11-29
-- [codex] Phase 14 and 21.8, archive export and import preview routes – branch codex/14-archive-routes – since 2026-11-29
+- [codex] Phase 14, expiring read-only object links – branch codex/14-share-links – since 2026-11-29
+
+- [codex] Phases 15–20, shared plugin attempt persistence – branch codex/15-plugin-attempts – since 2026-11-29
 
 ## MVP
 
@@ -45,7 +53,7 @@ work after the MVP.
 
 ## Next
 
-- Verify the published desktop HTTPS package. The native Tauri installer, tray and updater are still open under Phase 8.
+- Managed desktop HTTPS shipped in npm `0.1.6`. The native Tauri installer, tray and updater are still open under Phase 8.
 - Connect the portable archive codec to subject routes and the import conflict preview.
 - Define the shared edit operation path before wiring full editors, undo and AI change proposals.
 - Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
