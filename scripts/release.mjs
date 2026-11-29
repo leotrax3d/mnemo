@@ -107,8 +107,9 @@ for (const [name, dir] of Object.entries(PACKAGES)) {
 }
 
 // tsx runs the TypeScript sources (server and the mnemo-mcp child process).
-deps.tsx = JSON.parse(fs.readFileSync(path.join(root, "apps", "server", "package.json"), "utf8"))
-  .devDependencies.tsx;
+deps.tsx = JSON.parse(
+  fs.readFileSync(path.join(root, "apps", "server", "package.json"), "utf8"),
+).devDependencies.tsx;
 
 const sorted = Object.fromEntries(Object.entries(deps).sort(([a], [b]) => a.localeCompare(b)));
 const bundled = Object.keys(PACKAGES);
