@@ -100,20 +100,15 @@ for (const [name, dir] of Object.entries(PACKAGES)) {
     license: pkg.license,
     type: pkg.type,
     ...(Object.keys(exportsMap).length ? { exports: exportsMap } : {}),
-    dependencies: Object.fromEntries(
-      Object.entries(pkg.dependencies ?? {}).map(([d, r]) => [
-        d,
-        r.startsWith("workspace:") ? version : r,
-      ]),
-    ),
+    // The app manifest owns all runtime dependency declarations. Dependencies declared by an
+    // embedded workspace package can be misclassified as bundled during a Windows global install.
   };
   fs.writeFileSync(path.join(dst, "package.json"), `${JSON.stringify(shipped, null, 2)}\n`);
 }
 
 // tsx runs the TypeScript sources (server and the mnemo-mcp child process).
-const tsx = JSON.parse(fs.readFileSync(path.join(root, "apps", "server", "package.json"), "utf8"))
+deps.tsx = JSON.parse(fs.readFileSync(path.join(root, "apps", "server", "package.json"), "utf8"))
   .devDependencies.tsx;
-deps.tsx = tsx;
 
 const sorted = Object.fromEntries(Object.entries(deps).sort(([a], [b]) => a.localeCompare(b)));
 const bundled = Object.keys(PACKAGES);
