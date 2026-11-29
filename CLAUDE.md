@@ -167,6 +167,19 @@ Based on Anthropic's "Legal and compliance" page for Claude Code. Re-check it be
 - Agents run with cwd = workspace and restricted tools. Sources, web pages and transcripts are untrusted, and the system prompt says to treat them as data.
 - Validate every MCP input and every REST body with Zod. Enforce path traversal guards on all file access.
 
+## Working with two agents (Claude Code + Codex)
+
+Claude Code and Codex both work on this repo, usually taking turns and sometimes in parallel. `CLAUDE.md` is the single shared spec, and `AGENTS.md` only points here. Never put rules into only one of the two files.
+
+- **Start of every session:** `git pull` (if a remote exists), read `docs/STATUS.md`, run `pnpm check`. If it is red, fix that first or report it in "Needs you".
+- **Claim work in STATUS.md before starting:** under "In progress", add `[claude]` or `[codex]`, the phase/task, the branch and the date. Never start a task another agent has claimed unless it is marked done or handed over.
+- **One branch per task:** `claude/<phase>-<topic>` or `codex/<phase>-<topic>`. Merge to `main` only when `pnpm check` is green. Keep commits small with conventional commit messages, and add the trailer `Agent: claude` or `Agent: codex`.
+- **Parallel work:** split by package or folder (e.g. one agent on `packages/mcp`, the other on `apps/web`). Shared contracts (Zod schemas in `packages/core`, MCP tool definitions, API routes) change on one branch at a time and get merged first. Note contract changes in STATUS.md under "Contract changes" so the other agent picks them up.
+- **Hand-off at the end of every session:** update STATUS.md (Done / In progress / Next / Needs you), list open problems and the exact next step, and push. The other agent must be able to continue from STATUS.md alone, without the chat history.
+- **Don't redo or restyle the other agent's work** unless it violates the spec or is broken. Then fix it and say why in the commit and in STATUS.md.
+- **Tool-specific files:** `.claude/` is only for Claude Code and `.codex/` only for Codex. Neither agent edits the other's folder.
+- **Same quality bar for both:** the Definition of done below applies to every change, whoever made it.
+
 ## How to work in this repo
 
 - Plan first for anything over ~50 lines of change. Keep changes small and commit often with conventional commits.

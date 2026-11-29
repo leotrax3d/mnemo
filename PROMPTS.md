@@ -1,11 +1,11 @@
-# Mnemo: build prompts for Claude Code
+# Mnemo: build prompts for Claude Code and Codex
 
-How to use them:
+How to use them (identical for Claude Code and Codex; both read the same spec, with Codex entering via AGENTS.md):
 1. Open this folder in a terminal and run `git init`, then `claude`.
 2. Paste one phase at a time. Start each in **plan mode** (Shift+Tab), review the plan, then let it build.
 3. Only go to the next phase when its checklist passes. After each phase, commit and start a fresh session (`/clear`).
 
-Every prompt assumes Claude reads `CLAUDE.md`, `docs/DESIGN.md` and `docs/STATUS.md` first.
+Before each prompt, tell the agent who it is ("You are Codex" / "You are Claude Code") so it claims the task and names its branch correctly. Every prompt assumes the agent reads `CLAUDE.md`, `docs/DESIGN.md` and `docs/STATUS.md` first.
 
 ---
 
@@ -179,6 +179,7 @@ Goal: a non-technical student can go from nothing to a working Mnemo in under 5 
    7. Done: show a 30-second guided tour of chat, canvas and review
 4. `mnemo doctor` CLI + a Settings → Diagnostics page: checks Node version, ports, data folder permissions, agent CLIs and login state, MCP server start, and Ollama model tool support. Each failed check comes with a fix button or exact instructions. It can export a redacted diagnostics zip for bug reports.
 5. Optional "auto-approve" mode for the agent (skip per-tool confirmations inside Mnemo's restricted toolset only), off by default with a clear warning. Never pass flags that disable the agent CLI's own safety checks globally.
+
 6. Managed HTTPS on desktop: the installer configures and launches the HTTPS endpoint automatically, asks only for platform trust confirmation if required, and opens the verified local URL. Re-runs reuse the same certificates, updates back up data before replacement, and uninstall removes only Mnemo-managed trust entries. No proxy or certificate file editing is part of normal installation.
 
 Tests: installer scripts in CI on Windows/macOS/Ubuntu runners (fresh VM: install → `mnemo doctor` green → uninstall), and a Playwright run of the wizard with mocked detection.
