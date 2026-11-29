@@ -4,12 +4,10 @@ import {
   SourceChunksSchema,
   SourceMetaSchema,
   ValidationError,
-  toStableJson,
   type LearningObject,
 } from "@mnemo/core";
 import {
   MNEMO_ARCHIVE_LIMITS,
-  decodeMnemoArchive,
   encodeMnemoArchive,
   type MnemoArchiveAsset,
   type MnemoArchiveSource,
@@ -17,6 +15,12 @@ import {
 import type { FastifyInstance, FastifyReply } from "fastify";
 import fs from "node:fs";
 import { z } from "zod";
+import {
+  ARCHIVE_IMPORT_BODY_BYTES,
+  ARCHIVE_IMPORT_TYPE,
+  applyArchiveImport,
+  archivePreview,
+} from "./archive-import.js";
 import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
 import { safeJoin } from "./storage/fs-utils.js";
@@ -169,6 +173,12 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
     (_req, body, done) => done(null, body),
   );
 
+  api.addContentTypeParser(
+    ARCHIVE_IMPORT_TYPE,
+    { parseAs: "buffer", bodyLimit: ARCHIVE_IMPORT_BODY_BYTES },
+    (_req, body, done) => done(null, body),
+  );
+
   const download = (reply: FastifyReply, params: unknown, include: boolean) => {
     const { subjectId, objectId } = parse(ObjectParams, params);
     const subject = ctx.store.getWorkspace(subjectId);
@@ -220,29 +230,32 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
     },
     (req, reply) => {
       const { subjectId } = parse(SubjectParams, req.params);
-      const existing = new Map(ctx.store.objects(subjectId).map((object) => [object.id, object]));
       if (!Buffer.isBuffer(req.body))
         throw new ValidationError("Send the .mnemo archive as raw bytes");
-      const { manifest, objects } = decodeMnemoArchive(req.body);
-      return reply.header("cache-control", "no-store").send({
-        manifest,
-        objects: objects.map((object) => {
-          const current = existing.get(object.id);
-          const status = !current
-            ? "new"
-            : toStableJson(current) === toStableJson(object)
-              ? "identical"
-              : "conflict";
-          const { id, type, title } = object;
-          return {
-            id,
-            type,
-            title,
-            status,
-            ...(current ? { existing: { title: current.title, type: current.type } } : {}),
-          };
-        }),
-      });
+      return reply
+        .header("cache-control", "no-store")
+        .send(archivePreview(ctx.store, subjectId, req.body));
+    },
+  );
+  api.post(
+    "/subjects/:subjectId/archive/import",
+    {
+      bodyLimit: ARCHIVE_IMPORT_BODY_BYTES,
+      onRequest(req, reply, done) {
+        const type = req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
+        if (type !== ARCHIVE_IMPORT_TYPE) {
+          void reply.code(415).send({ error: "Send a Mnemo import envelope" });
+          return;
+        }
+        done();
+      },
+    },
+    (req, reply) => {
+      const { subjectId } = parse(SubjectParams, req.params);
+      if (!Buffer.isBuffer(req.body)) throw new ValidationError("Send a Mnemo import envelope");
+      return reply
+        .header("cache-control", "no-store")
+        .send(applyArchiveImport(ctx.store, subjectId, req.body));
     },
   );
 }
