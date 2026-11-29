@@ -28,11 +28,16 @@ Update this file at the end of every work session.
 - Phase 14: core archive export/import with conflict preview is available. Archives with source files can be previewed but cannot yet be applied.
 - Phase 16.3: concept sorting plugin implements deterministic grading with per-item review. Shared attempts, central evals and gallery are pending.
 
+- Phases 15–20: plugin practice now records subject-local attempts without raw answers. Global stats, weak spots, confusion and daily mix integration remain open.
+
+- Phase 14: expiring read-only HTTPS object links and their export-menu controls are tested. Importing source-bearing archives and plugin object archives remains open.
+- Phase 17.2: safe deterministic step grading is implemented. The player and hint workflow remain open.
+- Phase 18.1: sentence-builder plugin with deterministic grading and attempt recording is tested. Gallery, central evals and touch drag are pending.
+
 ## In progress
 
-- [codex] Phase 14, expiring read-only object links – branch codex/14-share-links – since 2026-11-29
 
-- [codex] Phases 15–20, shared plugin attempt persistence – branch codex/15-plugin-attempts – since 2026-11-29
+
 
 ## MVP
 
