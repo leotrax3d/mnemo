@@ -1,0 +1,31 @@
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "title": "Inside a leaf",
+  "text": "A leaf releases oxygen after chlorophyll captures sunlight to help make glucose.",
+  "keyTerms": [
+    {
+      "id": "light",
+      "term": "sunlight",
+      "start": 50,
+      "end": 58
+    },
+    {
+      "id": "sugar",
+      "term": "glucose",
+      "start": 72,
+      "end": 79
+    },
+    {
+      "id": "pigment",
+      "term": "chlorophyll",
+      "start": 29,
+      "end": 40
+    },
+    {
+      "id": "gas",
+      "term": "oxygen",
+      "start": 16,
+      "end": 22
+    }
+  ]
+}
