@@ -1,0 +1,27 @@
+{
+  "title": "The first two planets",
+  "rooms": [
+    {
+      "id": "entry",
+      "name": "Entryway",
+      "loci": [
+        { "id": "rack", "name": "Coat rack", "order": 2 },
+        { "id": "mat", "name": "Doormat", "order": 1 }
+      ]
+    }
+  ],
+  "placements": [
+    {
+      "lociId": "rack",
+      "itemId": "venus",
+      "answer": "Venus",
+      "image": "A huge Venus flytrap twines around the coat rack and snaps at the sleeves."
+    },
+    {
+      "lociId": "mat",
+      "itemId": "mercury",
+      "answer": "Mercury",
+      "image": "Silver droplets race across the doormat and dodge the muddy footprints."
+    }
+  ]
+}

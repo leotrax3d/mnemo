@@ -1,0 +1,35 @@
+{
+  "id": "984c50fc-a570-44e4-a8ef-ec153396c062",
+  "title": "Dates on the library route",
+  "rooms": [
+    {
+      "id": "lobby",
+      "name": "Lobby",
+      "loci": [
+        { "id": "desk", "name": "Information desk", "order": 1 },
+        { "id": "stairs", "name": "Stairs", "order": 2 }
+      ]
+    },
+    {
+      "id": "reading-room",
+      "name": "Reading room",
+      "loci": [{ "id": "clock", "name": "Wall clock", "order": 1 }]
+    }
+  ],
+  "placements": [
+    {
+      "lociId": "desk",
+      "itemId": "moon-landing",
+      "answer": "20 July 1969",
+      "accepted": ["July 20, 1969"],
+      "image": "At the information desk, an astronaut plants a flag in a desk calendar opened to 20 July 1969."
+    },
+    {
+      "lociId": "clock",
+      "itemId": "wall-opening",
+      "answer": "9 November 1989",
+      "accepted": ["November 9, 1989"],
+      "image": "The clock swings like a hammer and smashes a concrete wall stamped 9 November 1989."
+    }
+  ]
+}

@@ -548,6 +548,18 @@ importers:
         specifier: 5.0.6
         version: 5.0.6
 
+  packages/memory-palace-plugin:
+    devDependencies:
+      '@mnemo/core':
+        specifier: workspace:*
+        version: link:../core
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.2
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/mcp:
     dependencies:
       '@mnemo/core':
