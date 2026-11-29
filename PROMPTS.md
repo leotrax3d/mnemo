@@ -476,6 +476,49 @@ Checklist: no "workspace" left in code/UI, migration tested, every object type f
 
 ---
 
+## Phase 24: Tutor mode: measure → plan → teach → practice → retain
+
+Run this after Phase 23 (co-learning) and Phase 9 (study plan). It is an optional mode per topic, not the default flow: quick help ("explain this", "make cards") must always stay one message away.
+
+```
+Read CLAUDE.md, docs/DESIGN.md and docs/STATUS.md. Add a Tutor mode that a user can switch on for a topic inside a subject (button in the chat header or "/tutor <goal>"). It runs as a guided loop inside the normal chat, with its state shown in the canvas. Concept only: don't copy code from other projects (e.g. AGPL-licensed LearnHarness), implement it independently.
+
+1. Measure (short, skippable)
+   - The agent asks 3–5 diagnostic questions per goal, targeting likely prerequisites. The user can answer with confidence (sure / unsure / guess) and an optional "think out loud" field (typed or dictated).
+   - Grade deterministically where possible (MC, numbers via mathjs), otherwise with a rubric. The result is a per-prerequisite level: solid / shaky / missing.
+   - Offer "Skip, I know the basics" and "Exam tomorrow, go fast" shortcuts, which shorten or skip measuring.
+   - Reuse existing knowledge: FSRS retrievability and past results for the subject reduce the questions needed.
+
+2. Plan (as an editable diagram)
+   - The agent builds a prerequisite plan from the start level to the goal as a `diagram` object (layout flow/tree, nodes = steps with status colors, edges = "needs"). It is grounded in the user's own sources (sheets, PDFs) and the exam date from the study plan if set.
+   - Co-learning applies: the user can reorder, delete, merge or add steps and mark "already know this". The agent reads these edits via get_user_changes and adapts the route instead of overriding it.
+   - A plan step links to the material created for it.
+
+3. Teach (step by step)
+   - Each step starts from something marked solid. The pattern is: the user predicts or attempts first → the agent explains with a visual (diagram, mind-map branch, animation or label_diagram, chosen by the agent) → a quick check question.
+   - On a wrong check: fix the confusion before moving on (why_chain, error_hunt, or a simpler sub-step inserted into the plan). Log misconceptions for confusion detection.
+   - The user can say "too easy / too hard" anytime, and the plan and depth adjust.
+
+4. Practice
+   - The agent mixes learning modes for the step (sort_into, causal_chain, step_solver, compare_matrix, quiz). Hints are graduated and adapt to the user's reasoning from the think-out-loud field.
+   - Step status in the plan: new → learning → understood.
+
+5. Retain (Mnemo's addition)
+   - When a step is "understood", the agent turns its key points into FSRS items (cards, matrix cells, fade_text), with user confirmation via the proposal diff for larger batches.
+   - These items join the daily mix and the study plan. Weak recall later reopens the step in the plan ("needs review").
+
+6. Token budget & control
+   - Show a cost estimate when starting the tutor (based on the plan size). Measuring and checks can run on the cheaper/secondary provider. Pause/resume tutor sessions anytime, with state persisted in a `tutor_session` object (goal, levels, plan id, current step, history).
+
+7. Agent side: skills `tutor-measure`, `tutor-plan`, `tutor-teach-step`, `tutor-practice`, `tutor-retain`. MCP tools `start_tutor`, `record_diagnostic`, `update_plan_step`, `get_tutor_state`. Lint rules (plan has no cycles, every step has a check question, retain items link to the step). Evals: wrong prerequisite detected, user edit to the plan respected, "exam tomorrow" path skips measuring, retain creates ≤ N good cards.
+
+8. UI per DESIGN.md: a slim tutor progress bar in the chat header (Measure · Plan · Teach · Practice · Retain), the plan diagram in the canvas with the current step highlighted, step status in palette colors, and motion for step transitions. Fully usable on phone width.
+
+Checklist: tutor works end to end on a real topic (e.g. cell respiration from a PDF), skip/fast paths work, plan edits are respected, retain items show up in the daily mix, evals pass, STATUS.md updated.
+```
+
+---
+
 ## Useful follow-up prompts
 
 - `Audit the codebase against CLAUDE.md and docs/DESIGN.md. List deviations first, then fix them one by one.`

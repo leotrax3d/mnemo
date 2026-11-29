@@ -67,6 +67,7 @@ work after the MVP.
 
 - 22: color, visual styles & motion (run right after Phase 4)
 - 23: refocus: Claude-like learning chat, user-created subject groups, full editors, co-learning (run right after Phase 4, with 22)
+- 24: tutor mode (measure → plan → teach → practice → retain), optional per topic, after 23 and 9
 
 ## Contract changes
 

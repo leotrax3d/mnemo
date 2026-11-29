@@ -14,6 +14,7 @@ Does an open-source, locally run app that launches the user's own unmodified Cla
 Date sent: ____  Answer: ____
 
 ## Copyright
+- [ ] No code copied from AGPL projects (e.g. LearnHarness). Only concepts are reused and implemented independently, so Mnemo can stay MIT
 - [ ] Sharing excludes source files by default (Phase 14/21)
 - [ ] YouTube transcript fetching documented as personal use, respecting YouTube ToS
 - [ ] Dependency license check in CI (no GPL/AGPL in the MIT distribution unless reviewed)
