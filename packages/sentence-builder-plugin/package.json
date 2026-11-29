@@ -1,0 +1,23 @@
+{
+  "name": "@mnemo/sentence_builder",
+  "version": "1.0.0",
+  "description": "Sentence-building activities for Mnemo",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "mnemo.plugin.json",
+    "dist/plugin.cjs",
+    "README.md",
+    "examples"
+  ],
+  "scripts": {
+    "build": "esbuild src/plugin.ts --bundle --platform=neutral --format=cjs --target=es2022 --outfile=dist/plugin.cjs",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@mnemo/core": "workspace:*",
+    "esbuild": "^0.28.1",
+    "zod": "^4.6.7"
+  }
+}

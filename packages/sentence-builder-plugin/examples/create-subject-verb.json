@@ -1,0 +1,38 @@
+{
+  "title": "English subject–verb agreement",
+  "sentence": "The cat sees the dog.",
+  "tokens": [
+    {
+      "id": "the-first",
+      "text": "The"
+    },
+    {
+      "id": "cat",
+      "text": "cat"
+    },
+    {
+      "id": "verb",
+      "text": "sees"
+    },
+    {
+      "id": "the-second",
+      "text": "the"
+    },
+    {
+      "id": "dog",
+      "text": "dog"
+    },
+    {
+      "id": "period",
+      "text": "."
+    }
+  ],
+  "distractors": [
+    {
+      "id": "see",
+      "text": "see"
+    }
+  ],
+  "accepted": [],
+  "grammarNote": "Place the subject before the verb and the object after it."
+}

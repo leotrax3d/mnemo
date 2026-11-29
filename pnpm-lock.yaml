@@ -598,6 +598,18 @@ importers:
         specifier: ^22.20.7
         version: 22.20.7
 
+  packages/sentence-builder-plugin:
+    devDependencies:
+      '@mnemo/core':
+        specifier: workspace:*
+        version: link:../core
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.2
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/skills:
     dependencies:
       '@mnemo/core':

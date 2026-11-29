@@ -1,0 +1,39 @@
+{
+  "id": "baa2a17e-cd60-436e-8a96-7898ea63bbbe",
+  "title": "English subject and object",
+  "sentence": "The cat sees the dog.",
+  "tokens": [
+    {
+      "id": "the-first",
+      "text": "The"
+    },
+    {
+      "id": "cat",
+      "text": "cat"
+    },
+    {
+      "id": "verb",
+      "text": "sees"
+    },
+    {
+      "id": "the-second",
+      "text": "the"
+    },
+    {
+      "id": "dog",
+      "text": "dog"
+    },
+    {
+      "id": "period",
+      "text": "."
+    }
+  ],
+  "distractors": [
+    {
+      "id": "see",
+      "text": "see"
+    }
+  ],
+  "accepted": [["the-first", "dog", "verb", "the-second", "cat", "period"]],
+  "grammarNote": "The subject comes before the verb and the object follows it. Either animal can do the seeing here."
+}
