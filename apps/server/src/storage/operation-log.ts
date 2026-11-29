@@ -77,7 +77,7 @@ function normalize(document: OperationDocument): OperationDocument {
   return JSON.parse(toStableJson(document)) as OperationDocument;
 }
 
-function revision(document: OperationDocument): string {
+export function operationRevision(document: OperationDocument): string {
   return createHash("sha256").update(toStableJson(document)).digest("hex");
 }
 
@@ -148,7 +148,9 @@ export function makeOperationPatch(
   const old = normalize(before);
   const next = normalize(after);
   deltas(old, next, [], changes);
-  return changes.length ? { before: revision(old), after: revision(next), changes } : null;
+  return changes.length
+    ? { before: operationRevision(old), after: operationRevision(next), changes }
+    : null;
 }
 
 function lookup(document: JsonValue, steps: Delta["path"]): JsonValue {
@@ -176,7 +178,7 @@ export function applyOperationPatch(
   const from = direction === "forward" ? "before" : "after";
   const to = direction === "forward" ? "after" : "before";
   let next = normalize(document);
-  if (revision(next) !== patch[from])
+  if (operationRevision(next) !== patch[from])
     throw new ConflictError("The object changed after this operation.");
   const changes = direction === "forward" ? patch.changes : [...patch.changes].reverse();
   for (const change of changes) {
@@ -217,7 +219,7 @@ export function applyOperationPatch(
       throw new ConflictError("The operation patch has an invalid path.");
     }
   }
-  if (revision(next) !== patch[to])
+  if (operationRevision(next) !== patch[to])
     throw new ConflictError("The operation patch failed its revision check.");
   return next;
 }
@@ -337,9 +339,9 @@ export class OperationLog {
         requireDirectory(this.#dir);
         this.#recoverOne(input.objectId);
         const objectFile = this.#objectFile(input.objectId);
-        const actual = revision(readDocument(objectFile, input.objectId));
+        const actual = operationRevision(readDocument(objectFile, input.objectId));
         if (!patch) {
-          if (actual !== revision(input.before))
+          if (actual !== operationRevision(input.before))
             throw new ConflictError("The object changed on disk.");
           return null;
         }
@@ -366,7 +368,7 @@ export class OperationLog {
         this.#ensure(this.#ops);
         writeFileAtomic(this.#pendingFile(input.objectId), line(operation));
         syncDirectory(this.#ops);
-        if (revision(readDocument(objectFile, input.objectId)) !== patch.before)
+        if (operationRevision(readDocument(objectFile, input.objectId)) !== patch.before)
           throw new ConflictError("The object changed while preparing this operation.");
         if (input.after === null) fs.unlinkSync(objectFile);
         else {
@@ -500,7 +502,7 @@ export class OperationLog {
     if (operation.objectId !== objectId)
       throw new ConflictError("The operation intent does not match its object.");
     const history = this.#readHistory(objectId, operation);
-    const actual = revision(readDocument(this.#objectFile(objectId), objectId));
+    const actual = operationRevision(readDocument(this.#objectFile(objectId), objectId));
     if (actual === operation.patch.after) {
       this.#finalize(operation, history);
       return "finalized";

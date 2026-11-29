@@ -50,7 +50,13 @@ import {
   WORKSPACE_FILE,
   writeVersionedFile,
 } from "./file-migrations.js";
-import { OperationLog, type OperationDocument } from "./operation-log.js";
+import {
+  applyOperationPatch,
+  OperationLog,
+  operationRevision,
+  type OperationDocument,
+  type OperationRecord,
+} from "./operation-log.js";
 import { SUBJECT_FILE } from "./subject-migration.js";
 import { readSubjectFile, type SubjectRegistry } from "./subject-registry.js";
 
@@ -60,6 +66,20 @@ export interface StoreOptions {
   bus: EventBus;
   now?: () => Date;
   subjects?: SubjectRegistry;
+}
+
+type ObjectChange = "object.created" | "object.updated" | "object.deleted";
+
+function historyEntry({ id, author, groupId, turnId, ts, patch }: OperationRecord) {
+  return {
+    id,
+    author,
+    groupId,
+    ...(turnId === undefined ? {} : { turnId }),
+    ts,
+    beforeRevision: patch.before,
+    afterRevision: patch.after,
+  };
 }
 
 interface WorkspaceEntry {
@@ -489,9 +509,77 @@ export class Store {
   ): void {
     const expected = kind === "object.updated" ? this.#get(entry, obj.id) : undefined;
     if (!this.#commitObject(entry, obj.id, obj, expected)) return;
-    this.#indexObject(entry.ws.id, obj);
-    entry.objects.set(obj.id, obj);
-    this.#emit({ kind, workspaceId: entry.ws.id, objectId: obj.id, origin: "api" });
+    this.#publishObject(entry, obj.id, obj, kind);
+  }
+
+  #publishObject(
+    entry: WorkspaceEntry,
+    id: string,
+    object: LearningObject | null,
+    kind: ObjectChange,
+  ): void {
+    if (object) {
+      this.#indexObject(entry.ws.id, object);
+      entry.objects.set(id, object);
+    } else {
+      this.#unindexObject(entry.ws.id, id);
+      entry.objects.delete(id);
+    }
+    this.#emit({ kind, workspaceId: entry.ws.id, objectId: id, origin: "api" });
+  }
+
+  #readRevision(entry: WorkspaceEntry, id: string): OperationDocument {
+    const raw = readManagedFile(this.#objectFile(entry, id));
+    if (raw === null) return null;
+    try {
+      const parsed = parseObjectFileDocument(JSON.parse(raw));
+      if (parsed.data.id === id && parsed.fromVersion === parsed.schemaVersion)
+        return parsed.document as OperationDocument;
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && !(error instanceof ValidationError)) throw error;
+    }
+    throw new ConflictError(
+      "The object's current file is invalid. Check it before restoring history.",
+    );
+  }
+
+  objectHistory(wsId: string, id: string) {
+    const entry = this.#entry(wsId);
+    const document = this.#readRevision(entry, id);
+    const history = this.#operationLog(entry.dir).history(id);
+    if (document === null && !history.length) throw new NotFoundError(`object "${id}" not found`);
+    return {
+      revision: operationRevision(document),
+      exists: document !== null,
+      operations: history.reverse().map(historyEntry),
+    };
+  }
+
+  replayObjectOperation(
+    wsId: string,
+    id: string,
+    operationId: string,
+    expectedRevision: string,
+    direction: "forward" | "backward",
+  ) {
+    const entry = this.#entry(wsId);
+    const current = this.#readRevision(entry, id);
+    if (operationRevision(current) !== expectedRevision)
+      throw new ConflictError("The object revision changed. Reload its history before retrying.");
+    const log = this.#operationLog(entry.dir);
+    const operation = log.history(id).find((candidate) => candidate.id === operationId);
+    if (!operation) throw new NotFoundError("Object operation is no longer available.");
+    const after = applyOperationPatch(current, operation.patch, direction);
+    const restored = after === null ? null : parseObjectFileDocument(after);
+    if (restored && (restored.fromVersion !== restored.schemaVersion || restored.data.id !== id))
+      throw new ConflictError("The historical revision cannot be restored by this schema version.");
+
+    const replay = log.commit({ objectId: id, author: "user", before: current, after });
+    if (!replay) throw new ConflictError("This operation made no change.");
+    const event =
+      restored === null ? "object.deleted" : current === null ? "object.created" : "object.updated";
+    this.#publishObject(entry, id, restored?.data ?? null, event);
+    return { operationId: replay.id, revision: replay.patch.after, exists: restored !== null };
   }
 
   listObjects(wsId: string, type?: ObjectType): ObjectSummary[] {
@@ -566,9 +654,7 @@ export class Store {
   deleteObject(wsId: string, id: string): void {
     const entry = this.#entry(wsId);
     this.#commitObject(entry, id, null, this.#get(entry, id));
-    this.#unindexObject(wsId, id);
-    entry.objects.delete(id);
-    this.#emit({ kind: "object.deleted", workspaceId: wsId, objectId: id, origin: "api" });
+    this.#publishObject(entry, id, null, "object.deleted");
   }
 
   #itemOp(
