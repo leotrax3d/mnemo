@@ -22,6 +22,7 @@ export function handleServerEvent(e: ServerEvent): void {
     case "object.invalid":
       void queryClient.invalidateQueries({ queryKey: qk.objects(e.workspaceId) });
       void queryClient.invalidateQueries({ queryKey: qk.object(e.workspaceId, e.objectId) });
+      void queryClient.invalidateQueries({ queryKey: qk.objectHistory(e.workspaceId, e.objectId) });
       void queryClient.invalidateQueries({ queryKey: qk.overview });
       void queryClient.invalidateQueries({ queryKey: qk.workspaces });
       break;

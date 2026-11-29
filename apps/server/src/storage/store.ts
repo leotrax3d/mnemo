@@ -70,12 +70,13 @@ export interface StoreOptions {
 
 type ObjectChange = "object.created" | "object.updated" | "object.deleted";
 
-function historyEntry({ id, author, groupId, turnId, ts, patch }: OperationRecord) {
+function historyEntry({ id, author, groupId, turnId, replay, ts, patch }: OperationRecord) {
   return {
     id,
     author,
     groupId,
     ...(turnId === undefined ? {} : { turnId }),
+    ...(replay === undefined ? {} : { replay }),
     ts,
     beforeRevision: patch.before,
     afterRevision: patch.after,
@@ -574,7 +575,13 @@ export class Store {
     if (restored && (restored.fromVersion !== restored.schemaVersion || restored.data.id !== id))
       throw new ConflictError("The historical revision cannot be restored by this schema version.");
 
-    const replay = log.commit({ objectId: id, author: "user", before: current, after });
+    const replay = log.commit({
+      objectId: id,
+      author: "user",
+      before: current,
+      after,
+      replay: { operationId, action: direction === "backward" ? "undo" : "redo" },
+    });
     if (!replay) throw new ConflictError("This operation made no change.");
     const event =
       restored === null ? "object.deleted" : current === null ? "object.created" : "object.updated";

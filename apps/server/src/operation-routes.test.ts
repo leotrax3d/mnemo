@@ -81,7 +81,10 @@ describe("object history routes", () => {
     expect(redone.json()).toMatchObject({ revision: target.afterRevision, exists: true });
     expect(redone.json().operationId).not.toBe(undone.json().operationId);
     expect(fs.readFileSync(file, "utf8")).toBe(after);
-    expect((await history()).operations[0]?.id).toBe(redone.json().operationId);
+    expect((await history()).operations.slice(0, 2)).toMatchObject([
+      { id: redone.json().operationId, replay: { action: "redo", operationId: target.id } },
+      { id: undone.json().operationId, replay: { action: "undo", operationId: target.id } },
+    ]);
   });
 
   it("restores a deleted object and its search entry via retained history", async () => {

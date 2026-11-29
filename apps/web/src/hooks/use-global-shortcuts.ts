@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { toast } from "sonner";
+import { t } from "@/i18n";
 import { useActiveWorkspace } from "@/hooks/use-data";
 import { useTheme } from "@/hooks/use-theme";
 import {
@@ -9,6 +11,7 @@ import {
   parseBinding,
   type ShortcutId,
 } from "@/lib/shortcuts";
+import { replayHistory } from "@/lib/object-history";
 import { currentBindings } from "@/stores/shortcuts";
 import { useUiStore } from "@/stores/ui";
 
@@ -33,6 +36,17 @@ export function useGlobalShortcuts(): void {
 
   useEffect(() => {
     const matcher = new SequenceMatcher();
+    const activeCanvasObject = (wsId: string | undefined) => {
+      if (!wsId) return undefined;
+      const openDialog = document.querySelector(
+        '[role="dialog"][data-state="open"]:not([data-object-history])',
+      );
+      if (openDialog) return undefined;
+      const canvas = document.querySelector<HTMLElement>(
+        "[data-canvas-subject][data-canvas-object]",
+      );
+      return canvas?.dataset.canvasSubject === wsId ? canvas.dataset.canvasObject : undefined;
+    };
     const run = (id: ShortcutId, digit?: number) => {
       const ui = useUiStore.getState();
       const { wsId } = latest.current;
@@ -67,6 +81,21 @@ export function useGlobalShortcuts(): void {
           if (wsId && tabId) ui.openObject(wsId, tabId);
           return;
         }
+        case "object.undo":
+        case "object.redo": {
+          const object = activeCanvasObject(wsId);
+          if (!wsId || !object) return;
+          const undo = id === "object.undo";
+          void replayHistory(wsId, object, undo ? "undo" : "redo").then(
+            (changed) => {
+              if (changed) toast.success(t(undo ? "history.undone" : "history.redone"));
+              else if (changed === false)
+                toast.info(t(undo ? "history.nothingToUndo" : "history.nothingToRedo"));
+            },
+            (error: unknown) => toast.error(error instanceof Error ? error.message : String(error)),
+          );
+          return;
+        }
         default:
           return;
       }
@@ -80,6 +109,11 @@ export function useGlobalShortcuts(): void {
       const bindings = currentBindings();
       const candidates = SHORTCUTS.filter((s) => s.scope === "global")
         .filter((s) => !typing || s.inInputs)
+        .filter(
+          ({ id }) =>
+            (id !== "object.undo" && id !== "object.redo") ||
+            (!e.repeat && activeCanvasObject(latest.current.wsId)),
+        )
         .map((s) => ({ id: s.id, chords: parseBinding(bindings[s.id]) ?? [] }))
         // In text fields only Ctrl/⌘ chords count, whatever the user remapped.
         .filter((c) => !typing || c.chords.every((ch) => ch.mod));

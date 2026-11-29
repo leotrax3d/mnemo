@@ -3,6 +3,7 @@ import type { LearningObject, ObjectSummary, WorkspaceColor } from "@mnemo/core"
 import { ArrowLeft, Layers, Plus, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { QualityBadge } from "@/components/quality-badge";
+import { ObjectHistoryDialog } from "@/components/renderers/object-history-dialog";
 import { ObjectView } from "@/components/renderers/object-view";
 import { RendererError, RendererSkeleton } from "@/components/renderers/states";
 import { PluginObjectsButton } from "@/components/settings/plugins";
@@ -29,6 +30,8 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
   return (
     <section
       aria-label={t("canvas.label")}
+      data-canvas-subject={wsId}
+      data-canvas-object={active ?? undefined}
       className={cn("flex h-full min-w-0 flex-col bg-background", className)}
     >
       <div className="flex h-14 shrink-0 items-end gap-1 border-b px-3 sm:px-6">
@@ -87,6 +90,14 @@ export function Canvas({ className, onBack }: { className?: string; onBack?: () 
             );
           })}
         </div>
+        {wsId && active && (
+          <ObjectHistoryDialog
+            key={wsId + "/" + active}
+            subject={wsId}
+            object={active}
+            title={objects?.find(({ id }) => id === active)?.title}
+          />
+        )}
         {wsId && (
           <div className="mb-2">
             <PluginObjectsButton workspace={wsId} />

@@ -36,6 +36,10 @@ const DELTA = z.discriminatedUnion("kind", [
 ]);
 
 const PATCH = z.strictObject({ before: REVISION, after: REVISION, changes: z.array(DELTA).min(1) });
+const REPLAY = z.strictObject({
+  operationId: IdSchema,
+  action: z.enum(["undo", "redo"]),
+});
 const RECORD = z.strictObject({
   version: z.literal(1),
   id: IdSchema,
@@ -43,6 +47,7 @@ const RECORD = z.strictObject({
   author: z.enum(["user", "agent"]),
   groupId: IdSchema,
   turnId: IdSchema.optional(),
+  replay: REPLAY.optional(),
   ts: z.iso.datetime({ offset: true }),
   patch: PATCH,
 });
@@ -57,6 +62,7 @@ export interface OperationInput {
   operationId?: string;
   groupId?: string;
   turnId?: string;
+  replay?: OperationRecord["replay"];
   /** Complete versioned disk document, including preserved extensions. Null means absent. */
   before: OperationDocument;
   after: OperationDocument;
@@ -352,6 +358,7 @@ export class OperationLog {
           author: input.author,
           groupId: input.groupId ?? input.turnId ?? id,
           ...(input.turnId === undefined ? {} : { turnId: input.turnId }),
+          ...(input.replay === undefined ? {} : { replay: input.replay }),
           ts: timestamp,
           patch,
         });
