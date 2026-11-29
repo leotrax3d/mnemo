@@ -1,0 +1,50 @@
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "title": "Plant cell structures",
+  "categories": [
+    {
+      "id": "protect",
+      "label": "Protect and support"
+    },
+    {
+      "id": "energy",
+      "label": "Transform energy"
+    },
+    {
+      "id": "store",
+      "label": "Store materials"
+    }
+  ],
+  "items": [
+    {
+      "id": "wall",
+      "label": "Cell wall",
+      "categoryId": "protect",
+      "explanation": "The cell wall gives the plant cell its shape and resists swelling."
+    },
+    {
+      "id": "chloro",
+      "label": "Chloroplast",
+      "categoryId": "energy",
+      "explanation": "Chloroplasts convert light energy into chemical energy."
+    },
+    {
+      "id": "membrane",
+      "label": "Cell membrane",
+      "categoryId": "protect",
+      "explanation": "The membrane forms a selective boundary around the cell."
+    },
+    {
+      "id": "mito",
+      "label": "Mitochondrion",
+      "categoryId": "energy",
+      "explanation": "Mitochondria convert the chemical energy in food into ATP."
+    },
+    {
+      "id": "vacuole",
+      "label": "Central vacuole",
+      "categoryId": "store",
+      "explanation": "The vacuole stores water, ions and other substances."
+    }
+  ]
+}
