@@ -87,11 +87,23 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
   const subjects = useSubjects ? new SubjectRegistry(dataRoot, now) : undefined;
   const filesRoot = subjects?.directory ?? path.join(dataRoot, "workspaces");
   const plans = planFileMigrations(filesRoot, filesRoot, !subjects);
-  if (oldDatabase || plans.length) {
-    await backupOnce();
-    if (plans.length) applyFileMigrations(filesRoot, plans);
-  }
+  if (oldDatabase || plans.length) await backupOnce();
   const db = openDb(database, oldDatabase ? version : undefined);
+  const bus = new EventBus();
+  const store = new Store({ dataRoot, db, bus, now, subjects });
+  let recoveryIssues: LoadReport["invalid"];
+  const blocked = new Set<string>();
+  try {
+    recoveryIssues = store.recoverOperations();
+    for (const { file } of recoveryIssues) blocked.add(file);
+    applyFileMigrations(
+      filesRoot,
+      plans.filter(({ file }) => !blocked.has(file)),
+    );
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   let backupKey: string | undefined;
   let backupStore: BackupStore;
   const backups = () => {
@@ -103,11 +115,10 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     }
     return backupStore;
   };
-  const bus = new EventBus();
   const plugins = new Plugins(db, bus);
   await plugins.load(dataRoot);
-  const store = new Store({ dataRoot, db, bus, now, subjects });
   const loadReport = store.load();
+  loadReport.invalid.push(...recoveryIssues);
   const scheduler = createScheduler(opts.scheduler);
   const reviews = new ReviewService({
     db,
@@ -148,7 +159,9 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
       ...(typeof opts.watch === "object" ? opts.watch : {}),
       beforeReconcile(changed) {
         const migration = migrationQueue.then(async () => {
-          const plans = planFileMigrations(filesRoot, changed, !subjects);
+          const plans = planFileMigrations(filesRoot, changed, !subjects).filter(
+            ({ file }) => !blocked.has(file),
+          );
           if (!plans.length) return;
           await backups().create("before-migration");
           applyFileMigrations(filesRoot, plans);

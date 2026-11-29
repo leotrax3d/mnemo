@@ -45,10 +45,12 @@ import type { Db } from "./db.js";
 import { isInside, isTempFile, safeJoin } from "./fs-utils.js";
 import {
   OBJECTS_DIR,
+  prepareVersionedFile,
   readManagedFile,
   WORKSPACE_FILE,
   writeVersionedFile,
 } from "./file-migrations.js";
+import { OperationLog, type OperationDocument } from "./operation-log.js";
 import { SUBJECT_FILE } from "./subject-migration.js";
 import { readSubjectFile, type SubjectRegistry } from "./subject-registry.js";
 
@@ -130,6 +132,25 @@ export class Store {
   }
 
   /* -------------------------------------------------------------- load / index */
+
+  /** Replay crash intents before a migration can change the disk revision or load reads it. */
+  recoverOperations(): LoadReport["invalid"] {
+    if (!fs.existsSync(this.workspacesDir)) return [];
+    const conflicts: LoadReport["invalid"] = [];
+    for (const entry of fs.readdirSync(this.workspacesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      const dir = safeJoin(this.workspacesDir, entry.name);
+      for (const outcome of this.#operationLog(dir).recover()) {
+        if (outcome.status === "conflict") {
+          conflicts.push({
+            file: safeJoin(dir, OBJECTS_DIR, `${outcome.objectId}.json`),
+            error: outcome.error ?? "Operation recovery could not determine the object revision.",
+          });
+        }
+      }
+    }
+    return conflicts;
+  }
 
   /** Scans the data root and rebuilds the file-derived index. Review history is untouched. */
   load(): LoadReport {
@@ -434,21 +455,42 @@ export class Store {
     return obj;
   }
 
+  #operationLog(subjectDir: string): OperationLog {
+    return new OperationLog(subjectDir, this.#db, { now: this.#now });
+  }
+
+  #commitObject(
+    entry: WorkspaceEntry,
+    id: string,
+    next: LearningObject | null,
+    expected?: LearningObject,
+  ) {
+    const document = prepareVersionedFile(
+      this.#objectFile(entry, id),
+      next,
+      OBJECT_FILE_MIGRATIONS,
+      parseObjectFileDocument,
+      expected,
+    );
+    // Attribution for authenticated provider turns is bound at the route in a later slice.
+    // Existing mutations are user actions until a trusted server-side author is available.
+    return this.#operationLog(entry.dir).commit({
+      objectId: id,
+      author: "user",
+      before: document.before as OperationDocument,
+      after: document.after as OperationDocument,
+    });
+  }
+
   #persist(
     entry: WorkspaceEntry,
     obj: LearningObject,
     kind: "object.created" | "object.updated",
   ): void {
-    const file = this.#objectFile(entry, obj.id);
-    writeVersionedFile(
-      file,
-      obj,
-      OBJECT_FILE_MIGRATIONS,
-      parseObjectFileDocument,
-      kind === "object.updated" ? this.#get(entry, obj.id) : undefined,
-    );
-    entry.objects.set(obj.id, obj);
+    const expected = kind === "object.updated" ? this.#get(entry, obj.id) : undefined;
+    if (!this.#commitObject(entry, obj.id, obj, expected)) return;
     this.#indexObject(entry.ws.id, obj);
+    entry.objects.set(obj.id, obj);
     this.#emit({ kind, workspaceId: entry.ws.id, objectId: obj.id, origin: "api" });
   }
 
@@ -523,10 +565,9 @@ export class Store {
 
   deleteObject(wsId: string, id: string): void {
     const entry = this.#entry(wsId);
-    this.#get(entry, id);
-    fs.rmSync(this.#objectFile(entry, id), { force: true });
-    entry.objects.delete(id);
+    this.#commitObject(entry, id, null, this.#get(entry, id));
     this.#unindexObject(wsId, id);
+    entry.objects.delete(id);
     this.#emit({ kind: "object.deleted", workspaceId: wsId, objectId: id, origin: "api" });
   }
 

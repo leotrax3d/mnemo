@@ -4,6 +4,7 @@ import {
   parseWorkspaceFileDocument,
   toStableJson,
   versionedFileDocument,
+  type FileDocument,
   type FileMigration,
   type ParsedFileDocument,
 } from "@mnemo/core";
@@ -104,17 +105,19 @@ export function applyFileMigrations(root: string, plans: readonly RenamePlan[]):
 }
 
 /** Guard against overwriting an unseen external edit, invalid file or unbacked legacy file. */
-export function writeVersionedFile<T extends object>(
+export function prepareVersionedFile<T extends object>(
   file: string,
-  value: T,
+  value: T | null,
   migrations: readonly FileMigration[],
   parse: (raw: unknown) => ParsedFileDocument<T>,
   expected?: T,
-): void {
+): { before: FileDocument | null; after: FileDocument | null } {
   const raw = readManagedFile(file);
   if (!expected && raw === null) {
-    writeFileAtomic(file, toStableJson(versionedFileDocument(value, migrations)));
-    return;
+    return {
+      before: null,
+      after: value === null ? null : versionedFileDocument(value, migrations),
+    };
   }
   if (expected && raw !== null) {
     try {
@@ -123,8 +126,10 @@ export function writeVersionedFile<T extends object>(
         previous.fromVersion === previous.schemaVersion &&
         toStableJson(previous.data) === toStableJson(expected)
       ) {
-        writeFileAtomic(file, toStableJson(versionedFileDocument(value, migrations, previous)));
-        return;
+        return {
+          before: previous.document,
+          after: value === null ? null : versionedFileDocument(value, migrations, previous),
+        };
       }
     } catch (error) {
       if (
@@ -135,4 +140,15 @@ export function writeVersionedFile<T extends object>(
     }
   }
   throw new ConflictError("The file changed on disk. Reload before editing.");
+}
+
+export function writeVersionedFile<T extends object>(
+  file: string,
+  value: T,
+  migrations: readonly FileMigration[],
+  parse: (raw: unknown) => ParsedFileDocument<T>,
+  expected?: T,
+): void {
+  const { after } = prepareVersionedFile(file, value, migrations, parse, expected);
+  writeFileAtomic(file, toStableJson(after));
 }
