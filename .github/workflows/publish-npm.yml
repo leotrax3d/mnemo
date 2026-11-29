@@ -63,9 +63,33 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  windows-global-install:
     if: needs.build.outputs.version != ''
     needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mnemo-npm-tarball
+          path: package
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          package-manager-cache: false
+      - name: Verify Windows global installation and startup
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: node scripts/smoke-release-windows.mjs "package/mnemo-app-$env:RELEASE_VERSION.tgz" "$env:RELEASE_VERSION"
+
+  publish:
+    if: needs.build.outputs.version != ''
+    needs: [build, windows-global-install]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
