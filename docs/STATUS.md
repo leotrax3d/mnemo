@@ -19,9 +19,12 @@ Update this file at the end of every work session.
 - Phase 21.4 and 23.4: isolated recoverable operation log is tested. Store integration and undo are pending.
 - Phase 14 and 21.8: the portable archive codec validates content and excludes source material by default. Import/export routes, UI and share links are pending.
 
+- Phase 7/8 follow-up: managed desktop HTTPS is the default. Explicit loopback HTTP is available for development and authenticated proxy backends. Windows package installation is verified on npm `0.1.5`. Live macOS trust and full Compose launch are still unverified.
+
 ## In progress
 
-- [codex] Phases 7/8, managed HTTPS desktop default and installer verification – branch codex/7-8-managed-https – since 2026-11-29
+- [codex] Phase 21.4 and 23.4, wire the durable operation log into the Store – branch codex/21-store-operations – since 2026-11-29
+- [codex] Phase 14 and 21.8, archive export and import preview routes – branch codex/14-archive-routes – since 2026-11-29
 
 ## MVP
 
@@ -42,7 +45,7 @@ work after the MVP.
 
 ## Next
 
-- Verify the first Windows-gated npm release and finish desktop default HTTPS.
+- Verify the published desktop HTTPS package. The native Tauri installer, tray and updater are still open under Phase 8.
 - Connect the portable archive codec to subject routes and the import conflict preview.
 - Define the shared edit operation path before wiring full editors, undo and AI change proposals.
 - Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
