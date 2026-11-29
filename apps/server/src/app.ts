@@ -2,6 +2,7 @@ import websocket from "@fastify/websocket";
 import { OBJECT_TYPES } from "@mnemo/core";
 import Fastify, { type FastifyInstance } from "fastify";
 import { installTokenCheck } from "./api-token.js";
+import { registerArchiveRoutes } from "./archive-routes.js";
 import { registerBackupRoutes } from "./backup-routes.js";
 import type { AppContext } from "./context.js";
 import { installErrorHandler, installLoopbackGuard } from "./http.js";
@@ -78,6 +79,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       registerSubjectRoutes(api, opts.ctx.store);
       registerPluginRoutes(api, opts.ctx);
       registerBackupRoutes(api, opts.ctx);
+      registerArchiveRoutes(api, opts.ctx);
       registerSetupRoutes(api, opts.ctx, {
         homeDir: path.join(opts.ctx.dataRoot, ".mnemo-home"),
         dataRootFromEnv: false,
