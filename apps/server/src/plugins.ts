@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   ConflictError,
   MNEMO_PLUGIN_API,
@@ -338,17 +339,57 @@ export class Plugins {
     return result;
   }
 
-  /** Preflight an archived object with the exact active plugin and no capabilities. */
-  async validateArchiveObject({ type, version, data }: MnemoArchivePluginObject): Promise<void> {
-    const entry = this.active(type);
+  archiveObject(workspace: string, name: string, id: string): MnemoArchivePluginObject {
+    const object = this.get(workspace, name, id);
+    return { ...object, version: this.active(name).status.manifest.version };
+  }
+
+  findArchiveObject(workspace: string, name: string, id: string): PluginObject | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT id, title, data FROM plugin_objects WHERE workspace_id = ? AND plugin = ? AND id = ? COLLATE NOCASE",
+      )
+      .get(workspace, name, id) as { id: string; title: string; data: string } | undefined;
+    return row && { ...row, type: name, data: JSON.parse(row.data) as unknown };
+  }
+
+  /** Writes a preflighted archive object inside the caller's import transaction. */
+  insertArchiveObject(
+    workspace: string,
+    { type, version, id, title, data }: MnemoArchivePluginObject,
+  ) {
+    this.#archivePlugin(type, version);
+    this.db
+      .prepare(
+        "INSERT INTO plugin_objects (workspace_id, plugin, id, title, data) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(workspace, type, id, title, JSON.stringify(data));
+  }
+
+  #archivePlugin(type: string, version: string): Installed {
+    const entry = this.#installed.get(type);
+    if (!entry || entry.status.status !== "active" || !entry.description)
+      throw new NotFoundError(
+        `Plugin ${type} version ${version} is unavailable. Install and enable it to use this archive.`,
+      );
     if (entry.status.manifest.version !== version)
       throw new ValidationError(`Plugin archive requires ${type} version ${version}`);
+    return entry;
+  }
+
+  /** Preflight an archived object with the exact active plugin and no capabilities. */
+  async validateArchiveObject({ type, version, data }: MnemoArchivePluginObject): Promise<void> {
+    const entry = this.#archivePlugin(type, version);
+    let validated: unknown;
     try {
-      await runPlugin(entry.source, "validateArchiveData", data, [], noBridge);
+      validated = await runPlugin(entry.source, "validateArchiveData", data, [], noBridge);
     } catch {
       throw new ValidationError(`Plugin ${type} rejected the archived object data`);
     }
-    this.active(type);
+    // Normal plugin saves persist the schema's output. Reject input that would be reshaped.
+    if (!isDeepStrictEqual(validated, { data }))
+      throw new ValidationError(`Plugin ${type} requires its stored object data format`);
+    this.#archivePlugin(type, version);
   }
 
   async runAction(name: string, input: unknown, recordAttempt: (outcome: unknown) => void) {

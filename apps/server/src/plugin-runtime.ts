@@ -143,10 +143,7 @@ const BOOTSTRAP = `(async (source, request, host) => {
       };
       return tool.run(validate(tool.input, input.args), api);
     },
-    validateArchiveData: () => {
-      validate(plugin.schema, input);
-      return true;
-    },
+    validateArchiveData: () => ({ data: validate(plugin.schema, input) }),
     render: () => plugin.renderer({
       ...input,
       createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) }),

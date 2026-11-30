@@ -132,7 +132,10 @@ export function archivePreview(
   };
 }
 
-function readImport(input: Buffer): { archive: DecodedMnemoArchive; header: ImportHeader } {
+export function readArchiveImportEnvelope<T extends z.ZodType<{ archiveDigest: string }>>(
+  input: Buffer,
+  schema: T,
+) {
   if (input.length < 4 || input.length > ARCHIVE_IMPORT_BODY_BYTES)
     throw new ValidationError("Archive import payload size is invalid");
   const headerLength = input.readUInt32BE(0);
@@ -147,12 +150,17 @@ function readImport(input: Buffer): { archive: DecodedMnemoArchive; header: Impo
   } catch {
     throw new ValidationError("Archive import header is not valid UTF-8 JSON");
   }
-  const header = parse(ImportHeader, raw);
+  const header = parse(schema, raw);
   const zip = input.subarray(offset);
   if (header.archiveDigest !== sha256(zip))
     throw new ConflictError(
       "The archive bytes changed. Preview the current archive before importing.",
     );
+  return { zip, header };
+}
+
+function readImport(input: Buffer): { archive: DecodedMnemoArchive; header: ImportHeader } {
+  const { zip, header } = readArchiveImportEnvelope(input, ImportHeader);
   return { archive: requireSupportedArchive(decodeMnemoArchive(zip)), header };
 }
 

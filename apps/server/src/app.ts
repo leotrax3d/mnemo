@@ -15,6 +15,7 @@ import {
 } from "./remote/auth.js";
 import { RemoteStore } from "./remote/settings.js";
 import { registerOperationRoutes } from "./operation-routes.js";
+import { registerPluginArchiveRoutes } from "./plugin-archive-routes.js";
 import { registerPluginRoutes } from "./plugin-routes.js";
 import { registerRoutes } from "./routes.js";
 import { registerSetupRoutes, type SetupOptions } from "./setup/routes.js";
@@ -86,6 +87,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       registerPluginRoutes(api, opts.ctx);
       registerBackupRoutes(api, opts.ctx);
       registerArchiveRoutes(api, opts.ctx);
+      registerPluginArchiveRoutes(api, opts.ctx);
       registerShareManagement(api, opts.ctx, shareLinks, runtime.active);
       registerOperationRoutes(api, opts.ctx.store);
       registerDailyMixRoutes(api, opts.ctx);

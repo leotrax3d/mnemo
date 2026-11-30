@@ -25,7 +25,7 @@ import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
 import { safeJoin } from "./storage/fs-utils.js";
 
-const ARCHIVE_TYPE = "application/vnd.mnemo+zip";
+export const ARCHIVE_TYPE = "application/vnd.mnemo+zip";
 const SubjectParams = z.object({ subjectId: IdSchema });
 const ObjectParams = SubjectParams.extend({ objectId: IdSchema.optional() });
 const ExplicitConsent = z.strictObject({ includeSourceMaterial: z.literal(true) });
@@ -146,7 +146,7 @@ function collectReferences(
   return { sourceTitles, sources, assets };
 }
 
-function sendArchive(reply: FastifyReply, archive: Uint8Array, title: string) {
+export function sendArchive(reply: FastifyReply, archive: Uint8Array, title: string) {
   const safe = Buffer.from(
     title
       .replace(/[\\/:*?"<>|\p{Cc}]+/gu, " ")
