@@ -235,6 +235,15 @@ export const en = {
     "Choose a .mnemo file to preview its objects and resolve conflicts before importing.",
   "archive.includeSources": "Include source files, extracted text, and referenced images",
   "archive.sourceRights": "Select only if you have the right to share this material.",
+  "archive.pluginExportBody":
+    "The archive contains this plugin object's data. Plugin files, permissions and review history stay in Mnemo.",
+  "archive.pluginConsent":
+    "I understand Mnemo can't inspect plugin data, and I have the right to share it.",
+  "archive.pluginImportBody":
+    "Choose a .mnemo file with one plugin object. The matching plugin version must be installed and active.",
+  "archive.pluginImportConsent":
+    "Import plugin data that Mnemo validates against the installed plugin's schema.",
+  "archive.pluginImport": "Import plugin object",
   "archive.download": "Download .mnemo",
   "archive.exporting": "Preparing archive…",
   "archive.importing": "Importing…",

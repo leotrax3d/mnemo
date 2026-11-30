@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { GRADES, type Grade, type PluginStatus, type PluginView } from "@mnemo/core";
-import { Puzzle } from "lucide-react";
+import { Archive, Puzzle, Upload } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,11 +10,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ArchiveExportDialog, ArchiveImportDialog } from "@/components/subjects/archive-dialogs";
+import { t } from "@/i18n";
 import { ApiError, api, queryClient } from "@/lib/api";
+import { pluginObjectArchivePath } from "@/lib/archive";
 
 const statusKey = ["plugins"] as const;
 const permissionLabels = {
-  filesystem: "Read text files inside this plugin’s folder",
+  filesystem: "Read text files inside this pluginâ€™s folder",
   network: "Make HTTPS requests from the Mnemo server, including to private hosts",
 } as const;
 
@@ -39,7 +42,7 @@ export function PluginsSettings() {
   return (
     <section className="space-y-3">
       <h2 className="font-semibold">Installed plugins</h2>
-      {installed.isPending && <p>Loading plugins…</p>}
+      {installed.isPending && <p>Loading pluginsâ€¦</p>}
       {(installed.error ?? decision.error) && (
         <p role="alert">{(installed.error ?? decision.error)?.message}</p>
       )}
@@ -142,8 +145,24 @@ function PluginLibrary({
     enabled: Boolean(plugin),
   });
   const object = objects.data?.find((item) => item.id === objectId);
+  const [importing, setImporting] = React.useState(false);
   return (
     <div className="min-w-0 space-y-3">
+      <Button variant="outline" size="sm" onClick={() => setImporting(true)}>
+        <Upload />
+        {t("archive.pluginImport")}
+      </Button>
+      {importing && (
+        <ArchiveImportDialog
+          subjectId={workspace}
+          title={plugin?.name ?? ""}
+          close={() => setImporting(false)}
+          plugin={{
+            onImported: () =>
+              queryClient.invalidateQueries({ queryKey: [...statusKey, workspace] }),
+          }}
+        />
+      )}
       <label className="flex items-center gap-2 text-sm">
         Plugin
         <select
@@ -160,9 +179,9 @@ function PluginLibrary({
         </select>
       </label>
       {objects.error && <p role="alert">{objects.error.message}</p>}
-      {objects.isPending && <p>Loading objects…</p>}
+      {objects.isPending && <p>Loading objectsâ€¦</p>}
       {objects.data?.length === 0 && (
-        <p>No objects yet. Ask your agent to create one using this plugin’s MCP tools.</p>
+        <p>No objects yet. Ask your agent to create one using this pluginâ€™s MCP tools.</p>
       )}
       <div className="flex flex-wrap gap-2">
         {objects.data?.map((item) => (
@@ -180,6 +199,7 @@ function PluginLibrary({
         <PluginObjectPane
           key={path + object.id + plugin.fingerprint}
           path={`${path}/${object.id}`}
+          archivePath={pluginObjectArchivePath(workspace, plugin.name, object.id)}
           plugin={plugin.name}
           fingerprint={plugin.fingerprint}
         />
@@ -202,10 +222,12 @@ type Renderer = React.ComponentType<{
 
 function PluginObjectPane({
   path,
+  archivePath,
   plugin,
   fingerprint,
 }: {
   path: string;
+  archivePath: string;
   plugin: string;
   fingerprint: string;
 }) {
@@ -235,6 +257,7 @@ function PluginObjectPane({
       count < 1 && error instanceof ApiError && (error.status === 0 || error.status >= 500),
   });
   const [reviewing, setReviewing] = React.useState(false);
+  const [exporting, setExporting] = React.useState(false);
   const Renderer = module.data;
   const current =
     action.data && action.submittedAt >= initial.dataUpdatedAt ? action.data : initial.data;
@@ -243,7 +266,7 @@ function PluginObjectPane({
       {(module.error ?? initial.error ?? action.error) && (
         <p role="alert">{(module.error ?? initial.error ?? action.error)?.message}</p>
       )}
-      {(module.isPending || initial.isPending) && <p>Loading renderer…</p>}
+      {(module.isPending || initial.isPending) && <p>Loading rendererâ€¦</p>}
       {Renderer && current && (
         <>
           <h2 className="text-lg font-semibold">{current.title}</h2>
@@ -253,6 +276,18 @@ function PluginObjectPane({
                 Download {format}
               </a>
             ))}
+            <Button variant="outline" size="sm" onClick={() => setExporting(true)}>
+              <Archive />
+              {t("archive.format")}
+            </Button>
+            {exporting && (
+              <ArchiveExportDialog
+                path={archivePath}
+                title={current.title}
+                close={() => setExporting(false)}
+                plugin
+              />
+            )}
             {current.review && (
               <Button variant="outline" size="sm" onClick={() => setReviewing(!reviewing)}>
                 {reviewing ? "Close review" : "Review due items"}
@@ -295,7 +330,7 @@ function PluginReview({ path }: { path: string }) {
       await queryClient.invalidateQueries({ queryKey: key });
     },
   });
-  if (due.isPending) return <p>Loading review items…</p>;
+  if (due.isPending) return <p>Loading review itemsâ€¦</p>;
   if (due.error) return <p role="alert">{due.error.message}</p>;
   if (!item) return <p>No items due.</p>;
   return (

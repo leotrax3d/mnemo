@@ -42,6 +42,8 @@ Update this file at the end of every work session.
 - Phase 21.5: Object History reviews trusted agent item-removal proposals by selector and count,
   with revision checks and explicit confirmation before acceptance or rejection.
 
+- Phase 14: Plugin objects have consent-gated web export and import (preview, Duplicate/Skip, no Replace). Missing or incompatible plugins show the server's preflight error.
+
 ## Handoff
 
 - Beta checkpoint on `codex/beta-handoff`. See [HANDOFF.md](HANDOFF.md) for verified
@@ -50,7 +52,7 @@ Update this file at the end of every work session.
 
 ## In progress
 
-No active claim. The next agent can claim a slice from the handoff.
+- [claude] Phase 14 plugin archive web controls, branch `claude/14-plugin-archive-ui` (2026-11-30): export and import are done. Mixed archives and plugin share links are still open.
 
 ## MVP
 

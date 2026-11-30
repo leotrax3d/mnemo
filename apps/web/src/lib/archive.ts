@@ -133,6 +133,70 @@ export async function importArchive(
   return (await response.json()) as ArchiveResult;
 }
 
+/** Plugin data is opaque to Mnemo, so every plugin archive request carries explicit consent. */
+export function pluginObjectArchivePath(subjectId: string, plugin: string, id: string): string {
+  return `/subjects/${encodeURIComponent(subjectId)}/plugins/${encodeURIComponent(plugin)}/objects/${encodeURIComponent(id)}/archive.mnemo`;
+}
+
+interface PluginPreviewResponse {
+  archiveDigest: string;
+  objects: (Omit<ArchivePreviewRow, "type" | "existing"> & {
+    type: string;
+    version: string;
+    existing?: { id: string; title: string; type: string };
+  })[];
+}
+
+/** Maps the single-object plugin preview onto the shared preview shape. */
+export function normalizePluginPreview(response: PluginPreviewResponse): ArchivePreview {
+  const rows = response.objects.map(({ existing, version: _version, ...row }) => ({
+    ...row,
+    type: row.type as ObjectType,
+    ...(existing ? { existing: { ...existing, type: existing.type as ObjectType } } : {}),
+  }));
+  return {
+    archiveDigest: response.archiveDigest,
+    canApply: true,
+    manifest: {
+      title: rows[0]?.title ?? "",
+      sourceMaterialIncluded: true,
+      omittedAssets: [],
+      citations: [],
+    },
+    objects: rows,
+  };
+}
+
+const pluginImportPath = (subject: string) =>
+  `/subjects/${encodeURIComponent(subject)}/plugin-archive`;
+
+export async function previewPluginArchive(subject: string, file: File): Promise<ArchivePreview> {
+  if (!file.size || file.size > MAX_ARCHIVE_BYTES) throw new Error(t("archive.fileSize"));
+  const response = await request(
+    `${pluginImportPath(subject)}/preview?includeSourceMaterial=true`,
+    "POST",
+    file,
+    ARCHIVE_TYPE,
+  );
+  return normalizePluginPreview((await response.json()) as PluginPreviewResponse);
+}
+
+export async function importPluginArchive(
+  subject: string,
+  file: File,
+  preview: ArchivePreview,
+  actions: ReadonlyMap<string, ArchiveAction>,
+): Promise<ArchiveResult> {
+  const envelope = archiveImportEnvelope(file, preview, actions, true);
+  const response = await request(
+    `${pluginImportPath(subject)}/import`,
+    "POST",
+    envelope,
+    IMPORT_TYPE,
+  );
+  return (await response.json()) as ArchiveResult;
+}
+
 export async function downloadArchive(
   target: string,
   title: string,

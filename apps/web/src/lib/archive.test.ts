@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   archiveImportEnvelope,
   canReplaceArchiveRow,
+  normalizePluginPreview,
   objectArchivePath,
+  pluginObjectArchivePath,
   type ArchivePreview,
 } from "./archive";
 
@@ -71,5 +73,46 @@ describe("archive client", () => {
     expect(
       objectArchivePath("https://elsewhere.test/api/workspaces/s1/objects/d1/export"),
     ).toBeUndefined();
+  });
+});
+
+describe("plugin archives", () => {
+  it("builds an encoded plugin object archive path", () => {
+    expect(pluginObjectArchivePath("s1", "time line", "0b1c")).toBe(
+      "/subjects/s1/plugins/time%20line/objects/0b1c/archive.mnemo",
+    );
+  });
+
+  it("normalizes a plugin preview and keeps consent in the import header", async () => {
+    const normalized = normalizePluginPreview({
+      archiveDigest: "c".repeat(64),
+      objects: [
+        {
+          id: "p1",
+          title: "Dates",
+          type: "timeline",
+          version: "1.0.0",
+          status: "conflict",
+          revision: "d".repeat(64),
+          existing: { id: "p1", title: "Old dates", type: "timeline" },
+        },
+      ],
+    });
+    expect(normalized.manifest.title).toBe("Dates");
+    expect(normalized.objects[0]).not.toHaveProperty("version");
+    const envelope = archiveImportEnvelope(
+      new Blob(["zip"]),
+      normalized,
+      new Map([["p1", "duplicate"]]),
+      true,
+    );
+    const bytes = new Uint8Array(await envelope.arrayBuffer());
+    const length = new DataView(bytes.buffer).getUint32(0, false);
+    const header = JSON.parse(new TextDecoder().decode(bytes.slice(4, 4 + length))) as unknown;
+    expect(header).toEqual({
+      archiveDigest: "c".repeat(64),
+      choices: [{ id: "p1", revision: "d".repeat(64), action: "duplicate" }],
+      includeSourceMaterial: true,
+    });
   });
 });
