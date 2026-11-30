@@ -5,6 +5,7 @@
  */
 import { placeholders, rangeSize } from "./math.js";
 import { overlap } from "./occlusion.js";
+import type { PaletteHue } from "./palette.js";
 import { walkMindmap, type LearningObject } from "./schemas.js";
 
 export type LintSeverity = "error" | "warn" | "info";
@@ -26,6 +27,7 @@ export const LINT_RULES = [
   "mindmap-width",
   "mindmap-empty",
   "mindmap-label",
+  "mindmap-hues",
   "missing-source",
   "vocab-example",
   "empty-section",
@@ -56,6 +58,7 @@ export const LINT_LIMITS = {
   mindmapDepth: 3,
   mindmapChildren: 7,
   mindmapLabelWords: 6,
+  mindmapHues: 5,
   similarity: 0.9,
 } as const;
 
@@ -203,6 +206,8 @@ function lintVocab(obj: Extract<LearningObject, { type: "vocab" }>, push: Push):
 }
 
 function lintMindmap(obj: Extract<LearningObject, { type: "mindmap" }>, push: Push): void {
+  const hues = new Set<PaletteHue>();
+  if (obj.color !== undefined) hues.add(obj.color);
   if (obj.root.children.length === 0) {
     push({
       path: "root",
@@ -212,6 +217,7 @@ function lintMindmap(obj: Extract<LearningObject, { type: "mindmap" }>, push: Pu
     });
   }
   walkMindmap(obj.root, (node, depth) => {
+    if (node.color !== undefined) hues.add(node.color);
     const path = `node[${node.id}]`;
     if (depth === LINT_LIMITS.mindmapDepth + 1) {
       push({
@@ -238,6 +244,13 @@ function lintMindmap(obj: Extract<LearningObject, { type: "mindmap" }>, push: Pu
     // Same label under different parents is fine ("Examples"); among siblings it's a duplicate.
     duplicates(node.children, "node", (n) => n.label, push);
   });
+  if (hues.size > LINT_LIMITS.mindmapHues) {
+    push({
+      path: "root",
+      rule: "mindmap-hues",
+      message: `${hues.size} explicit hues (max ${LINT_LIMITS.mindmapHues}); reuse hues for related nodes`,
+    });
+  }
 }
 
 function lintQuiz(obj: Extract<LearningObject, { type: "quiz" }>, push: Push): void {

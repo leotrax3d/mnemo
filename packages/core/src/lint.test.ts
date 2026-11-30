@@ -167,6 +167,38 @@ describe("lintObject", () => {
     expect(rules(wordy)).toEqual(["mindmap-label"]);
   });
 
+  it("warns once when a mind map explicitly uses more than five distinct hues", () => {
+    const map = {
+      type: "mindmap",
+      root: {
+        id: "r",
+        label: "Topic",
+        color: "red",
+        children: [
+          { id: "a", label: "First", color: "orange" },
+          { id: "b", label: "Second", color: "amber" },
+          { id: "c", label: "Third", color: "lime" },
+          { id: "d", label: "Fourth", color: "red" },
+          { id: "e", label: "Fifth" },
+          { id: "f", label: "Sixth", children: [{ id: "g", label: "Detail", color: "green" }] },
+        ],
+      },
+    };
+    expect(rules(obj(map))).toEqual([]);
+    expect(lintObject(obj({ ...map, color: "blue" }))).toEqual({
+      score: 94,
+      total: 1,
+      findings: [
+        {
+          path: "root",
+          rule: "mindmap-hues",
+          severity: "warn",
+          message: "6 explicit hues (max 5); reuse hues for related nodes",
+        },
+      ],
+    });
+  });
+
   it("flags quiz leaks and duplicate options", () => {
     const quiz = obj({
       type: "quiz",
