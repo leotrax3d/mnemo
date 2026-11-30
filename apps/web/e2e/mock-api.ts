@@ -233,6 +233,8 @@ export async function mockApi(
     firstRun?: boolean;
     /** deck1's first card is often confused with another card. */
     confusions?: boolean;
+    /** Learning-mode attempt summaries in the stats overview. */
+    pluginAttempts?: { plugin: string; attempts: number; correct: number; total: number }[];
   } = {},
 ): Promise<MockApi> {
   let authenticated = !opts.remoteLogin;
@@ -562,6 +564,7 @@ export async function mockApi(
         ...overview(reviews.length, deck.cards.length),
         plans: plan ? [plan] : [],
         exams: examResults,
+        ...(opts.pluginAttempts ? { pluginAttempts: opts.pluginAttempts } : {}),
       });
     if (path === "/workspaces/ws1/confusions" && method === "GET") return json(confusionPairs);
     if (path === "/workspaces/ws1/confusions" && method === "POST") {

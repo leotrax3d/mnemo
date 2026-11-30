@@ -60,10 +60,13 @@ Update this file at the end of every work session.
   store and require explicit consent. Playwright covers plugin archive export/import, conflicts,
   missing/incompatible plugins and plugin share links.
 
+- Phase 20 (`claude/20-plugin-stats`, 2026-11-30): learning-mode plugins in shared stats, weak spots and the daily mix. Stats (per subject and overview, last 30 days) report plugin attempts; the Stats page shows a "Learning modes" card. `GET .../weak` merges plugin items with at least 2 incorrect attempt outcomes in 30 days or review lapses (same score as core). The daily mix schedules already-reviewed, due plugin review items as review steps (mode = plugin name), ordered with core reviews by due date; the web runner plays plugin steps first through the plugin review route, then the core runner. Sentence builder gained a review adapter (one `sentence` item). Server tests in `learning-modes.test.ts`, Playwright desktop + phone in `stats-review.spec.ts`. Plugin weak items are not yet passed as daily-mix practice.
+
 - Phase 21.5: Agent `update_items` on items the user changed last, or on more items than the threshold, queues a revision-bound proposal with a field-level before/after diff. Accept applies the exact patches through the journal. Follow-up on `claude/21-proposals-next`: `update_mindmap_node` on user-authored nodes and agent `add_items` above the threshold also queue proposals (diff shows old/new parent label for node moves). The user can accept a subset of an update or addition proposal (checkboxes in Object History). Decisions reach the agent once, as `userChanges` lines in a `[Mnemo context]` block on the next turn in that subject. Two eval cases cover pending results (`edit-pending-user-items`, `mindmap-pending-user-node`).
 
 ## Contract changes
 
+- 2026-11-30 [claude] (`claude/20-plugin-stats`, additive): core `WeakItem.plugin?` (plugin name; `objectId` = plugin object UUID, `direction` = "fwd"), new `PluginAttemptSummary`, `WorkspaceStats.pluginAttempts?` and `StatsOverview.pluginAttempts?`, new `DailyMixRouteStep` / `DailyMixResponse` (step `direction?` for core, `plugin?` for plugin steps; plugin step id `plugin:<name>:<objectId>:<itemId>`). `GET /workspaces/:wsId/stats`, `/stats/overview`, `/workspaces/:wsId/weak` and `/subjects/:id/daily-mix` return them. MCP `get_weak_items` adds `plugin` when set.
 - 2026-11-30 [claude]: DB migration 10 adds `kind` and `payload` to `item_removal_proposals`. `PATCH .../items` from a trusted agent turn may return 202 `PendingItemProposal`. Proposal listings include `kind` and, for updates, `diff: ItemChangeDiff[]`. Core exports `itemsById`.
 - 2026-11-30 [claude] (`claude/21-proposals-next`): DB migration 11 rebuilds `item_removal_proposals` (kinds `add-items`, `mindmap-node`; columns `decided_at`, `accepted_ids`, `delivered`). New route `POST .../objects/:id/mindmap-node` (`MindmapNodeEditBody`), which `update_mindmap_node` now uses instead of PUT. `POST .../items` from a trusted agent turn may return 202. Proposal review body accepts optional `itemIds` (update/add only, 400 otherwise). `AppContext.proposals` is shared; `AgentServiceOptions.userChanges` feeds the context block. Core exports `editMindmapNode`, `mindmapParentLabel`, `MindmapNodeEdit`. Eval cases accept `setupAuthor` (default `agent`: seeded objects count as agent-written).
 
@@ -101,14 +104,7 @@ work after the MVP.
 - Extend agent proposals to other qualifying writes and show a verifiable diff.
 - Phase 21.6 tuning: cache object quality per revision, incremental indexing, then pagination/virtualization per PERFORMANCE.md; make the `large` bench profile finish.
 - Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
-- Learning modes in shared stats, weak spots and daily mix: no clean seam exists yet. Proposed
-  contract: (1) `GET /workspaces/:wsId/stats` gains `pluginAttempts: { plugin, attempts,
-  correct, total }[]` over the requested days, from `plugin_attempts`; (2) `WeakItem` gains an
-  optional `plugin` field, and `reviews.weak` merges items with repeated incorrect attempt outcomes
-  (last 30 days) and `plugin_reviews` lapses; (3) the daily mix adds due `plugin_reviews` items as
-  steps with `mode: <plugin name>` and passes plugin weak items as `weak`. This changes
-  `@mnemo/core` API types, so land it on its own branch first. Also filter plugin skills from
-  generated agent files when the plugin is not installed (`Skill.plugin` is available for that).
+- Learning modes: pass plugin weak items into the daily mix as practice steps (needs a plugin practice runner in the web app); filter plugin skills from generated agent files when the plugin is not installed (`Skill.plugin` is available for that).
 
 ## Roadmap overview
 - 0–7: v0.1 (scaffold → release), 2b: agent guidance

@@ -1,5 +1,5 @@
 import type { StatsOverview } from "@mnemo/core";
-import { ChartColumn, CircleAlert, Flame } from "lucide-react";
+import { ChartColumn, CircleAlert, Flame, Puzzle } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -7,7 +7,7 @@ import { ExamsSection, PlansSection } from "@/components/study/stats-sections";
 import { useOverview } from "@/hooks/use-review-scope";
 import { t } from "@/i18n";
 import { WorkspaceTile } from "@/components/workspace-tile";
-import { dayLabel, heatColumns, heatLevel, weekdayShort } from "@/lib/stats";
+import { dayLabel, heatColumns, heatLevel, pluginLabel, weekdayShort } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -82,6 +82,7 @@ export function StatsPage({ className }: { className?: string }) {
       <Forecast days={data.forecast} />
       <PlansSection plans={data.plans ?? []} workspaceIds={data.workspaces.map((w) => w.id)} />
       <ExamsSection exams={data.exams ?? []} />
+      <PluginAttempts list={data.pluginAttempts ?? []} />
       <Workspaces list={data.workspaces} />
       <div className="sticky bottom-0 bg-gradient-to-t from-background from-60% to-transparent pt-4 pb-1">
         <Button
@@ -203,6 +204,32 @@ function Forecast({ days }: { days: StatsOverview["forecast"] }) {
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** Graded learning-mode attempts in the last 30 days; hidden until a mode was used. */
+function PluginAttempts({ list }: { list: NonNullable<StatsOverview["pluginAttempts"]> }) {
+  if (!list.length) return null;
+  return (
+    <section className={CARD} aria-labelledby="plugin-attempts-title" data-testid="plugin-attempts">
+      <h2 id="plugin-attempts-title" className="flex items-center gap-2 pb-3 text-sm font-semibold">
+        <Puzzle className="size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+        {t("stats.pluginAttempts")}
+      </h2>
+      <ul className="space-y-2">
+        {list.map((row) => (
+          <li key={row.plugin} className="flex min-h-9 items-center gap-3 text-sm">
+            <span className="min-w-0 flex-1 truncate capitalize">{pluginLabel(row.plugin)}</span>
+            <span className="text-[13px] text-muted-foreground tabular-nums">
+              {t("stats.pluginAttemptsRow", {
+                n: row.attempts,
+                pct: row.total ? Math.round((row.correct / row.total) * 100) : 0,
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

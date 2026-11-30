@@ -1,4 +1,5 @@
 import type {
+  DailyMixResponse,
   DueQueue,
   GlobalDueQueue,
   LearningObject,
@@ -34,19 +35,31 @@ export async function loadScopeQueue(scope: ReviewScope): Promise<QueueItem[]> {
   return q.items.map((i) => ({ ...i, workspaceId: scope }));
 }
 
+/** One daily-mix plan per session: plugin steps and the core runner share the same plan. */
+export const dailyMixQuery = (scope: string, durationSeconds: number) => ({
+  queryKey: ["daily-mix", scope, durationSeconds] as const,
+  queryFn: () =>
+    api<DailyMixResponse>("GET", `/subjects/${scope}/daily-mix?durationSeconds=${durationSeconds}`),
+  staleTime: Infinity,
+});
+
 async function loadDailyMix(scope: string, durationSeconds: number): Promise<QueueItem[]> {
-  const plan = await api<{ steps: Omit<QueueItem, "workspaceId" | "isNew">[] }>(
-    "GET",
-    `/subjects/${scope}/daily-mix?durationSeconds=${durationSeconds}`,
+  const plan = await queryClient.fetchQuery(dailyMixQuery(scope, durationSeconds));
+  // Plugin steps run through their plugin's review route before the core runner.
+  return plan.steps.flatMap((step) =>
+    step.kind !== "review" || step.plugin || !step.direction
+      ? []
+      : [
+          {
+            objectId: step.objectId,
+            itemId: step.itemId,
+            direction: step.direction,
+            due: step.due,
+            workspaceId: scope,
+            isNew: false,
+          },
+        ],
   );
-  return plan.steps.map(({ objectId, itemId, direction, due }) => ({
-    objectId,
-    itemId,
-    direction,
-    due,
-    workspaceId: scope,
-    isNew: false,
-  }));
 }
 
 /**

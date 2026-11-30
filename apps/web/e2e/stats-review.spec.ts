@@ -198,3 +198,104 @@ test("phone: daily mix follows the planned order and finishes after the chosen r
   await picker.getByRole("button", { name: "Start daily mix" }).click();
   await expect(stack).toContainText("No due reviews fit this time budget.");
 });
+
+for (const project of ["desktop", "phone"]) {
+  test(`${project}: learning-mode attempts in stats and plugin steps in the daily mix`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== project);
+    const api = await mockApi(page, {
+      deck: REVIEW_DECK,
+      pluginAttempts: [{ plugin: "@mnemo/sentence_builder", attempts: 4, correct: 3, total: 4 }],
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "mnemo-ui",
+        JSON.stringify({ state: { activeWorkspaceId: "ws1" }, version: 0 }),
+      );
+    });
+    const objectPath = "/api/workspaces/ws1/plugins/%40mnemo%2Fsentence_builder/objects/obj-1";
+    const graded: unknown[] = [];
+    let reviewError = true;
+    await page.route(`**${objectPath}/review`, async (route) => {
+      if (route.request().method() === "POST") {
+        graded.push(route.request().postDataJSON());
+        await route.fulfill({ json: {} });
+        return;
+      }
+      if (reviewError) {
+        reviewError = false;
+        await route.fulfill({ status: 503, json: { error: "Plugin unavailable" } });
+        return;
+      }
+      await route.fulfill({
+        json: [
+          {
+            id: "sentence",
+            prompt: "Build a sentence from: dog / the / sees",
+            answer: "The dog sees.",
+          },
+        ],
+      });
+    });
+    await page.route("**/api/subjects/ws1/daily-mix?*", (route) =>
+      route.fulfill({
+        json: {
+          steps: [
+            {
+              kind: "review",
+              id: "plugin:@mnemo/sentence_builder:obj-1:sentence",
+              mode: "@mnemo/sentence_builder",
+              plugin: "@mnemo/sentence_builder",
+              objectId: "obj-1",
+              itemId: "sentence",
+              due: "2026-11-27T08:00:00Z",
+              expectedSeconds: 20,
+            },
+            {
+              kind: "review",
+              id: "deck1:c1:fwd",
+              mode: "deck",
+              objectId: "deck1",
+              itemId: "c1",
+              direction: "fwd",
+              due: "2026-11-27T09:00:00Z",
+              expectedSeconds: 20,
+            },
+          ],
+          expectedSeconds: 40,
+          remainingSeconds: 860,
+          unscheduledReviewIds: [],
+          weakGaps: [],
+        },
+      }),
+    );
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "Stats", exact: true }).first().click();
+    const attempts = page.getByTestId("plugin-attempts");
+    await expect(attempts).toContainText("sentence builder");
+    await expect(attempts).toContainText("4 attempts · 75% correct");
+    if (project === "phone") await noHorizontalOverflow(page);
+
+    await page.getByRole("button", { name: "Review", exact: true }).first().click();
+    await page
+      .getByTestId("review-picker")
+      .getByRole("button", { name: "Start daily mix" })
+      .click();
+    const steps = page.getByTestId("plugin-mix-steps");
+    await expect(steps).toContainText("Learning mode · 1 of 1");
+    await expect(steps).toContainText("Plugin unavailable");
+    await steps.getByRole("button", { name: "Try again" }).click();
+    await expect(steps).toContainText("Build a sentence from: dog / the / sees");
+    if (project === "phone") await noHorizontalOverflow(page);
+    await steps.getByRole("button", { name: "Show answer" }).click();
+    await expect(steps.getByTestId("plugin-answer")).toHaveText("The dog sees.");
+    await steps.getByRole("button", { name: "Good", exact: true }).click();
+    await expect.poll(() => graded).toEqual([{ itemId: "sentence", grade: "good" }]);
+
+    // Core steps follow in the regular runner.
+    await expect(page.getByText("Which pigment absorbs light?").first()).toBeVisible();
+    expect(api.reviews).toEqual([]);
+  });
+}

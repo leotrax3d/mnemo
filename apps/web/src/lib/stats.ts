@@ -40,3 +40,8 @@ export function dayLabel(day: string, locale = "en"): string {
     new Date(Date.UTC(y, m - 1, d)),
   );
 }
+
+/** Readable learning-mode name: "@mnemo/sentence_builder" becomes "sentence builder". */
+export function pluginLabel(name: string): string {
+  return (name.split("/").at(-1) ?? name).replace(/[_-]+/g, " ");
+}
