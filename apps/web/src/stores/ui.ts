@@ -6,7 +6,10 @@ export type MobileTab = "chat" | "library" | "review" | "stats";
 /** Desktop/tablet right panel: open objects, a review session, or stats. */
 export type MainView = "canvas" | "review" | "stats";
 /** A running mixed review: all workspaces (null) or one workspace id. */
-export type ReviewRun = { scope: string | null } | null;
+export type ReviewRun =
+  | { scope: string | null; durationSeconds?: never }
+  | { scope: string; durationSeconds: number }
+  | null;
 
 export interface CanvasTabs {
   ids: string[];

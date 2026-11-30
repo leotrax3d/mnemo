@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toUnits, type ReviewSource } from "@/components/renderers/review/review-source";
 import { useChatTarget } from "@/hooks/use-chat-target";
+import { t } from "@/i18n";
 import { api, qk, queryClient } from "@/lib/api";
 import { streamTutor } from "@/lib/tutor";
 
@@ -33,20 +34,38 @@ export async function loadScopeQueue(scope: ReviewScope): Promise<QueueItem[]> {
   return q.items.map((i) => ({ ...i, workspaceId: scope }));
 }
 
+async function loadDailyMix(scope: string, durationSeconds: number): Promise<QueueItem[]> {
+  const plan = await api<{ steps: Omit<QueueItem, "workspaceId" | "isNew">[] }>(
+    "GET",
+    `/subjects/${scope}/daily-mix?durationSeconds=${durationSeconds}`,
+  );
+  return plan.steps.map(({ objectId, itemId, direction, due }) => ({
+    objectId,
+    itemId,
+    direction,
+    due,
+    workspaceId: scope,
+    isNew: false,
+  }));
+}
+
 /**
  * Review source over decks and vocab of one or all workspaces. Objects are fetched once per
  * session through the query cache; items whose object is gone are dropped.
  */
-export function useScopeSource(scope: ReviewScope): ReviewSource {
+export function useScopeSource(scope: ReviewScope, durationSeconds?: number): ReviewSource {
   const target = useChatTarget(undefined);
   const ready = Boolean(target?.status?.available);
   const provider = target?.provider;
   const model = target?.model ?? null;
+  const dailyMix = scope !== null && durationSeconds !== undefined;
 
   return useMemo<ReviewSource>(
     () => ({
       async load() {
-        const items = await loadScopeQueue(scope);
+        const items = dailyMix
+          ? await loadDailyMix(scope, durationSeconds)
+          : await loadScopeQueue(scope);
         const keys = [...new Set(items.map((i) => `${i.workspaceId}/${i.objectId}`))];
         const objects = new Map<string, LearningObject>();
         await Promise.all(
@@ -58,13 +77,17 @@ export function useScopeSource(scope: ReviewScope): ReviewSource {
                 queryFn: () => api<LearningObject>("GET", `/workspaces/${ws}/objects/${id}`),
               });
               objects.set(k, o);
-            } catch {
+            } catch (error) {
+              if (dailyMix) throw error;
               // deleted meanwhile: its items are skipped
             }
           }),
         );
-        return toUnits(items, (i) => objects.get(`${i.workspaceId ?? ""}/${i.objectId}`));
+        const units = toUnits(items, (i) => objects.get(`${i.workspaceId ?? ""}/${i.objectId}`));
+        if (dailyMix && units.length !== items.length) throw new Error(t("review.mixChanged"));
+        return units;
       },
+      ...(dailyMix ? { repeatMisses: false } : {}),
       async grade(unit, input) {
         const ws = unit.workspaceId ?? scope;
         if (!ws) throw new Error("workspace unknown");
@@ -92,6 +115,6 @@ export function useScopeSource(scope: ReviewScope): ReviewSource {
             )
         : null,
     }),
-    [scope, ready, provider, model],
+    [scope, durationSeconds, dailyMix, ready, provider, model],
   );
 }

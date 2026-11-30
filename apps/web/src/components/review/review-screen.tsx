@@ -1,10 +1,11 @@
-import type { WorkspaceColor } from "@mnemo/core";
+import { DEFAULT_DAILY_MIX_SECONDS, type WorkspaceColor } from "@mnemo/core";
 import { ConfusionSuggestions } from "@/components/study/learning-aids";
 import { CircleAlert, GalleryVerticalEnd, Layers } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { usePracticeWeakSpots } from "@/components/renderers/review/review-helpers";
 import { ReviewRunner } from "@/components/renderers/review/review-session";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgentSend } from "@/hooks/use-agent-send";
 import { useActiveWorkspace } from "@/hooks/use-data";
@@ -12,18 +13,20 @@ import { useOverview, useScopeSource } from "@/hooks/use-review-scope";
 import { t } from "@/i18n";
 import { WorkspaceTile } from "@/components/workspace-tile";
 import { cn } from "@/lib/utils";
-import { useUiStore } from "@/stores/ui";
+import { useUiStore, type ReviewRun } from "@/stores/ui";
 
 /** Review tab / view: pick all workspaces or one, then run a mixed deck + vocab session. */
 export function ReviewScreen({ className }: { className?: string }) {
   const run = useUiStore((s) => s.reviewRun);
   const start = useUiStore((s) => s.startReview);
-  if (run) return <MixedSession scope={run.scope} onClose={() => start(null)} />;
+  if (run) return <MixedSession run={run} onClose={() => start(null)} />;
   return <ReviewPicker className={className} />;
 }
 
-function MixedSession({ scope, onClose }: { scope: string | null; onClose: () => void }) {
-  const source = useScopeSource(scope);
+function MixedSession({ run, onClose }: { run: NonNullable<ReviewRun>; onClose: () => void }) {
+  const { scope, durationSeconds } = run;
+  const dailyMix = durationSeconds !== undefined;
+  const source = useScopeSource(scope, durationSeconds);
   const { data } = useOverview();
   const { workspace } = useActiveWorkspace();
   const { send, ready } = useAgentSend(scope ?? workspace?.id);
@@ -34,11 +37,11 @@ function MixedSession({ scope, onClose }: { scope: string | null; onClose: () =>
       : (data?.workspaces.find((w) => w.id === scope)?.name ?? t("review.title"));
   return (
     <ReviewRunner
-      title={title}
+      title={dailyMix ? t("review.dailyMix") : title}
       source={source}
       onClose={onClose}
       onPractice={onPractice}
-      emptyText={t("review.nothingDueAll")}
+      emptyText={t(dailyMix ? "review.mixEmpty" : "review.nothingDueAll")}
     />
   );
 }
@@ -47,6 +50,8 @@ function ReviewPicker({ className }: { className?: string | undefined }) {
   const { data, isLoading, error, refetch } = useOverview();
   const active = useUiStore((s) => s.activeWorkspaceId);
   const start = useUiStore((s) => s.startReview);
+  const mixSubject =
+    data?.workspaces.find((subject) => subject.id === active) ?? data?.workspaces[0];
 
   return (
     <div className={cn("mx-auto w-full max-w-xl space-y-5", className)} data-testid="review-picker">
@@ -75,6 +80,39 @@ function ReviewPicker({ className }: { className?: string | undefined }) {
         />
       ) : (
         <>
+          {mixSubject && (
+            <form
+              className="space-y-3 rounded-xl border bg-card p-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const minutes = Number(new FormData(event.currentTarget).get("minutes"));
+                start({ scope: mixSubject.id, durationSeconds: minutes * 60 });
+              }}
+            >
+              <div>
+                <h2 className="font-semibold">{t("review.dailyMix")}</h2>
+                <p className="text-sm text-muted-foreground">{mixSubject.name}</p>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="min-w-36 flex-1 space-y-1 text-sm font-medium">
+                  <span>{t("review.mixMinutes")}</span>
+                  <Input
+                    className="h-11"
+                    name="minutes"
+                    type="number"
+                    min={1}
+                    max={60}
+                    step={1}
+                    required
+                    defaultValue={DEFAULT_DAILY_MIX_SECONDS / 60}
+                  />
+                </label>
+                <Button type="submit" className="h-11 shrink-0">
+                  {t("review.mixStart")}
+                </Button>
+              </div>
+            </form>
+          )}
           <ScopeButton
             label={t("review.allWorkspaces")}
             due={data.today.due}

@@ -22,6 +22,8 @@ export type UnitTutor = (
 export interface ReviewSource {
   load(): Promise<QueueUnit[]>;
   grade(unit: QueueUnit, input: { grade: Grade; durationMs: number }): Promise<void>;
+  /** A fixed plan keeps exactly the units selected for its time budget. */
+  repeatMisses?: false;
   /** Null when no provider can answer. */
   tutor: UnitTutor | null;
 }

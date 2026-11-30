@@ -89,7 +89,7 @@ export function useReviewQueue(source: ReviewSource): ReviewQueue {
       setTimeMs((ms) => ms + durationMs);
       setLastMissed(g === "again" ? current : null);
       const base = `${current.objectId}:${current.itemId}:${current.direction}`;
-      if (g === "again" && !requeued.current.has(base)) {
+      if (g === "again" && src.current.repeatMisses !== false && !requeued.current.has(base)) {
         requeued.current.add(base);
         setUnits([...units, { ...current, key: `${base}:1` }]);
       }

@@ -135,3 +135,58 @@ test("phone: Stats tab, swipe review with tutor, Review tab picker", async ({ pa
     page.getByTestId("stats-page").locator("div", { hasText: /^Reviewed3$/ }),
   ).toBeVisible();
 });
+
+test("phone: daily mix follows the planned order and finishes after the chosen reviews", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone");
+  const api = await start(page);
+  let queue: "error" | "ready" | "empty" = "error";
+  await page.route("**/api/subjects/ws1/daily-mix?*", async (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("durationSeconds")).toBe("120");
+    if (queue === "error") {
+      await route.fulfill({ status: 503, json: { error: "Queue unavailable" } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        steps: (queue === "ready" ? ["c2", "c1"] : []).map((itemId) => ({
+          kind: "review",
+          objectId: "deck1",
+          itemId,
+          direction: "fwd",
+          due: "2026-11-27T09:00:00Z",
+        })),
+      },
+    });
+  });
+
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  const picker = page.getByTestId("review-picker");
+  await expect(picker.getByRole("heading", { name: "Daily mix" })).toBeVisible();
+  await noHorizontalOverflow(page);
+  const budget = picker.getByRole("spinbutton", { name: "Time budget (minutes)" });
+  await expect(budget).toHaveValue("15");
+  await budget.fill("2");
+  await picker.getByRole("button", { name: "Start daily mix" }).click();
+
+  const stack = page.getByRole("dialog", { name: "Review" });
+  await expect(stack).toContainText("Queue unavailable");
+  queue = "ready";
+  await stack.getByRole("button", { name: "Try again" }).click();
+  const card = stack.getByTestId("swipe-card");
+  await expect(card).toContainText("Where do the light reactions run?");
+  await stack.getByRole("button", { name: "Again", exact: true }).click();
+  await expect(card).toContainText("Which pigment absorbs light?");
+  await stack.getByRole("button", { name: "Got it" }).click();
+  const summary = stack.getByTestId("review-done");
+  await expect(summary).toContainText("2 reviewed · 1 again");
+  await expect.poll(() => api.reviews.map(({ itemId }) => itemId)).toEqual(["c2", "c1"]);
+
+  queue = "empty";
+  await summary.getByRole("button", { name: "Back" }).click();
+  await budget.fill("2");
+  await picker.getByRole("button", { name: "Start daily mix" }).click();
+  await expect(stack).toContainText("No due reviews fit this time budget.");
+});
