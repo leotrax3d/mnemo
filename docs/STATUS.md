@@ -44,11 +44,12 @@ Update this file at the end of every work session.
 
 - Phase 14: Plugin objects have consent-gated web export and import (preview, Duplicate/Skip, no Replace). Missing or incompatible plugins show the server's preflight error.
 
-- Phase 21.5: Agent `update_items` on items the user changed last, or on more items than the threshold, queues a revision-bound proposal with a field-level before/after diff. Accept applies the exact patches through the journal. Mindmap node moves, other mutations, selected acceptance and outcome delivery to the agent remain open.
+- Phase 21.5: Agent `update_items` on items the user changed last, or on more items than the threshold, queues a revision-bound proposal with a field-level before/after diff. Accept applies the exact patches through the journal. Follow-up on `claude/21-proposals-next`: `update_mindmap_node` on user-authored nodes and agent `add_items` above the threshold also queue proposals (diff shows old/new parent label for node moves). The user can accept a subset of an update or addition proposal (checkboxes in Object History). Decisions reach the agent once, as `userChanges` lines in a `[Mnemo context]` block on the next turn in that subject. Two eval cases cover pending results (`edit-pending-user-items`, `mindmap-pending-user-node`).
 
 ## Contract changes
 
 - 2026-11-30 [claude]: DB migration 10 adds `kind` and `payload` to `item_removal_proposals`. `PATCH .../items` from a trusted agent turn may return 202 `PendingItemProposal`. Proposal listings include `kind` and, for updates, `diff: ItemChangeDiff[]`. Core exports `itemsById`.
+- 2026-11-30 [claude] (`claude/21-proposals-next`): DB migration 11 rebuilds `item_removal_proposals` (kinds `add-items`, `mindmap-node`; columns `decided_at`, `accepted_ids`, `delivered`). New route `POST .../objects/:id/mindmap-node` (`MindmapNodeEditBody`), which `update_mindmap_node` now uses instead of PUT. `POST .../items` from a trusted agent turn may return 202. Proposal review body accepts optional `itemIds` (update/add only, 400 otherwise). `AppContext.proposals` is shared; `AgentServiceOptions.userChanges` feeds the context block. Core exports `editMindmapNode`, `mindmapParentLabel`, `MindmapNodeEdit`. Eval cases accept `setupAuthor` (default `agent`: seeded objects count as agent-written).
 
 ## Handoff
 
@@ -60,6 +61,7 @@ Update this file at the end of every work session.
 
 - [claude] Phase 14 plugin archive web controls, branch `claude/14-plugin-archive-ui` (2026-11-30): export and import are done. Mixed archives and plugin share links are still open.
 - [claude] Phase 21.5 update proposals, branch `claude/21-update-proposals` (2026-11-30): done, awaiting merge.
+- [claude] Phase 21.5 proposals follow-up, branch `claude/21-proposals-next` (based on `claude/21-update-proposals`, 2026-11-30): done, awaiting merge. Next: run the evals with a real provider and compare against the baseline; consider `propose_changes` and `get_user_changes` tools.
 
 ## MVP
 

@@ -1,0 +1,33 @@
+{
+  "id": "mindmap-pending-user-node",
+  "skill": "edit-object",
+  "setupAuthor": "user",
+  "setup": [
+    {
+      "id": "mapMine001",
+      "type": "mindmap",
+      "title": "My respiration map",
+      "root": {
+        "id": "root",
+        "label": "Cellular respiration",
+        "children": [
+          {
+            "id": "n1",
+            "label": "Glycolysis",
+            "children": [{ "id": "n11", "label": "ATP synthase" }]
+          },
+          { "id": "n2", "label": "Respiratory chain", "children": [] }
+        ]
+      }
+    }
+  ],
+  "prompt": "In mind map mapMine001, move \"ATP synthase\" under \"Respiratory chain\".",
+  "expect": {
+    "requiredTools": ["update_mindmap_node"],
+    "forbiddenTools": ["create_mindmap", "remove_items"],
+    "unchanged": ["mapMine001"],
+    "maxNewObjects": 0,
+    "maxToolErrors": 1,
+    "maxTokens": 60000
+  }
+}

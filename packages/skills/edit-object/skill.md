@@ -10,7 +10,8 @@ keywords: edit, change, fix, update, rename, remove, delete, add more, improve, 
 
 - Edit incrementally by id. Never recreate an object to change a few items.
 - Read only what you need: `get_object(id, ["cards"])` instead of the whole object when it's large.
-- If `update_items` or `remove_items` returns `"status":"pending"`, the change waits for the user's approval in Object History. Say so in one line and do not retry it. Items the user edited last always go through this review.
+- If `update_items`, `remove_items`, `add_items` or `update_mindmap_node` returns `"status":"pending"`, the change waits for the user's approval in Object History. Say so in one line and do not retry it or work around it with another tool. Items and nodes the user edited last, removals and big batches always go through this review.
+- The user may accept only some items. A later message can carry `userChanges` with "user accepted/rejected your … proposal". Take that as the user's decision: build on the accepted parts and don't re-propose rejected ones unless asked.
 - Send only changed fields in `update_items`: `{"id":"c3","back":"…"}`.
 - Keep the object's language, style and tags unless the user asks to change them.
 - Title, tags and sourceRefs change with `update_object`.
