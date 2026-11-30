@@ -189,8 +189,24 @@ export interface WeakItem {
   lapses: number;
   /** Recall probability now, 0..1. */
   recall: number;
-  /** "again" grades in the last 30 days. */
+  /** "again" grades in the last 30 days (incorrect attempt outcomes for plugin items). */
   recentFails: number;
+  /**
+   * Learning-mode plugin name when the item comes from a plugin object. `objectId` is then the
+   * plugin object UUID, `itemId` the plugin item ID and `direction` is always "fwd".
+   */
+  plugin?: string;
+}
+
+/** Graded learning-mode plugin attempts of one plugin over a time window. */
+export interface PluginAttemptSummary {
+  plugin: string;
+  /** Recorded attempts (one per graded action). */
+  attempts: number;
+  /** Correct item outcomes across those attempts. */
+  correct: number;
+  /** Graded item outcomes across those attempts. */
+  total: number;
 }
 
 export interface DailyStat {
@@ -209,6 +225,8 @@ export interface WorkspaceStats {
   totals: { items: number; learned: number; due: number; reviews: number };
   /** Consecutive days with at least one review, ending today or yesterday. */
   streak: number;
+  /** Plugin attempts over the requested days, by plugin name. */
+  pluginAttempts?: PluginAttemptSummary[];
 }
 
 /** A due item of the global queue: the workspace is part of its identity. */
@@ -255,6 +273,8 @@ export interface StatsOverview {
   plans?: PlanSummary[];
   /** Latest exam simulation results. */
   exams?: ExamResultDto[];
+  /** Plugin attempts in the last 30 days across all workspaces, by plugin name. */
+  pluginAttempts?: PluginAttemptSummary[];
 }
 
 /** One item (card, entry, node…) matching a palette search. */

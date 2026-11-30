@@ -226,6 +226,21 @@ const plugin = {
     if (command === "drop" && target) return place(data, current, tile.id, target);
     return current;
   },
+  review({ data }) {
+    const canonical = new Set(data.tokens.map(({ id }) => id));
+    const tiles = orderedBank(data)
+      .filter(({ id }) => canonical.has(id))
+      .map(({ text }) => text);
+    return [
+      {
+        id: "sentence",
+        prompt: `Build a sentence from: ${tiles.join(" / ")}`,
+        answer: `${data.sentence}
+
+${data.grammarNote}`,
+      },
+    ];
+  },
 } satisfies PluginDefinition<SentenceBuilder>;
 
 export default plugin;

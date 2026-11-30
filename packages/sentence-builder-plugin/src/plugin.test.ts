@@ -129,4 +129,13 @@ describe("sentence builder", () => {
     act("check", { order: [...canonical.slice(0, -1), "see"] }, {}, recordAttempt);
     expect(recordAttempt).toHaveBeenLastCalledWith({ items: [{ id: "sentence", correct: false }] });
   });
+
+  it("offers one review item per sentence without distractors in the prompt", () => {
+    const items = plugin.review(object);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.id).toBe("sentence");
+    expect(items[0]?.answer).toContain(data.sentence);
+    for (const { text } of data.distractors) expect(items[0]?.prompt).not.toContain(` ${text} `);
+    for (const { text } of data.tokens) expect(items[0]?.prompt).toContain(text);
+  });
 });

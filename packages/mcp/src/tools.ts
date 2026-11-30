@@ -574,6 +574,7 @@ export const TOOLS: ToolDef[] = [
         objectId: w.objectId,
         itemId: w.itemId,
         dir: w.direction,
+        ...(w.plugin ? { plugin: w.plugin } : {}),
         text: w.text,
         lapses: w.lapses,
         recall: w.recall,

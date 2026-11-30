@@ -61,7 +61,7 @@ const modes: Mode[] = [
   },
   {
     folder: "sentence-builder",
-    reviews: false,
+    reviews: true,
     example: "create-subject-verb.json",
     attempt: {
       state: { order: ["the-first", "cat", "see", "the-second", "dog", "period"] },
@@ -214,30 +214,122 @@ describe("learning-mode plugins", () => {
     expect(JSON.stringify(rows)).not.toContain(SECRET);
   });
 
-  it.each(modes)(
-    "$folder exposes review items that the daily mix does not schedule yet",
-    async (mode) => {
-      const workspace = ctx.store.createWorkspace({ name: `Mix ${mode.folder}` }).id;
-      const { name, id } = await createObject(workspace, mode);
-      const reviewUrl = `/api/workspaces/${workspace}/plugins/${encodeURIComponent(name)}/objects/${id}/review`;
-      const due = (await app.inject(reviewUrl)).json<{ id: string }[]>();
-      if (!mode.reviews) {
-        expect(due).toEqual([]);
-        return;
-      }
-      expect(due.length).toBeGreaterThan(0);
-      const graded = await app.inject({
+  it.each(modes)("$folder review items join the daily mix as plugin steps", async (mode) => {
+    const workspace = ctx.store.createWorkspace({ name: `Mix ${mode.folder}` }).id;
+    const { name, id } = await createObject(workspace, mode);
+    const reviewUrl = `/api/workspaces/${workspace}/plugins/${encodeURIComponent(name)}/objects/${id}/review`;
+    const due = (await app.inject(reviewUrl)).json<{ id: string }[]>();
+    expect(due.length).toBeGreaterThan(0);
+    // Unseen plugin items stay in the plugin view, like new core cards.
+    const before = await app.inject(`/api/subjects/${workspace}/daily-mix`);
+    expect(before.json()).toMatchObject({ steps: [] });
+    const itemId = due[0]?.id ?? "";
+    const graded = await app.inject({
+      method: "POST",
+      url: reviewUrl,
+      payload: { itemId, grade: "good" },
+    });
+    expect(graded.statusCode, graded.body).toBe(200);
+    clock.advance(30 * 86_400_000);
+    const mix = await app.inject(`/api/subjects/${workspace}/daily-mix`);
+    expect(mix.statusCode, mix.body).toBe(200);
+    expect(mix.json<{ steps: unknown[] }>().steps).toEqual([
+      expect.objectContaining({
+        kind: "review",
+        id: `plugin:${name}:${id}:${itemId}`,
+        mode: name,
+        plugin: name,
+        objectId: id,
+        itemId,
+      }),
+    ]);
+  });
+
+  it("orders plugin steps deterministically with core reviews by due date", async () => {
+    const mode = modes[0];
+    if (!mode) throw new Error("Expected a mode");
+    const workspace = ctx.store.createWorkspace({ name: "Mixed order" }).id;
+    const deck = ctx.store.createObject(workspace, {
+      type: "deck",
+      title: "Cells",
+      cards: [{ kind: "basic", front: "Organelle for energy?", back: "Mitochondrion" }],
+    });
+    const card = deck.type === "deck" ? deck.cards[0]?.id : undefined;
+    const coreGrade = await app.inject({
+      method: "POST",
+      url: `/api/workspaces/${workspace}/reviews`,
+      payload: { objectId: deck.id, itemId: card, direction: "fwd", grade: "good" },
+    });
+    expect(coreGrade.statusCode, coreGrade.body).toBe(200);
+    clock.advance(60_000);
+    const { name, id } = await createObject(workspace, mode);
+    const reviewUrl = `/api/workspaces/${workspace}/plugins/${encodeURIComponent(name)}/objects/${id}/review`;
+    const itemId = (await app.inject(reviewUrl)).json<{ id: string }[]>()[0]?.id;
+    await app.inject({ method: "POST", url: reviewUrl, payload: { itemId, grade: "good" } });
+    clock.advance(60 * 86_400_000);
+    const first = (await app.inject(`/api/subjects/${workspace}/daily-mix`)).json<{
+      steps: { objectId: string; plugin?: string }[];
+    }>();
+    expect(first.steps.map((step) => step.plugin ?? "core")).toEqual(["core", name]);
+    const second = (await app.inject(`/api/subjects/${workspace}/daily-mix`)).json();
+    expect(second).toEqual(first);
+  });
+
+  it("reports plugin attempts in stats and repeated misses and lapses as weak items", async () => {
+    const mode = modes.find(({ folder }) => folder === "sentence-builder");
+    if (!mode) throw new Error("Expected sentence builder");
+    const workspace = ctx.store.createWorkspace({ name: "Weak plugin" }).id;
+    const { name, id } = await createObject(workspace, mode);
+    const url = `/api/workspaces/${workspace}/plugins/${encodeURIComponent(name)}/objects/${id}/render`;
+    const attempt = async () => {
+      const res = await app.inject({
         method: "POST",
-        url: reviewUrl,
-        payload: { itemId: due[0]?.id, grade: "good" },
+        url,
+        payload: { ...mode.attempt, requestId: randomUUID() },
       });
-      expect(graded.statusCode, graded.body).toBe(200);
-      clock.advance(30 * 86_400_000);
-      // Current contract: the daily mix plans core FSRS reviews only. Plugin review items are
-      // reviewed through the plugin route, so a subject with only plugin objects gets an empty plan.
-      const mix = await app.inject(`/api/subjects/${workspace}/daily-mix`);
-      expect(mix.statusCode, mix.body).toBe(200);
-      expect(mix.json()).toMatchObject({ steps: [], weakGaps: [] });
-    },
-  );
+      expect(res.statusCode, res.body).toBe(200);
+    };
+    await attempt();
+    const weak = async () =>
+      (await app.inject(`/api/workspaces/${workspace}/weak?limit=10`)).json<
+        { plugin?: string; objectId: string; itemId: string; recentFails: number }[]
+      >();
+    // One miss is not yet repeated.
+    expect(await weak()).toEqual([]);
+    await attempt();
+    expect(await weak()).toEqual([
+      expect.objectContaining({ plugin: name, objectId: id, itemId: "sentence", recentFails: 2 }),
+    ]);
+
+    const stats = (await app.inject(`/api/workspaces/${workspace}/stats?days=7`)).json<{
+      pluginAttempts: unknown[];
+    }>();
+    expect(stats.pluginAttempts).toEqual([{ plugin: name, attempts: 2, correct: 0, total: 2 }]);
+    const overview = (await app.inject("/api/stats/overview")).json<{
+      pluginAttempts: { plugin: string; attempts: number }[];
+    }>();
+    expect(overview.pluginAttempts).toContainEqual(
+      expect.objectContaining({ plugin: name, attempts: expect.any(Number) as number }),
+    );
+
+    // Attempts age out after 30 days; a review lapse keeps the item weak.
+    clock.advance(31 * 86_400_000);
+    expect(await weak()).toEqual([]);
+    expect(
+      (await app.inject(`/api/workspaces/${workspace}/stats?days=7`)).json<{
+        pluginAttempts: unknown[];
+      }>().pluginAttempts,
+    ).toEqual([]);
+    const reviewUrl = url.replace(/render$/, "review");
+    const grade = (grade: string) =>
+      app.inject({ method: "POST", url: reviewUrl, payload: { itemId: "sentence", grade } });
+    for (const next of ["good", "good", "again"]) {
+      const res = await grade(next);
+      expect(res.statusCode, res.body).toBe(200);
+      clock.advance(60 * 86_400_000);
+    }
+    expect(await weak()).toEqual([
+      expect.objectContaining({ plugin: name, itemId: "sentence", recentFails: 0 }),
+    ]);
+  });
 });

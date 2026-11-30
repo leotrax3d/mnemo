@@ -1,3 +1,4 @@
+import type { Direction } from "./review.js";
 import { daysBetween } from "./study.js";
 
 export const DEFAULT_DAILY_MIX_SECONDS = 15 * 60;
@@ -175,3 +176,15 @@ export function planDailyMix(input: DailyMixInput): DailyMixPlan {
       })),
   };
 }
+
+/** A step of `GET /subjects/:id/daily-mix`: a plan step plus the item it reviews. */
+export type DailyMixRouteStep = DailyMixStep & {
+  objectId: string;
+  itemId: string;
+  /** Core FSRS steps only. */
+  direction?: Direction;
+  /** Learning-mode plugin name for plugin review steps (`mode` is the same name). */
+  plugin?: string;
+};
+
+export type DailyMixResponse = Omit<DailyMixPlan, "steps"> & { steps: DailyMixRouteStep[] };

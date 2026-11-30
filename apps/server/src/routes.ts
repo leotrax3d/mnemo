@@ -43,6 +43,8 @@ import { decideProposal } from "./agents/proposal-policy.js";
 import { AGENT_TURN_PROOF_HEADER } from "./agents/service.js";
 import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
+import { localDayStart } from "./reviews.js";
+import { mergeWeakItems, pluginAttemptSummary, pluginWeakItems } from "./plugin-learning.js";
 import { TutorService } from "./agents/tutor.js";
 import { ConfusionService, FeynmanService } from "./learning-aids.js";
 import fs from "node:fs";
@@ -378,7 +380,8 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
 
   api.get("/workspaces/:wsId/weak", (req) => {
     const { wsId } = parse(WsParams, req.params);
-    return reviews.weak(wsId, parse(WeakQuery, req.query).limit);
+    const { limit } = parse(WeakQuery, req.query);
+    return mergeWeakItems(reviews.weak(wsId, limit), pluginWeakItems(ctx, wsId, ctx.now()), limit);
   });
 
   api.get("/workspaces/:wsId/objects/:id/srs", (req) => {
@@ -438,7 +441,10 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
 
   api.get("/workspaces/:wsId/stats", (req) => {
     const { wsId } = parse(WsParams, req.params);
-    return reviews.stats(wsId, parse(StatsQuery, req.query).days);
+    const { days } = parse(StatsQuery, req.query);
+    const stats = reviews.stats(wsId, days);
+    const since = localDayStart(ctx.now(), days - 1).toISOString();
+    return { ...stats, pluginAttempts: pluginAttemptSummary(ctx, since, wsId) };
   });
 
   /** Due queue across all workspaces (items carry their workspaceId). */
@@ -449,6 +455,7 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
     ...reviews.overview({ newLimit: parse(GlobalDueQuery, req.query).newLimit }),
     plans: ctx.study.summaries(),
     exams: ctx.study.results(undefined, 10),
+    pluginAttempts: pluginAttemptSummary(ctx, localDayStart(ctx.now(), 29).toISOString()),
   }));
 
   /* ---------------------------------------------------------- study plan + exams */

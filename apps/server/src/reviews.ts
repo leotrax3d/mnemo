@@ -57,6 +57,11 @@ function dayDate(day: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** Local midnight `daysAgo` calendar days before `now`'s local day. */
+export function localDayStart(now: Date, daysAgo: number): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+}
+
 function addDays(date: Date, days: number): Date {
   const d = new Date(date);
   d.setDate(d.getDate() + days);
