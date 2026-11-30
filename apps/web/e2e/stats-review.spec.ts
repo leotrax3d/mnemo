@@ -58,6 +58,10 @@ test("desktop: stats, mixed review with tutor, missed card, live stats", async (
   await expect(review).toContainText("All workspaces");
   await expect(review).toContainText("1 / 3");
   await expect(review).toContainText("Photosynthesis"); // object title in mixed sessions
+  await expect(review.getByRole("article", { name: "Card" })).toHaveAttribute(
+    "style",
+    /--c-green-fill/,
+  );
 
   // Tutor before grading: T reveals the answer and explains the card.
   await page.keyboard.press("t");
@@ -104,6 +108,7 @@ test("desktop: stats, mixed review with tutor, missed card, live stats", async (
 
 test("phone: Stats tab, swipe review with tutor, Review tab picker", async ({ page }, info) => {
   test.skip(info.project.name !== "phone");
+  await page.emulateMedia({ colorScheme: "dark" });
   const api = await start(page);
 
   await page.getByRole("button", { name: "Stats", exact: true }).click();
@@ -119,6 +124,9 @@ test("phone: Stats tab, swipe review with tutor, Review tab picker", async ({ pa
 
   const stack = page.getByRole("dialog", { name: "Review" });
   await expect(stack).toContainText("Which pigment absorbs light?");
+  const card = stack.getByTestId("swipe-card");
+  await expect(card).toHaveAttribute("style", /--c-green-fill/);
+  await expect(card).toHaveCSS("background-color", /^color\(srgb /);
   await stack.getByRole("button", { name: "Tutor" }).click();
   await expect(stack.getByTestId("tutor-box")).toContainText("Why do leaves look green?");
   await page.screenshot({ path: info.outputPath("tutor-phone.png") });

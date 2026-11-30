@@ -1,3 +1,4 @@
+import type { PaletteHue } from "@mnemo/core";
 import { UnitAids } from "./unit-aids";
 import { FaceAnswer, FacePrompt, MathAnswerBox } from "./face-body";
 import { isAutoGraded } from "./unit-face";
@@ -9,6 +10,7 @@ import { TutorBox } from "./tutor-box";
 import { Markdown } from "@/components/markdown/markdown";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
+import { reviewCardStyle } from "./review-helpers";
 import { FaceBadge, ReviewStatus, ReviewTopBar } from "./review-parts";
 import type { QueueUnit, ReviewQueue } from "./use-review-queue";
 
@@ -26,6 +28,7 @@ export function SwipeReview({
   onTutor,
   onPractice,
   emptyText,
+  subjectHue,
   title,
   q,
   onClose,
@@ -51,11 +54,16 @@ export function SwipeReview({
       <div className="relative flex min-h-0 flex-1 items-center justify-center py-6">
         {ready ? (
           <div className="relative h-[min(480px,100%)] w-full max-w-[350px]">
-            {q.upcoming.map((u, i) => <BehindCard key={u.key} unit={u} depth={i + 1} />).reverse()}
+            {q.upcoming
+              .map((u, i) => (
+                <BehindCard key={u.key} unit={u} depth={i + 1} hue={subjectHue?.(u.workspaceId)} />
+              ))
+              .reverse()}
             <TopCard
               key={unit.key}
               ref={top}
               unit={unit}
+              hue={subjectHue?.(unit.workspaceId)}
               revealed={q.revealed}
               onReveal={q.reveal}
               q={q}
@@ -131,11 +139,20 @@ export function SwipeReview({
 const CARD =
   "absolute inset-0 flex flex-col gap-5 overflow-hidden rounded-2xl border bg-card p-7 text-card-foreground";
 
-function BehindCard({ unit, depth }: { unit: QueueUnit; depth: number }) {
+function BehindCard({
+  unit,
+  depth,
+  hue,
+}: {
+  unit: QueueUnit;
+  depth: number;
+  hue: PaletteHue | undefined;
+}) {
   const reduce = useReducedMotion();
   return (
     <motion.div
       className={CARD}
+      style={reviewCardStyle(hue)}
       initial={false}
       animate={{ scale: depth === 1 ? 0.97 : 0.94, y: depth * 12 }}
       transition={{ duration: reduce ? 0 : 0.25, ease: "easeOut" }}
@@ -151,6 +168,7 @@ function BehindCard({ unit, depth }: { unit: QueueUnit; depth: number }) {
 
 function TopCard({
   unit,
+  hue,
   revealed,
   onReveal,
   onSwiped,
@@ -160,6 +178,7 @@ function TopCard({
 }: {
   q: ReviewQueue;
   unit: QueueUnit;
+  hue: PaletteHue | undefined;
   revealed: boolean;
   onReveal: () => void;
   onSwiped: (dir: -1 | 1) => void;
@@ -192,7 +211,7 @@ function TopCard({
   return (
     <motion.article
       className={`${CARD} cursor-grab touch-pan-y shadow-lg shadow-black/5 active:cursor-grabbing`}
-      style={{ x, rotate }}
+      style={{ ...reviewCardStyle(hue), x, rotate }}
       drag={auto ? false : "x"}
       dragElastic={0.9}
       dragMomentum={false}

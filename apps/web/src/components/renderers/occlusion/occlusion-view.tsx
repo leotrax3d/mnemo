@@ -51,7 +51,14 @@ export function OcclusionView({ object, header }: { object: ImageOcclusion; head
   const counts = countDue(env.review.states, reviewUnits(object));
   const studyCount = counts.due + Math.min(counts.fresh, NEW_PER_SESSION);
 
-  if (studying) return <ReviewSession object={object} onClose={() => setStudying(false)} />;
+  if (studying)
+    return (
+      <ReviewSession
+        object={object}
+        subjectHue={header.workspaceHue}
+        onClose={() => setStudying(false)}
+      />
+    );
 
   const boxOf = (m: OcclusionMask): Box =>
     drag && drag.kind !== "draw" && drag.id === m.id ? drag.box : m;

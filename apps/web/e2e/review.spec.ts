@@ -27,7 +27,9 @@ test("desktop review: Space reveals, keys 1-4 grade, Again comes back", async ({
 
   await page.getByRole("button", { name: "Study 3 due" }).click();
   const review = page.getByTestId("review-desktop");
-  await expect(review.getByRole("article", { name: "Card" })).toBeVisible();
+  const card = review.getByRole("article", { name: "Card" });
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("style", /--c-green-fill/);
   await expect(review).toContainText("1 / 3");
   await expect(review.getByTestId("review-answer")).toHaveCount(0);
 
@@ -70,7 +72,7 @@ test("phone review: swipe right = Good, left = Again, buttons as fallback", asyn
   await openDeck(page, true);
   await page.getByRole("button", { name: "Study 3 due" }).click();
   const stack = page.getByRole("dialog", { name: "Review" });
-  await expect(stack).toBeVisible();
+  await expect(stack.getByTestId("swipe-card")).toHaveAttribute("style", /--c-green-fill/);
 
   const swipe = async (dx: number) => {
     const card = page.getByTestId("swipe-card");

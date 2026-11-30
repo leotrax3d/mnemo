@@ -33,7 +33,14 @@ export function MathView({ object, header }: { object: MathGenerator; header: He
   const counts = countDue(env.review.states, reviewUnits(object));
   const studyCount = counts.due + Math.min(counts.fresh, NEW_PER_SESSION);
 
-  if (studying) return <ReviewSession object={object} onClose={() => setStudying(false)} />;
+  if (studying)
+    return (
+      <ReviewSession
+        object={object}
+        subjectHue={header.workspaceHue}
+        onClose={() => setStudying(false)}
+      />
+    );
 
   const remove = (tpl: MathTemplate) => {
     const at = object.templates.findIndex((x) => x.id === tpl.id);

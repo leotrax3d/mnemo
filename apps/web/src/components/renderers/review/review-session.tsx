@@ -1,4 +1,4 @@
-import type { Grade, LearningObject } from "@mnemo/core";
+import type { Grade, LearningObject, PaletteHue } from "@mnemo/core";
 import { Lightbulb } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,12 @@ import { useLayoutMode } from "@/hooks/use-layout-mode";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useRendererEnv } from "../env";
-import { ASKED_BEFORE_GRADING, plain, usePracticeWeakSpots } from "./review-helpers";
+import {
+  ASKED_BEFORE_GRADING,
+  plain,
+  reviewCardStyle,
+  usePracticeWeakSpots,
+} from "./review-helpers";
 import { GRADE_KEYS, useReviewKeys } from "./review-keys";
 import { FaceBadge, MissedRow, ReviewStatus, ReviewTopBar } from "./review-parts";
 import { objectSource, type ReviewSource } from "./review-source";
@@ -21,21 +26,30 @@ import { useTutor, type TutorControl } from "./use-tutor";
 /** Review of one deck or vocab object: a centered card on desktop, a swipe stack on phone. */
 export function ReviewSession({
   object,
+  subjectHue,
   onClose,
 }: {
   object: LearningObject;
+  subjectHue?: PaletteHue | undefined;
   onClose: () => void;
 }) {
   const env = useRendererEnv();
   const source = useMemo(() => objectSource(object, env.review), [object, env.review]);
   const onPractice = usePracticeWeakSpots(env.ask);
   return (
-    <ReviewRunner title={object.title} source={source} onClose={onClose} onPractice={onPractice} />
+    <ReviewRunner
+      title={object.title}
+      source={source}
+      subjectHue={() => subjectHue}
+      onClose={onClose}
+      onPractice={onPractice}
+    />
   );
 }
 
 export interface RunnerProps {
   title: string;
+  subjectHue?: (subjectId: string | undefined) => PaletteHue | undefined;
   source: ReviewSource;
   onClose: () => void;
   onPractice?: (() => void) | undefined;
@@ -43,7 +57,14 @@ export interface RunnerProps {
 }
 
 /** Runs a session from any source (one object, a workspace, or everything due). */
-export function ReviewRunner({ title, source, onClose, onPractice, emptyText }: RunnerProps) {
+export function ReviewRunner({
+  title,
+  source,
+  subjectHue,
+  onClose,
+  onPractice,
+  emptyText,
+}: RunnerProps) {
   const queue = useReviewQueue(source);
   const tutor = useTutor(source.tutor);
   const phone = useLayoutMode() === "phone";
@@ -73,6 +94,7 @@ export function ReviewRunner({ title, source, onClose, onPractice, emptyText }: 
   const props = {
     title,
     q,
+    subjectHue,
     tutor,
     onTutor: tutorCurrent,
     onClose,
@@ -84,6 +106,7 @@ export function ReviewRunner({ title, source, onClose, onPractice, emptyText }: 
 
 export interface SessionViewProps {
   title: string;
+  subjectHue?: RunnerProps["subjectHue"];
   q: ReviewQueue;
   tutor: TutorControl;
   onTutor: () => void;
@@ -94,6 +117,7 @@ export interface SessionViewProps {
 
 function DesktopReview({
   title,
+  subjectHue,
   q,
   tutor,
   onTutor,
@@ -121,6 +145,7 @@ function DesktopReview({
             <article
               key={unit.key}
               className="flex min-h-80 flex-col gap-5 rounded-xl border bg-card p-8"
+              style={reviewCardStyle(subjectHue?.(unit.workspaceId))}
               aria-label={t("review.card")}
             >
               <div className="flex items-center justify-between gap-3">

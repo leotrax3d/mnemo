@@ -12,6 +12,7 @@ import { useActiveWorkspace } from "@/hooks/use-data";
 import { useOverview, useScopeSource } from "@/hooks/use-review-scope";
 import { t } from "@/i18n";
 import { WorkspaceTile } from "@/components/workspace-tile";
+import { workspaceHue } from "@/lib/objects";
 import { cn } from "@/lib/utils";
 import { useUiStore, type ReviewRun } from "@/stores/ui";
 
@@ -39,6 +40,10 @@ function MixedSession({ run, onClose }: { run: NonNullable<ReviewRun>; onClose: 
     <ReviewRunner
       title={dailyMix ? t("review.dailyMix") : title}
       source={source}
+      subjectHue={(subjectId) => {
+        const color = data?.workspaces.find((w) => w.id === subjectId)?.color;
+        return color ? workspaceHue(color) : undefined;
+      }}
       onClose={onClose}
       onPractice={onPractice}
       emptyText={t(dailyMix ? "review.mixEmpty" : "review.nothingDueAll")}
