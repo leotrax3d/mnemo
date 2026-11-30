@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { installTokenCheck } from "./api-token.js";
 import { registerArchiveRoutes } from "./archive-routes.js";
 import { registerBackupRoutes } from "./backup-routes.js";
+import { registerDailyMixRoutes } from "./daily-mix-routes.js";
 import type { AppContext } from "./context.js";
 import { installErrorHandler, installLoopbackGuard } from "./http.js";
 import {
@@ -87,6 +88,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       registerArchiveRoutes(api, opts.ctx);
       registerShareManagement(api, opts.ctx, shareLinks, runtime.active);
       registerOperationRoutes(api, opts.ctx.store);
+      registerDailyMixRoutes(api, opts.ctx);
       registerSetupRoutes(api, opts.ctx, {
         homeDir: path.join(opts.ctx.dataRoot, ".mnemo-home"),
         dataRootFromEnv: false,
