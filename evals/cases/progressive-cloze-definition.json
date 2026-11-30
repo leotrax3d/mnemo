@@ -1,0 +1,17 @@
+{
+  "id": "progressive-cloze-definition",
+  "skill": "make-progressive-cloze",
+  "plugins": ["fade-text-plugin"],
+  "prompt": "Help me memorize this definition by heart with fading gaps: \"Osmosis is the net movement of water molecules across a selectively permeable membrane from a region of lower solute concentration to a region of higher solute concentration.\"",
+  "expect": {
+    "pluginCreates": {
+      "plugin": "@mnemo/fade_text",
+      "items": "keyTerms",
+      "min": 4,
+      "max": 8
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

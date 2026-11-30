@@ -1,0 +1,17 @@
+{
+  "id": "sentence-builder-german",
+  "skill": "make-sentence-builder",
+  "plugins": ["sentence-builder-plugin"],
+  "prompt": "I keep getting German word order wrong after 'weil'. Build me a sentence builder exercise for a weil-clause with the verb at the end.",
+  "expect": {
+    "pluginCreates": {
+      "plugin": "@mnemo/sentence_builder",
+      "items": "tokens",
+      "min": 4,
+      "max": 14
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

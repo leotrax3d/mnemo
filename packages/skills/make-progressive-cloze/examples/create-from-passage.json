@@ -1,0 +1,33 @@
+{
+  "tool": "plugin_fade_text_create_5ae76502ca6b",
+  "input": {
+    "title": "Inside a leaf",
+    "text": "Chloroplasts use chlorophyll to capture sunlight. The leaf makes glucose and releases oxygen.",
+    "keyTerms": [
+      {
+        "id": "light",
+        "term": "sunlight",
+        "start": 40,
+        "end": 48
+      },
+      {
+        "id": "sugar",
+        "term": "glucose",
+        "start": 65,
+        "end": 72
+      },
+      {
+        "id": "pigment",
+        "term": "chlorophyll",
+        "start": 17,
+        "end": 28
+      },
+      {
+        "id": "gas",
+        "term": "oxygen",
+        "start": 86,
+        "end": 92
+      }
+    ]
+  }
+}

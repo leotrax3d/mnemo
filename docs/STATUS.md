@@ -41,6 +41,13 @@ Update this file at the end of every work session.
 - Phase 23.2: chat slash actions queue real commands and send only on explicit submit.
 - Phase 21.5: Object History reviews trusted agent item-removal proposals by selector and count,
   with revision checks and explicit confirmation before acceptance or rejection.
+- Phases 15–20 integration (HANDOFF next slice 3, `claude/15-modes-integration`): the four
+  learning-mode plugins (progressive cloze, concept sorting, sentence builder, memory palace)
+  are built from source in `apps/server/src/learning-modes.test.ts`, which pins attempt
+  storage (outcomes only, idempotent retries) and the current daily-mix contract. Each mode has a
+  dev gallery section (initial and checked state, 390 px covered by the phone E2E project), a
+  skill in `packages/skills` with a gold example, and two eval cases. The evals runner can
+  install reference plugins (`plugins`) and check them (`expect.pluginCreates`).
 
 - Phase 14: Plugin objects have consent-gated web export and import (preview, Duplicate/Skip, no Replace). Missing or incompatible plugins show the server's preflight error.
 - Phase 14: mixed subject archives. Subject export adds plugin records (v2 data-only, exact plugin
@@ -92,6 +99,14 @@ work after the MVP.
 - Phase 14 optional: export a deck as a self-contained offline HTML study page.
 - Extend agent proposals to other qualifying writes and show a verifiable diff.
 - Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
+- Learning modes in shared stats, weak spots and daily mix: no clean seam exists yet. Proposed
+  contract: (1) `GET /workspaces/:wsId/stats` gains `pluginAttempts: { plugin, attempts,
+  correct, total }[]` over the requested days, from `plugin_attempts`; (2) `WeakItem` gains an
+  optional `plugin` field, and `reviews.weak` merges items with repeated incorrect attempt outcomes
+  (last 30 days) and `plugin_reviews` lapses; (3) the daily mix adds due `plugin_reviews` items as
+  steps with `mode: <plugin name>` and passes plugin weak items as `weak`. This changes
+  `@mnemo/core` API types, so land it on its own branch first. Also filter plugin skills from
+  generated agent files when the plugin is not installed (`Skill.plugin` is available for that).
 
 ## Roadmap overview
 - 0–7: v0.1 (scaffold → release), 2b: agent guidance
@@ -112,6 +127,11 @@ work after the MVP.
   (`{ id, title, type, version, status, revision, existing?, plugin: true }`) and import choices
   must cover plugin record IDs too. New `POST|DELETE /api/subjects/:id/plugins/:name/objects/:uuid/share-links[/:linkId]`
   (body `{ expiresInMinutes, includeSourceMaterial: true }`).
+- `@mnemo/core` exports `PLUGIN_RENDERER_MODULE` (moved from the server's plugin routes; served
+  unchanged at `/api/plugins/:name/renderer.mjs`). `Skill` has an optional `plugin` from
+  `plugin:` frontmatter. Four new skill names are in `SKILL_NAMES`. Eval cases accept `plugins`
+  and `expect.pluginCreates`. Plugin tool names are deterministic, so skills reference them
+  directly; renaming a plugin manifest changes its tool names and must update the skill.
 
 ## Decisions log
 - 2026-11-28: Claude Code and Codex use the same spec and coordinate work through STATUS.md and per-task branches.

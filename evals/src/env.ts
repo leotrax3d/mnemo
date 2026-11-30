@@ -17,6 +17,8 @@ export interface CaseEnv {
   workspaceDir: string;
   sourceId?: string;
   prompt: string;
+  /** Data of the plugin objects in the workspace. */
+  pluginObjects(plugin: string): { id: string; data: unknown }[];
   /** updatedAt per setup object, to detect edits. */
   before: Map<string, string>;
   objects(): LearningObject[];
@@ -34,8 +36,23 @@ async function post<T>(server: RunningServer, url: string, body: unknown): Promi
   return data;
 }
 
+const PACKAGES_DIR = path.resolve(import.meta.dirname, "../../packages");
+
+/** Copies a built reference plugin into the data root, as a user would install it. */
+function installPlugin(dataRoot: string, folder: string): void {
+  const from = path.join(PACKAGES_DIR, folder);
+  const bundle = path.join(from, "dist", "plugin.cjs");
+  if (!fs.existsSync(bundle))
+    throw new Error(`${folder} is not built: run pnpm --filter "./packages/${folder}" build`);
+  const to = path.join(dataRoot, "plugins", folder);
+  fs.mkdirSync(path.join(to, "dist"), { recursive: true });
+  fs.copyFileSync(path.join(from, "mnemo.plugin.json"), path.join(to, "mnemo.plugin.json"));
+  fs.copyFileSync(bundle, path.join(to, "dist", "plugin.cjs"));
+}
+
 export async function prepareCase(c: EvalCase): Promise<CaseEnv> {
   const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), `mnemo-eval-${c.id}-`));
+  for (const folder of c.plugins) installPlugin(dataRoot, folder);
   const server = await startServer({ dataRoot, scheduler: { enableFuzz: false } });
   const workspace = await post<WorkspaceDto>(server, "/workspaces", { name: c.id });
   const ws = `/workspaces/${workspace.id}`;
@@ -97,6 +114,7 @@ export async function prepareCase(c: EvalCase): Promise<CaseEnv> {
     prompt,
     before,
     objects,
+    pluginObjects: (plugin) => server.ctx.plugins.objects(workspace.id, plugin),
     async dispose() {
       await server.close();
       fs.rmSync(dataRoot, { recursive: true, force: true, maxRetries: 5 });
