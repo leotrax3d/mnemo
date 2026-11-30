@@ -16,7 +16,7 @@ Update this file at the end of every work session.
 
 - Phase 7 packaging: fixed Windows global npm installation and added a fresh-prefix Windows release gate.
 - Phase 23.1: first-run setup, grouped sidebar and subject storage are enabled by default. The migration takes a backup first and preserves stable IDs. Legacy API aliases are available.
-- Phase 21.4 and 23.4: core writes are recoverably journaled. Per-object history and revision-checked undo/redo work in the canvas. Agent/turn attribution, grouped undo, and AI proposal review remain open.
+- Phase 21.4 and 23.4: core writes are recoverably journaled. Per-object history and revision-checked undo/redo work in the canvas. Trusted internal MCP changes record agent and turn. Native CLI attribution, grouped undo, and AI proposal review remain open.
 - Phase 14 and 21.8: the portable archive codec validates content and excludes source material by default.
 
 - Phase 7/8 follow-up: managed desktop HTTPS is the default. Explicit loopback HTTP is available for development and authenticated proxy backends. Windows package installation is verified on npm `0.1.5`. Live macOS trust and full Compose launch are still unverified.
@@ -25,19 +25,30 @@ Update this file at the end of every work session.
 
 - Phase 15.1: the progressive cloze plugin renders and grades four passes and exposes per-term review. Gallery, attempt tracking and shared skill/eval integration remain open.
 
-- Phase 14: core archive export/import with conflict preview is available. Archives with source files can be previewed but cannot yet be applied.
+- Phase 14: core archive export/import with conflict preview is available. Sources and managed image assets can be imported with explicit consent.
 - Phase 16.3: concept sorting plugin implements deterministic grading with per-item review. Shared attempts, central evals and gallery are pending.
 
 - Phases 15–20: plugin practice now records subject-local attempts without raw answers. Global stats, weak spots, confusion and daily mix integration remain open.
 
-- Phase 14: expiring read-only HTTPS object links and their export-menu controls are tested. Importing source-bearing archives and plugin object archives remains open.
+- Phase 14: expiring read-only HTTPS object links and their export-menu controls are tested. Plugin object archives remain open.
 - Phase 17.2: safe deterministic step grading is implemented. The player and hint workflow remain open.
 - Phase 18.1: sentence-builder plugin with deterministic grading and attempt recording is tested. Gallery, central evals and touch drag are pending.
+
+- Phase 19.2: isolated memory palace with ordered recall, review and local attempts. Cross-object item links and shared room selection remain open.
+
+- Phase 20.2: the deterministic planner and subject API use real due FSRS reviews, recorded item timings and study-plan exam priority.
+- Phase 22.5: mind map lint warns about more than five explicitly assigned hues.
 
 ## In progress
 
 
 
+
+
+- [codex] Phase 20.2, connect daily mix to the real due queue – branch codex/20-daily-mix-api – since 2026-11-30
+
+
+- [codex] Phase 21.5, AI change proposal decision and conflict policy – branch codex/21-proposal-policy – since 2026-11-30
 
 ## MVP
 
