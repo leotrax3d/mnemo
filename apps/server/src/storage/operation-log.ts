@@ -389,6 +389,18 @@ export class OperationLog {
       .immediate();
   }
 
+  /** Check a reviewed operation after resolving any interrupted write for this object. */
+  hasCommittedOperation(objectId: string, operationId: string): boolean {
+    safeObjectId(objectId);
+    return this.#db
+      .transaction(() => {
+        requireDirectory(this.#dir);
+        this.#recoverOne(objectId);
+        return this.#readHistory(objectId).records.some(({ id }) => id === operationId);
+      })
+      .immediate();
+  }
+
   /** Newest commits last. Never expose a partial append until its intent has been recovered. */
   history(objectId: string): OperationRecord[] {
     safeObjectId(objectId);

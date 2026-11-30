@@ -694,6 +694,56 @@ export class Store {
     return this.#itemOp(wsId, id, (obj, now) => removeItems(obj, ids, now), turnId);
   }
 
+  previewItemRemoval(wsId: string, id: string, ids: readonly string[]) {
+    const entry = this.#entry(wsId);
+    const document = this.#readRevision(entry, id);
+    if (document === null) throw new NotFoundError(`object "${id}" not found`);
+    const { data } = parseObjectFileDocument(document);
+    const { object } = removeItems(data, ids, this.#now());
+    return {
+      baseRevision: operationRevision(document),
+      itemCount: itemCount(data) - itemCount(object),
+    };
+  }
+
+  hasAcceptedItemRemoval(wsId: string, id: string, operationId: string): boolean {
+    return this.#operationLog(this.#entry(wsId).dir).hasCommittedOperation(id, operationId);
+  }
+
+  /** Applies the exact reviewed removal via the same journal, index and events as direct edits. */
+  acceptItemRemoval(
+    wsId: string,
+    id: string,
+    ids: readonly string[],
+    expectedRevision: string,
+    turnId: string,
+    operationId: string,
+  ): void {
+    const entry = this.#entry(wsId);
+    const before = this.#readRevision(entry, id);
+    if (before === null || operationRevision(before) !== expectedRevision)
+      throw new ConflictError("The object revision changed. Request a new proposal.");
+    const { data } = parseObjectFileDocument(before);
+    const { object } = removeItems(data, ids, this.#now());
+    const document = prepareVersionedFile(
+      this.#objectFile(entry, id),
+      object,
+      OBJECT_FILE_MIGRATIONS,
+      parseObjectFileDocument,
+      data,
+    );
+    const operation = this.#operationLog(entry.dir).commit({
+      objectId: id,
+      author: "agent",
+      turnId,
+      operationId,
+      before,
+      after: document.after as OperationDocument,
+    });
+    if (!operation) throw new ConflictError("The proposal made no change.");
+    this.#publishObject(entry, id, object, "object.updated");
+  }
+
   /* -------------------------------------------------------------- search */
 
   search(q: string, opts: { workspaceId?: string; limit?: number } = {}): SearchHit[] {

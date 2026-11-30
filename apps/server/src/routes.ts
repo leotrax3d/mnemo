@@ -28,6 +28,7 @@ import {
   ValidationError,
   WeakQuery,
   type Deck,
+  type PendingItemRemoval,
   type Vocab,
 } from "@mnemo/core";
 import { canExportPdf, exportApkg, exportPdf } from "@mnemo/export";
@@ -35,6 +36,11 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { syncAgentFiles } from "./agent-files.js";
 import { registerAgentRoutes } from "./agents/routes.js";
+import {
+  ItemRemovalProposals,
+  registerItemRemovalProposalRoutes,
+} from "./agents/item-removal-proposals.js";
+import { decideProposal } from "./agents/proposal-policy.js";
 import { AGENT_TURN_PROOF_HEADER } from "./agents/service.js";
 import type { AppContext } from "./context.js";
 import { parse } from "./http.js";
@@ -73,6 +79,8 @@ function sendFile(
 /** All REST routes under /api plus the change-event WebSocket at /api/events. */
 export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
   const { store, reviews, sources } = ctx;
+  const removalProposals = new ItemRemovalProposals(ctx);
+  registerItemRemovalProposalRoutes(api, removalProposals);
 
   /* ---------------------------------------------------------- workspaces */
 
@@ -176,14 +184,27 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
     );
   });
 
-  api.post("/workspaces/:wsId/objects/:id/items/remove", (req) => {
+  api.post("/workspaces/:wsId/objects/:id/items/remove", (req, reply) => {
     const { wsId, id } = parse(ObjParams, req.params);
-    return store.removeItems(
-      wsId,
-      id,
-      parse(RemoveItemsBody, req.body).ids,
-      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+    const { ids } = parse(RemoveItemsBody, req.body);
+    const turnId = ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]);
+    if (turnId === undefined) return store.removeItems(wsId, id, ids);
+
+    const preview = store.previewItemRemoval(wsId, id, ids);
+    const policy = decideProposal(
+      {
+        author: "agent",
+        itemCount: preview.itemCount,
+        includesDeletion: true,
+        touchesUserAuthoredContent: false,
+      },
+      { autoApprove: ctx.agents.settings.get().autoApprove },
     );
+    if (policy.action === "apply") return store.removeItems(wsId, id, ids, turnId);
+    const proposalId = removalProposals.enqueue(wsId, id, turnId, ids, preview);
+    return reply
+      .status(202)
+      .send({ ok: true, status: "pending", id, proposalId } satisfies PendingItemRemoval);
   });
 
   /* ---------------------------------------------------------- sources */

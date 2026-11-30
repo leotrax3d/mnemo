@@ -450,13 +450,14 @@ export const TOOLS: ToolDef[] = [
 
   tool({
     name: "remove_items",
-    description: "Remove items by id.",
+    description: "Remove items by id. A pending proposal needs user approval before any removal.",
     input: z.strictObject({
       id: id(),
       ids: z.array(id(), req).refine((a) => a.length > 0 && a.length <= 100, "1-100 ids"),
     }),
     async run(ctx, { id, ids }) {
       const res = await ctx.api.removeItems(id, ids);
+      if ("status" in res) return res;
       return { ok: true, id, count: res.count };
     },
   }),

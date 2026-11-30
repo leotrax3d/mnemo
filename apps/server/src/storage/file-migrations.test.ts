@@ -59,6 +59,7 @@ describe("versioned learning files", () => {
     const previousVersion = 7;
     old.exec(`
       DROP TABLE plugin_attempts;
+      DROP TABLE item_removal_proposals;
       PRAGMA user_version = ${previousVersion};
       CREATE TABLE migration_sentinel (value TEXT);
       INSERT INTO migration_sentinel (value) VALUES ('persist me');

@@ -127,6 +127,13 @@ export interface ItemsResult {
   ids: string[];
 }
 
+export interface PendingItemRemoval {
+  ok: true;
+  status: "pending";
+  id: string;
+  proposalId: string;
+}
+
 export interface DueItem {
   objectId: string;
   itemId: string;

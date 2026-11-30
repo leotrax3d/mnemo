@@ -164,6 +164,22 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX plugin_attempts_ws_date ON plugin_attempts(workspace_id, created_at DESC);
   `,
+  // 9: pending removals from trusted agent turns, pinned to the exact object file revision.
+  `
+  CREATE TABLE item_removal_proposals (
+    id TEXT PRIMARY KEY,
+    subject_id TEXT NOT NULL,
+    object_id TEXT NOT NULL,
+    turn_id TEXT NOT NULL,
+    base_revision TEXT NOT NULL,
+    requested_ids TEXT NOT NULL,
+    item_count INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'accepted', 'rejected'))
+  );
+  CREATE INDEX item_removal_proposals_object
+    ON item_removal_proposals (subject_id, object_id, created_at DESC);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

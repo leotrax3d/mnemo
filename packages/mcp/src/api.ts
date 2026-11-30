@@ -4,6 +4,7 @@ import type {
   LearningObject,
   ObjectSummary,
   ObjectType,
+  PendingItemRemoval,
   SearchHit,
   SourceChunkDto,
   SourceOverview,
@@ -24,7 +25,7 @@ export interface MnemoApi {
   patchObject(id: string, body: Record<string, unknown>): Promise<LearningObject>;
   addItems(id: string, items: unknown[], position?: number): Promise<ItemsResult>;
   updateItems(id: string, items: unknown[]): Promise<ItemsResult>;
-  removeItems(id: string, ids: string[]): Promise<ItemsResult>;
+  removeItems(id: string, ids: string[]): Promise<ItemsResult | PendingItemRemoval>;
   listSources(): Promise<SourceSummary[]>;
   sourceOverview(id: string): Promise<SourceOverview>;
   sourceChunk(id: string, chunk: number): Promise<SourceChunkDto>;
@@ -148,7 +149,11 @@ export class HttpApi implements MnemoApi {
     return this.request<ItemsResult>("PATCH", await this.#obj(id, "/items"), { items });
   }
   async removeItems(id: string, ids: string[]) {
-    return this.request<ItemsResult>("POST", await this.#obj(id, "/items/remove"), { ids });
+    return this.request<ItemsResult | PendingItemRemoval>(
+      "POST",
+      await this.#obj(id, "/items/remove"),
+      { ids },
+    );
   }
   async listSources() {
     return this.request<SourceSummary[]>("GET", await this.#ws("/sources"));
