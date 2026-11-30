@@ -39,6 +39,7 @@ Update this file at the end of every work session.
 - Phase 20.2: the Review picker runs the real due FSRS plan in order, with a configurable duration estimate. Knowledge map and cross-mode daily mix remain open.
 - Phase 22.5–6: mind-map lint warns about more than five explicitly assigned hues. Review cards use their subject hue.
 - Phase 23.2: chat slash actions queue real commands and send only on explicit submit.
+- Phase 21.6 baseline: seeded fixture generator and `pnpm bench` (apps/server/bench) with measured baseline, findings and proposed budgets in [PERFORMANCE.md](PERFORMANCE.md). No tuning yet; the object list (per-request lint) and startup indexing are the top hotspots.
 - Phase 21.5: Object History reviews trusted agent item-removal proposals by selector and count,
   with revision checks and explicit confirmation before acceptance or rejection.
 - Phases 15–20 integration (HANDOFF next slice 3, `claude/15-modes-integration`): the four
@@ -98,6 +99,7 @@ work after the MVP.
 - Managed desktop HTTPS shipped in npm `0.1.6`. The native Tauri installer, tray and updater are still open under Phase 8.
 - Phase 14 optional: export a deck as a self-contained offline HTML study page.
 - Extend agent proposals to other qualifying writes and show a verifiable diff.
+- Phase 21.6 tuning: cache object quality per revision, incremental indexing, then pagination/virtualization per PERFORMANCE.md; make the `large` bench profile finish.
 - Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
 - Learning modes in shared stats, weak spots and daily mix: no clean seam exists yet. Proposed
   contract: (1) `GET /workspaces/:wsId/stats` gains `pluginAttempts: { plugin, attempts,
