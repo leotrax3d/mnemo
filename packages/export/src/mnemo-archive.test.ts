@@ -21,6 +21,14 @@ const map = LearningObjectSchema.parse(fixture("mindmap"));
 const imageObject = LearningObjectSchema.parse(fixture("image_occlusion"));
 if (imageObject.type !== "image_occlusion") throw new Error("Missing image fixture");
 
+const pluginObject = {
+  id: "7d52d352-fda3-4143-9d73-d7fa4c49ee04",
+  type: "@mnemo/timeline",
+  version: "1.0.0",
+  title: "First flights",
+  data: { events: [{ id: "jet", text: "Private study passage" }] },
+};
+
 const input: EncodeMnemoArchiveInput = { kind: "object", title: "Study set", objects: [deck] };
 const article: SourceMeta = {
   id: "private-source",
@@ -144,6 +152,103 @@ describe("portable Mnemo archives", () => {
   });
 });
 
+describe("plugin object archives", () => {
+  const pluginArchive: EncodeMnemoArchiveInput = {
+    kind: "object",
+    title: "First flights",
+    objects: [],
+    pluginObjects: [pluginObject],
+    includeSourceMaterial: true,
+  };
+
+  it("round-trips a plugin object as data with a versioned identity and explicit consent", () => {
+    const zip = encodeMnemoArchive(pluginArchive);
+    const archive = decodeMnemoArchive(zip);
+    expect(archive.objects).toEqual([]);
+    expect(archive.pluginObjects).toEqual([pluginObject]);
+    expect(archive.manifest).toMatchObject({
+      version: 2,
+      sourceMaterialIncluded: true,
+      pluginObjects: [
+        { id: pluginObject.id, type: pluginObject.type, version: pluginObject.version },
+      ],
+    });
+    expect(Object.keys(unzipSync(zip))).toEqual([
+      "manifest.json",
+      "plugin-objects/" + pluginObject.id + ".json",
+    ]);
+    expect(() =>
+      encodeMnemoArchive({ ...input, kind: "subject", pluginObjects: [pluginObject] }),
+    ).toThrow(/explicit source material consent/);
+    expect(decodeMnemoArchive(encodeMnemoArchive(input))).toMatchObject({
+      manifest: { version: 1 },
+      pluginObjects: [],
+    });
+  });
+
+  it("rejects undeclared plugin data, grant metadata, and mismatched identities", () => {
+    const archive = encodeMnemoArchive(pluginArchive);
+    const files = unzipSync(archive);
+    const file = "plugin-objects/" + pluginObject.id + ".json";
+    const { manifest } = decodeMnemoArchive(archive);
+    expect(() =>
+      decodeMnemoArchive(
+        zipSync({
+          ...files,
+          "manifest.json": json({ ...manifest, sourceMaterialIncluded: false }),
+        }),
+      ),
+    ).toThrow(ValidationError);
+    expect(() =>
+      decodeMnemoArchive(
+        zipSync({ ...files, [file]: json({ ...pluginObject, version: "2.0.0" }) }),
+      ),
+    ).toThrow(/identity does not match/);
+    expect(() =>
+      decodeMnemoArchive(
+        zipSync({ ...files, [file]: json({ ...pluginObject, permissions: ["network"] }) }),
+      ),
+    ).toThrow(ValidationError);
+    expect(() =>
+      decodeMnemoArchive(zipSync({ ...files, "plugins/example/plugin.cjs": json("bundle") })),
+    ).toThrow(/unsafe or duplicate entry path/);
+    expect(() =>
+      decodeMnemoArchive(
+        zipSync({ ...unzipSync(encodeMnemoArchive(input)), [file]: json(pluginObject) }),
+      ),
+    ).toThrow(/unlisted entries/);
+  });
+
+  it("bounds plugin payloads and checks IDs across object types", () => {
+    expect(() =>
+      encodeMnemoArchive({
+        ...pluginArchive,
+        kind: "subject",
+        objects: [{ ...deck, id: pluginObject.id.toUpperCase() }],
+      }),
+    ).toThrow(/Duplicate archive object IDs/);
+    expect(() =>
+      encodeMnemoArchive({
+        ...pluginArchive,
+        pluginObjects: [{ ...pluginObject, data: "a".repeat(1024 * 1024) }],
+      }),
+    ).toThrow(/Plugin archive object is too large/);
+    const nested = Array.from({ length: 42 }).reduce<unknown>((value) => [value], null);
+    const zip = encodeMnemoArchive(pluginArchive);
+    const files = unzipSync(zip);
+    const file = "plugin-objects/" + pluginObject.id + ".json";
+    expect(() =>
+      decodeMnemoArchive(zipSync({ ...files, [file]: json({ ...pluginObject, data: nested }) })),
+    ).toThrow(/nested too deeply/);
+    const unsupportedData = { ["__proto__"]: { text: "preserve or reject" } };
+    expect(() =>
+      decodeMnemoArchive(
+        zipSync({ ...files, [file]: json({ ...pluginObject, data: unsupportedData }) }),
+      ),
+    ).toThrow(/unsupported key/);
+  });
+});
+
 describe("defensive ZIP and schema handling", () => {
   it.each([
     "../manifest.json",
@@ -202,7 +307,7 @@ describe("defensive ZIP and schema handling", () => {
     ).toThrow(/does not match its manifest/);
     const manifest = JSON.parse(string(files["manifest.json"]));
     expect(() =>
-      decodeMnemoArchive(zipSync({ ...files, "manifest.json": json({ ...manifest, version: 2 }) })),
+      decodeMnemoArchive(zipSync({ ...files, "manifest.json": json({ ...manifest, version: 3 }) })),
     ).toThrow(ValidationError);
   });
 });

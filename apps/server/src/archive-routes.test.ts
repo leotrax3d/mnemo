@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -99,6 +99,47 @@ describe("portable archive routes", () => {
     expect(withSources.objects).toEqual([object]);
     expect(withSources.sources[0]?.markdown).toBe("Private extracted source");
     expect(Buffer.from(withSources.sources[0]?.original ?? []).toString()).toBe("Private original");
+  });
+
+  it("blocks mixed core and plugin archives before any destination writes", async () => {
+    const subject = ctx.store.createWorkspace({ name: "Destination" });
+    const deck = ctx.store.createObject(subject.id, { ...createBody("deck"), id: "existing" });
+    const incoming = { ...deck, id: "incoming" };
+    const input = encodeMnemoArchive({
+      kind: "subject",
+      title: "Incoming",
+      objects: [incoming],
+      pluginObjects: [
+        {
+          id: "7d52d352-fda3-4143-9d73-d7fa4c49ee04",
+          type: "@mnemo/timeline",
+          version: "1.0.0",
+          title: "Timeline",
+          data: { events: [] },
+        },
+      ],
+      includeSourceMaterial: true,
+    });
+    const url = "/api/subjects/" + subject.id + "/archive/preview?includeSourceMaterial=true";
+    const response = await app.inject({
+      method: "POST",
+      url,
+      headers: { "content-type": type },
+      payload: Buffer.from(input),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toMatch(/plugin objects is not available/);
+    const attempt = await apply(
+      subject.id,
+      envelope(input, {
+        archiveDigest: createHash("sha256").update(input).digest("hex"),
+        includeSourceMaterial: true,
+        choices: [{ id: incoming.id, revision: null }],
+      }),
+    );
+    expect(attempt.statusCode).toBe(400);
+    expect(attempt.json().error).toMatch(/plugin objects is not available/);
+    expect(ctx.store.objects(subject.id)).toEqual([deck]);
   });
 
   it("classifies imports without changing the destination", async () => {

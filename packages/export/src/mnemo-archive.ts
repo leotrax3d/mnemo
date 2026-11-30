@@ -26,6 +26,9 @@ import {
 
 export { MNEMO_ARCHIVE_LIMITS, type MnemoArchiveLimits };
 export const MNEMO_ARCHIVE_VERSION = 1;
+const PLUGIN_ARCHIVE_VERSION = 2;
+const MAX_PLUGIN_OBJECTS = 64;
+const MAX_PLUGIN_DATA_BYTES = 1024 * 1024;
 const ARCHIVE_ID = IdSchema.refine(isPortableId, "ID is not a portable filename");
 const TITLE = z.string().trim().min(1).max(300);
 const ASSET_NAME = z
@@ -33,9 +36,25 @@ const ASSET_NAME = z
   .regex(ASSET_NAME_PATTERN)
   .refine((name) => isArchivePath(`assets/${name}`));
 const PAGE = z.number().int().positive();
-const manifestSchema = z.strictObject({
+const pluginReferenceSchema = z.strictObject({
+  id: z.uuid(),
+  type: z
+    .string()
+    .regex(/^(?:@[a-z0-9][a-z0-9_.-]*\/)?[a-z0-9][a-z0-9_.-]*$/)
+    .max(80),
+  version: z
+    .string()
+    .regex(/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/)
+    .max(80),
+});
+const pluginDataSchema = z.json();
+const pluginObjectSchema = z.strictObject({
+  ...pluginReferenceSchema.shape,
+  title: z.string().trim().min(1).max(200),
+  data: z.unknown(),
+});
+const manifestFields = {
   format: z.literal("mnemo"),
-  version: z.literal(MNEMO_ARCHIVE_VERSION),
   kind: z.enum(["object", "subject"]),
   title: TITLE,
   sourceMaterialIncluded: z.boolean(),
@@ -48,9 +67,20 @@ const manifestSchema = z.strictObject({
     .max(MNEMO_ARCHIVE_LIMITS.entries),
   assets: z.array(ASSET_NAME).max(MNEMO_ARCHIVE_LIMITS.entries),
   omittedAssets: z.array(ASSET_NAME).max(MNEMO_ARCHIVE_LIMITS.entries),
-});
+};
+const manifestSchema = z.discriminatedUnion("version", [
+  z.strictObject({ ...manifestFields, version: z.literal(MNEMO_ARCHIVE_VERSION) }),
+  z.strictObject({
+    ...manifestFields,
+    version: z.literal(PLUGIN_ARCHIVE_VERSION),
+    sourceMaterialIncluded: z.literal(true),
+    pluginObjects: z.array(pluginReferenceSchema).min(1).max(MAX_PLUGIN_OBJECTS),
+  }),
+]);
 
 export type MnemoArchiveManifest = z.output<typeof manifestSchema>;
+/** Data and identity for an installed plugin object. The plugin schema must still validate data. */
+export type MnemoArchivePluginObject = z.output<typeof pluginObjectSchema>;
 
 export interface MnemoArchiveSource {
   meta: SourceMeta;
@@ -68,6 +98,8 @@ export interface EncodeMnemoArchiveInput {
   kind: MnemoArchiveManifest["kind"];
   title: string;
   objects: readonly LearningObject[];
+  /** Opaque plugin data can contain source material and requires explicit consent. */
+  pluginObjects?: readonly MnemoArchivePluginObject[];
   /** Safe citation metadata. Lookup IDs are for matching only and never serialized here. */
   sourceTitles?: readonly {
     id: string;
@@ -83,6 +115,7 @@ export interface EncodeMnemoArchiveInput {
 export interface DecodedMnemoArchive {
   manifest: MnemoArchiveManifest;
   objects: LearningObject[];
+  pluginObjects: MnemoArchivePluginObject[];
   sources: MnemoArchiveSource[];
   assets: MnemoArchiveAsset[];
 }
@@ -93,12 +126,28 @@ interface ArchiveOptions {
 
 const bytes = (value: unknown): Uint8Array => Buffer.from(toStableJson(value));
 const objectPath = (id: string) => `objects/${id}.json`;
+const pluginObjectPath = (id: string) => `plugin-objects/${id}.json`;
 const sourcePath = (id: string, file: string) => `sources/${id}/${file}`;
 const assetPath = (name: string) => `assets/${name}`;
 
 function unique(values: readonly string[], label: string): void {
   if (new Set(values.map((item) => item.toLowerCase())).size !== values.length)
     throw new ValidationError(`Duplicate archive ${label}`);
+}
+
+function validatePluginObject(input: unknown): MnemoArchivePluginObject {
+  const object = parseOrThrow(pluginObjectSchema, input, "plugin object");
+  // Bound recursion before Zod parses arbitrary JSON, including circular in-memory encoder input.
+  function checkDepth(value: unknown, depth: number): void {
+    if (depth > 40) throw new ValidationError("Plugin archive data is nested too deeply");
+    if (value && typeof value === "object") {
+      if (Object.hasOwn(value, "__proto__"))
+        throw new ValidationError("Plugin archive data contains an unsupported key");
+      for (const item of Object.values(value)) checkDepth(item, depth + 1);
+    }
+  }
+  checkDepth(object.data, 0);
+  return { ...object, data: parseOrThrow(pluginDataSchema, object.data, "plugin data") };
 }
 
 function referencedAssets(objects: readonly LearningObject[]): Set<string> {
@@ -166,6 +215,14 @@ export function encodeMnemoArchive(
     objects.flatMap((object) => object.sourceRefs.map((ref) => ref.sourceId)),
   );
   const sourceMaterialIncluded = input.includeSourceMaterial === true;
+  const pluginInput = input.pluginObjects ?? [];
+  if (pluginInput.length && !sourceMaterialIncluded)
+    throw new ValidationError(
+      "Sharing plugin object data requires explicit source material consent",
+    );
+  if (pluginInput.length > MAX_PLUGIN_OBJECTS)
+    throw new ValidationError("Archive has too many plugin objects");
+  const pluginObjects = pluginInput.map(validatePluginObject);
   const sources = sourceMaterialIncluded
     ? (input.sources ?? [])
         .filter(({ meta }) => mentionedSources.has(meta.id))
@@ -220,7 +277,12 @@ export function encodeMnemoArchive(
   const exportedSources = sources.filter((source) => usedSources.has(source.meta.id));
   const manifest = parseOrThrow(manifestSchema, {
     format: "mnemo",
-    version: MNEMO_ARCHIVE_VERSION,
+    ...(pluginObjects.length
+      ? {
+          version: PLUGIN_ARCHIVE_VERSION,
+          pluginObjects: pluginObjects.map(({ id, type, version }) => ({ id, type, version })),
+        }
+      : { version: MNEMO_ARCHIVE_VERSION }),
     kind: input.kind,
     title: input.title,
     sourceMaterialIncluded,
@@ -237,6 +299,12 @@ export function encodeMnemoArchive(
   const files: Record<string, Uint8Array> = { "manifest.json": bytes(manifest) };
   for (const object of objects)
     files[objectPath(object.id)] = bytes(versionedFileDocument(object, OBJECT_FILE_MIGRATIONS));
+  for (const object of pluginObjects) {
+    const payload = bytes(object);
+    if (payload.byteLength > MAX_PLUGIN_DATA_BYTES)
+      throw new ValidationError("Plugin archive object is too large");
+    files[pluginObjectPath(object.id)] = payload;
+  }
   for (const source of exportedSources) {
     const { id } = source.meta;
     files[sourcePath(id, "meta.json")] = bytes(source.meta);
@@ -262,9 +330,12 @@ export function encodeMnemoArchive(
 }
 
 function validateLayout(manifest: MnemoArchiveManifest): void {
-  if (manifest.kind === "object" && manifest.objectIds.length !== 1)
+  const pluginIds =
+    manifest.version === PLUGIN_ARCHIVE_VERSION ? manifest.pluginObjects.map(({ id }) => id) : [];
+  const ids = [...manifest.objectIds, ...pluginIds];
+  if (manifest.kind === "object" && ids.length !== 1)
     throw new ValidationError("A single-object archive must have exactly one object");
-  unique(manifest.objectIds, "object IDs");
+  unique(ids, "object IDs");
   unique(
     manifest.sources.map(({ id }) => id),
     "source IDs",
@@ -272,8 +343,8 @@ function validateLayout(manifest: MnemoArchiveManifest): void {
   unique([...manifest.assets, ...manifest.omittedAssets], "asset names");
   if (!manifest.sourceMaterialIncluded && (manifest.sources.length || manifest.assets.length))
     throw new ValidationError("Private archive declares source material");
-  const ids = new Set(manifest.objectIds);
-  if (manifest.citations.some(({ objectId }) => !ids.has(objectId)))
+  const coreIds = new Set(manifest.objectIds);
+  if (manifest.citations.some(({ objectId }) => !coreIds.has(objectId)))
     throw new ValidationError("Citation does not identify an archived object");
 }
 
@@ -319,6 +390,18 @@ export function decodeMnemoArchive(
     if (object.id !== id) throw new ValidationError("Object ID does not match its manifest");
     return object;
   });
+  const pluginObjects =
+    manifest.version === PLUGIN_ARCHIVE_VERSION
+      ? manifest.pluginObjects.map(({ id, type, version }) => {
+          const payload = take(pluginObjectPath(id));
+          if (payload.byteLength > MAX_PLUGIN_DATA_BYTES)
+            throw new ValidationError("Plugin archive object is too large");
+          const object = validatePluginObject(decodeJson(payload));
+          if (object.id !== id || object.type !== type || object.version !== version)
+            throw new ValidationError("Plugin object identity does not match its manifest");
+          return object;
+        })
+      : [];
   const sources = manifest.sources.map(({ id, original }) => {
     const meta = parseOrThrow(SourceMetaSchema, decodeJson(take(sourcePath(id, "meta.json"))));
     if (meta.id !== id) throw new ValidationError("Source ID does not match its manifest");
@@ -354,5 +437,5 @@ export function decodeMnemoArchive(
     return asset;
   });
   if (files.size) throw new ValidationError("Archive contains unlisted entries");
-  return { manifest, objects, sources, assets };
+  return { manifest, objects, pluginObjects, sources, assets };
 }

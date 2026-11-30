@@ -11,5 +11,6 @@ export {
   type EncodeMnemoArchiveInput,
   type MnemoArchiveAsset,
   type MnemoArchiveManifest,
+  type MnemoArchivePluginObject,
   type MnemoArchiveSource,
 } from "./mnemo-archive.js";

@@ -31,7 +31,11 @@ export function isArchivePath(name: string): boolean {
   if (name === "manifest.json") return true;
   const [folder, id, file, extra] = name.split("/");
   if (!id || extra !== undefined) return false;
-  if (folder === "objects" && file === undefined && id.endsWith(".json"))
+  if (
+    (folder === "objects" || folder === "plugin-objects") &&
+    file === undefined &&
+    id.endsWith(".json")
+  )
     return isPortableId(id.slice(0, -5));
   if (folder === "sources" && file !== undefined)
     return (

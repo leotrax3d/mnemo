@@ -55,6 +55,12 @@ function equalContent(a: LearningObject, b: LearningObject): boolean {
 
 type ArchiveContext = Pick<AppContext, "store" | "sources" | "assets">;
 
+function requireSupportedArchive(archive: DecodedMnemoArchive): DecodedMnemoArchive {
+  if (archive.pluginObjects.length)
+    throw new ValidationError("Importing archives with plugin objects is not available yet");
+  return archive;
+}
+
 function projectArchive(
   ctx: ArchiveContext,
   subjectId: string,
@@ -96,7 +102,7 @@ export function archivePreview(
   include: boolean,
 ) {
   const existing = index(ctx.store.objects(subjectId));
-  const archive = decodeMnemoArchive(input);
+  const archive = requireSupportedArchive(decodeMnemoArchive(input));
   const { objects } = projectArchive(ctx, subjectId, archive, include);
   return {
     archiveDigest: sha256(input),
@@ -147,7 +153,7 @@ function readImport(input: Buffer): { archive: DecodedMnemoArchive; header: Impo
     throw new ConflictError(
       "The archive bytes changed. Preview the current archive before importing.",
     );
-  return { archive: decodeMnemoArchive(zip), header };
+  return { archive: requireSupportedArchive(decodeMnemoArchive(zip)), header };
 }
 
 function planImport(

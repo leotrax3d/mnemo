@@ -99,6 +99,17 @@ describe("plugins", () => {
     expect(created.statusCode, created.body).toBe(200);
     const id = created.json<{ id: string }>().id;
     const base = `/api/workspaces/${workspace.id}/plugins/%40mnemo%2Ftimeline/objects`;
+    const archived = {
+      ...ctx.plugins.get(workspace.id, "@mnemo/timeline", id),
+      version: "1.0.0",
+    };
+    await expect(ctx.plugins.validateArchiveObject(archived)).resolves.toBeUndefined();
+    await expect(
+      ctx.plugins.validateArchiveObject({ ...archived, version: "2.0.0" }),
+    ).rejects.toThrow(/requires @mnemo\/timeline version 2\.0\.0/);
+    await expect(
+      ctx.plugins.validateArchiveObject({ ...archived, data: { events: [] } }),
+    ).rejects.toThrow(/rejected the archived object data/);
     const otherObjects = await app.inject(base.replace(workspace.id, other.id));
     expect(otherObjects.json()).toEqual([]);
     const render = (body: object) =>
@@ -152,6 +163,9 @@ describe("plugins", () => {
     const uninstalled = await boot();
     expect((await uninstalled.app.inject("/api/plugins/tools")).json()).toEqual([]);
     expect((await uninstalled.app.inject(base)).statusCode).toBe(404);
+    await expect(uninstalled.ctx.plugins.validateArchiveObject(archived)).rejects.toThrow(
+      /unavailable/,
+    );
 
     await closeAll();
     fs.renameSync(parked, directory);
@@ -194,6 +208,14 @@ describe("plugins", () => {
       return status;
     };
     expect(getStatus().status).toBe("pending");
+    const archived = {
+      id: "7d52d352-fda3-4143-9d73-d7fa4c49ee04",
+      type: "fixture",
+      version: "1.0.0",
+      title: "Archived fixture",
+      data: {},
+    };
+    await expect(ctx.plugins.validateArchiveObject(archived)).rejects.toThrow(/unavailable/);
     expect(ctx.plugins.list()).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ status: "error", directory: "incompatible" }),
@@ -209,6 +231,8 @@ describe("plugins", () => {
     expect((await decide(true, "0".repeat(64))).statusCode).toBe(409);
     expect((await decide(false)).json().status).toBe("denied");
     expect((await decide(true)).json().status).toBe("active");
+    await expect(ctx.plugins.validateArchiveObject(archived)).resolves.toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
     const run = async (name: string) => {
       const entry = ctx.plugins.tools().find((tool) => tool.name.includes(`_${name}_`));
       if (!entry) throw new Error("Expected plugin tool");

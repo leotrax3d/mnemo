@@ -9,6 +9,7 @@ import {
   type PluginObject,
   type PluginStatus,
 } from "@mnemo/core";
+import type { MnemoArchivePluginObject } from "@mnemo/export";
 import { z } from "zod";
 import type { EventBus } from "./events.js";
 import { parse } from "./http.js";
@@ -335,6 +336,19 @@ export class Plugins {
     for (const event of events)
       this.bus.emit({ kind: "plugin.event", workspaceId: workspace, plugin: name, ...event });
     return result;
+  }
+
+  /** Preflight an archived object with the exact active plugin and no capabilities. */
+  async validateArchiveObject({ type, version, data }: MnemoArchivePluginObject): Promise<void> {
+    const entry = this.active(type);
+    if (entry.status.manifest.version !== version)
+      throw new ValidationError(`Plugin archive requires ${type} version ${version}`);
+    try {
+      await runPlugin(entry.source, "validateArchiveData", data, [], noBridge);
+    } catch {
+      throw new ValidationError(`Plugin ${type} rejected the archived object data`);
+    }
+    this.active(type);
   }
 
   async runAction(name: string, input: unknown, recordAttempt: (outcome: unknown) => void) {
