@@ -10,7 +10,10 @@ import {
   ValidationError,
   WorkspaceSchema,
   addItems,
+  editMindmapNode,
   fillItemIds,
+  mindmapParentLabel,
+  type MindmapNodeEdit,
   isId,
   itemCount,
   itemsById,
@@ -71,6 +74,29 @@ export interface StoreOptions {
 }
 
 type ObjectChange = "object.created" | "object.updated" | "object.deleted";
+
+/** Field-level diff of the given items: only fields that change, before and after. */
+function itemDiff(
+  beforeObj: LearningObject,
+  afterObj: LearningObject,
+  ids: readonly string[],
+): ItemChangeDiff[] {
+  const before = itemsById(beforeObj);
+  const after = itemsById(afterObj);
+  const diff: ItemChangeDiff[] = [];
+  for (const itemId of new Set(ids)) {
+    const old = before.get(itemId) ?? {};
+    const next = after.get(itemId) ?? {};
+    const change: ItemChangeDiff = { id: itemId, before: {}, after: {} };
+    for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
+      if (toStableJson(old[key]) === toStableJson(next[key])) continue;
+      if (old[key] !== undefined) change.before[key] = old[key];
+      if (next[key] !== undefined) change.after[key] = next[key];
+    }
+    if (Object.keys(change.before).length || Object.keys(change.after).length) diff.push(change);
+  }
+  return diff;
+}
 
 /** Items of a journaled document. Unreadable or absent documents have no items. */
 function itemsOfDocument(document: OperationDocument): Map<string, Record<string, unknown>> {
@@ -706,6 +732,63 @@ export class Store {
     return this.#itemOp(wsId, id, (obj, now) => removeItems(obj, ids, now), turnId);
   }
 
+  editMindmapNode(wsId: string, id: string, edit: MindmapNodeEdit, turnId?: string): ItemsResult {
+    return this.#itemOp(wsId, id, (obj, now) => editMindmapNode(obj, edit, now), turnId);
+  }
+
+  /** Validates a change against the current file without writing it. */
+  previewChange(wsId: string, id: string, op: (obj: LearningObject, now: Date) => ItemOpResult) {
+    const entry = this.#entry(wsId);
+    const document = this.#readRevision(entry, id);
+    if (document === null) throw new NotFoundError(`object "${id}" not found`);
+    const { data } = parseObjectFileDocument(document);
+    const { object, ids } = op(data, this.#now());
+    return { baseRevision: operationRevision(document), before: data, after: object, ids };
+  }
+
+  /** Review diff for a node rename/move, with the old and new parent labels. */
+  previewMindmapNodeEdit(wsId: string, id: string, edit: MindmapNodeEdit) {
+    const preview = this.previewChange(wsId, id, (obj, now) => editMindmapNode(obj, edit, now));
+    const diff = itemDiff(preview.before, preview.after, [edit.nodeId]);
+    const oldParent = mindmapParentLabel(preview.before, edit.nodeId);
+    const newParent = mindmapParentLabel(preview.after, edit.nodeId);
+    const change = diff[0] ?? { id: edit.nodeId, before: {}, after: {} };
+    if (oldParent !== newParent) {
+      if (oldParent !== undefined) change.before.parent = oldParent;
+      if (newParent !== undefined) change.after.parent = newParent;
+    }
+    const changed = Object.keys(change.before).length + Object.keys(change.after).length > 0;
+    return {
+      baseRevision: preview.baseRevision,
+      itemCount: changed ? 1 : 0,
+      diff: changed ? [change] : [],
+      touchesUserAuthoredContent: this.userAuthoredItemIds(wsId, id).has(edit.nodeId),
+    };
+  }
+
+  /** Review preview for added items: the new items as "after" entries. */
+  previewItemAddition(wsId: string, id: string, items: readonly unknown[], position?: number) {
+    const preview = this.previewChange(wsId, id, (obj, now) => addItems(obj, items, now, position));
+    const after = itemsById(preview.after);
+    return {
+      baseRevision: preview.baseRevision,
+      itemCount: preview.ids.length,
+      diff: preview.ids.map((itemId) => ({
+        id: itemId,
+        before: {},
+        after: after.get(itemId) ?? {},
+      })),
+      /**
+       * List additions keep their previewed ids, so accepting stores exactly what was reviewed
+       * and single items can be picked. Mind-map additions carry subtrees and stay as sent.
+       */
+      items:
+        preview.after.type === "mindmap"
+          ? [...items]
+          : preview.ids.map((itemId) => after.get(itemId)),
+    };
+  }
+
   previewItemRemoval(wsId: string, id: string, ids: readonly string[]) {
     const entry = this.#entry(wsId);
     const document = this.#readRevision(entry, id);
@@ -762,20 +845,7 @@ export class Store {
     if (document === null) throw new NotFoundError(`object "${id}" not found`);
     const { data } = parseObjectFileDocument(document);
     const { object, ids } = updateItems(data, patches, this.#now());
-    const before = itemsById(data);
-    const after = itemsById(object);
-    const diff: ItemChangeDiff[] = [];
-    for (const itemId of new Set(ids)) {
-      const old = before.get(itemId) ?? {};
-      const next = after.get(itemId) ?? {};
-      const change: ItemChangeDiff = { id: itemId, before: {}, after: {} };
-      for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
-        if (toStableJson(old[key]) === toStableJson(next[key])) continue;
-        if (old[key] !== undefined) change.before[key] = old[key];
-        if (next[key] !== undefined) change.after[key] = next[key];
-      }
-      if (Object.keys(change.before).length || Object.keys(change.after).length) diff.push(change);
-    }
+    const diff = itemDiff(data, object, ids);
     const userAuthored = this.userAuthoredItemIds(wsId, id);
     return {
       baseRevision: operationRevision(document),
@@ -794,7 +864,7 @@ export class Store {
     turnId: string,
     operationId: string,
   ): void {
-    this.#acceptReviewed(wsId, id, expectedRevision, turnId, operationId, (data, now) =>
+    this.acceptReviewedChange(wsId, id, expectedRevision, turnId, operationId, (data, now) =>
       removeItems(data, ids, now),
     );
   }
@@ -808,12 +878,12 @@ export class Store {
     turnId: string,
     operationId: string,
   ): void {
-    this.#acceptReviewed(wsId, id, expectedRevision, turnId, operationId, (data, now) =>
+    this.acceptReviewedChange(wsId, id, expectedRevision, turnId, operationId, (data, now) =>
       updateItems(data, patches, now),
     );
   }
 
-  #acceptReviewed(
+  acceptReviewedChange(
     wsId: string,
     id: string,
     expectedRevision: string,

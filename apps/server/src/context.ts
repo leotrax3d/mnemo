@@ -2,6 +2,7 @@ import { ConflictError, createScheduler, type SchedulerOptions } from "@mnemo/co
 import type { FSWatcher } from "chokidar";
 import fs from "node:fs";
 import path from "node:path";
+import { ItemRemovalProposals } from "./agents/item-removal-proposals.js";
 import { AgentService, type ProvidersFactory } from "./agents/service.js";
 import { BackupStore, type BackupInfo } from "./backup.js";
 import { readBackupSettings } from "./backup-settings.js";
@@ -51,6 +52,8 @@ export interface AppContext {
   study: StudyService;
   sessions: SessionIndex;
   agents: AgentService;
+  /** Review queue for agent changes that need the user's approval. */
+  proposals: ItemRemovalProposals;
   ingest: IngestService;
   plugins: Plugins;
   readonly backups: BackupStore;
@@ -133,6 +136,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
   const sources = new SourceStore(store, now, db);
   sources.reindex();
   const assets = new AssetStore(store, sources);
+  const proposals = new ItemRemovalProposals({ db, store, now });
   const agents = new AgentService({
     dataRoot,
     store,
@@ -140,6 +144,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     bus,
     now,
     sources,
+    userChanges: (subjectId) => proposals.takeOutcomes(subjectId),
     ...(opts.providers ? { providers: opts.providers } : {}),
   });
   const ingest = new IngestService({
@@ -182,6 +187,7 @@ export async function createContext(opts: ContextOptions): Promise<AppContext> {
     study,
     sessions,
     agents,
+    proposals,
     ingest,
     plugins,
     get backups() {

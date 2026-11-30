@@ -25,13 +25,14 @@ it("queues agent updates to user-edited items with a diff and applies them only 
             id: opts.sessionId,
             resumeId: undefined,
             async *send({ text }) {
-              const [id = "", item = ""] = text.split(":");
+              // Later turns carry a context block after the first line.
+              const [id = "", item = ""] = (text.split("\n")[0] ?? "").split(":");
               const result = await host.call("update_items", {
                 id,
                 items: [{ id: item, back: "Rewritten by the agent." }],
               });
               if (!result.ok) yield { type: "error", message: result.text };
-              else results.set(text, JSON.parse(result.text));
+              else results.set(`${id}:${item}`, JSON.parse(result.text));
               yield { type: "done" };
             },
             interrupt: () => Promise.resolve(),

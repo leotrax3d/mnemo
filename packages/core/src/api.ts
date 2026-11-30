@@ -56,6 +56,13 @@ export const UpdateItemsBody = z.strictObject({
     .min(1, "empty")
     .max(MAX_ITEMS_PER_REQUEST),
 });
+export const MindmapNodeEditBody = z.strictObject({
+  nodeId: IdSchema,
+  label: z.string().optional(),
+  note: z.string().optional(),
+  parentId: IdSchema.optional(),
+  position: z.number().int().min(0).optional(),
+});
 export const RemoveItemsBody = z.strictObject({
   ids: z.array(IdSchema).min(1, "empty").max(MAX_ITEMS_PER_REQUEST),
 });

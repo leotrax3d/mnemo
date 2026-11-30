@@ -120,6 +120,8 @@ export interface AgentServiceOptions {
   sources?: SourceStore;
   /** Replace the real providers (tests). Gets the same settings + tool host the real ones use. */
   providers?: ProvidersFactory;
+  /** One-line notes on what the user did since the agent's last turn (proposal decisions). */
+  userChanges?: (subjectId: string) => string[];
 }
 
 export type ProvidersFactory = (deps: {
@@ -446,7 +448,22 @@ export class AgentService {
         : task;
     }
     const blocks = (body.sources ?? []).map((id) => this.#sourceBlock(wsId, id)).filter(Boolean);
+    const changes = this.#userChangesBlock(wsId);
+    if (changes) blocks.push(changes);
     return blocks.length ? `${text}\n\n${blocks.join("\n\n")}` : text;
+  }
+
+  /** Compact context block (≤ ~300 tokens): decisions the user made since the last turn. */
+  #userChangesBlock(wsId: string): string {
+    let lines: string[];
+    try {
+      lines = this.#o.userChanges?.(wsId) ?? [];
+    } catch {
+      return "";
+    }
+    if (!lines.length) return "";
+    const text = lines.map((line) => "- " + line.slice(0, 200)).join("\n");
+    return `[Mnemo context]\nuserChanges:\n${text.slice(0, 1200)}`;
   }
 
   /**
