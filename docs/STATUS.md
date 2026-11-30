@@ -52,6 +52,13 @@ Update this file at the end of every work session.
   store and require explicit consent. Playwright covers plugin archive export/import, conflicts,
   missing/incompatible plugins and plugin share links.
 
+- Phase 21.5: Agent `update_items` on items the user changed last, or on more items than the threshold, queues a revision-bound proposal with a field-level before/after diff. Accept applies the exact patches through the journal. Follow-up on `claude/21-proposals-next`: `update_mindmap_node` on user-authored nodes and agent `add_items` above the threshold also queue proposals (diff shows old/new parent label for node moves). The user can accept a subset of an update or addition proposal (checkboxes in Object History). Decisions reach the agent once, as `userChanges` lines in a `[Mnemo context]` block on the next turn in that subject. Two eval cases cover pending results (`edit-pending-user-items`, `mindmap-pending-user-node`).
+
+## Contract changes
+
+- 2026-11-30 [claude]: DB migration 10 adds `kind` and `payload` to `item_removal_proposals`. `PATCH .../items` from a trusted agent turn may return 202 `PendingItemProposal`. Proposal listings include `kind` and, for updates, `diff: ItemChangeDiff[]`. Core exports `itemsById`.
+- 2026-11-30 [claude] (`claude/21-proposals-next`): DB migration 11 rebuilds `item_removal_proposals` (kinds `add-items`, `mindmap-node`; columns `decided_at`, `accepted_ids`, `delivered`). New route `POST .../objects/:id/mindmap-node` (`MindmapNodeEditBody`), which `update_mindmap_node` now uses instead of PUT. `POST .../items` from a trusted agent turn may return 202. Proposal review body accepts optional `itemIds` (update/add only, 400 otherwise). `AppContext.proposals` is shared; `AgentServiceOptions.userChanges` feeds the context block. Core exports `editMindmapNode`, `mindmapParentLabel`, `MindmapNodeEdit`. Eval cases accept `setupAuthor` (default `agent`: seeded objects count as agent-written).
+
 ## Handoff
 
 - Beta checkpoint on `codex/beta-handoff`. See [HANDOFF.md](HANDOFF.md) for verified
@@ -60,7 +67,7 @@ Update this file at the end of every work session.
 
 ## In progress
 
-- [claude] Phase 14 sharing finish, branch `claude/14-sharing-finish` (2026-11-30): done and pushed, awaiting review/merge. Optional offline HTML study page for decks is still open.
+- [claude] Integration branch `claude/beta-integration` (2026-11-30) merges Phase 14 sharing, Phase 21.5 proposals, learning-mode integration and the performance baseline. Next: run evals with a real provider; offline HTML deck study page (optional Phase 14); stats/weak-spot/daily-mix contract for plugin modes.
 
 ## MVP
 

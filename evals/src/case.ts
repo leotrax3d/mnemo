@@ -56,6 +56,8 @@ export const CaseSchema = z
     fixture: z.string().optional(),
     /** Objects created before the run (fixed ids, so prompts can refer to them). */
     setup: z.array(z.looseObject({ id: z.string(), type: z.enum(OBJECT_TYPES) })).default([]),
+    /** Who wrote the setup objects. User-authored items make agent edits wait for review. */
+    setupAuthor: z.enum(["agent", "user"]).default("agent"),
     reviews: z
       .array(
         z.strictObject({

@@ -25,7 +25,9 @@ it("requires human review for a trusted removal, checks scope and revision, and 
           return Promise.resolve({
             id: opts.sessionId,
             resumeId: undefined,
-            async *send({ text: id }) {
+            async *send({ text }) {
+              // Later turns carry a context block after the first line.
+              const id = text.split("\n")[0] ?? "";
               const result = await host.call("remove_items", { id, ids: ["remove"] });
               if (!result.ok) yield { type: "error", message: result.text };
               else pending.set(id, JSON.parse(result.text) as PendingItemRemoval);

@@ -4,6 +4,7 @@ import type {
   LearningObject,
   ObjectSummary,
   ObjectType,
+  MindmapNodeEdit,
   PendingItemRemoval,
   SearchHit,
   SourceChunkDto,
@@ -23,8 +24,13 @@ export interface MnemoApi {
   createObject(body: Record<string, unknown>): Promise<LearningObject>;
   replaceObject(id: string, body: Record<string, unknown>): Promise<LearningObject>;
   patchObject(id: string, body: Record<string, unknown>): Promise<LearningObject>;
-  addItems(id: string, items: unknown[], position?: number): Promise<ItemsResult>;
-  updateItems(id: string, items: unknown[]): Promise<ItemsResult>;
+  addItems(
+    id: string,
+    items: unknown[],
+    position?: number,
+  ): Promise<ItemsResult | PendingItemRemoval>;
+  editMindmapNode(id: string, edit: MindmapNodeEdit): Promise<ItemsResult | PendingItemRemoval>;
+  updateItems(id: string, items: unknown[]): Promise<ItemsResult | PendingItemRemoval>;
   removeItems(id: string, ids: string[]): Promise<ItemsResult | PendingItemRemoval>;
   listSources(): Promise<SourceSummary[]>;
   sourceOverview(id: string): Promise<SourceOverview>;
@@ -140,13 +146,22 @@ export class HttpApi implements MnemoApi {
     return this.request<LearningObject>("PATCH", await this.#obj(id), body);
   }
   async addItems(id: string, items: unknown[], position?: number) {
-    return this.request<ItemsResult>("POST", await this.#obj(id, "/items"), {
+    return this.request<ItemsResult | PendingItemRemoval>("POST", await this.#obj(id, "/items"), {
       items,
       ...(position !== undefined ? { position } : {}),
     });
   }
+  async editMindmapNode(id: string, edit: MindmapNodeEdit) {
+    return this.request<ItemsResult | PendingItemRemoval>(
+      "POST",
+      await this.#obj(id, "/mindmap-node"),
+      edit,
+    );
+  }
   async updateItems(id: string, items: unknown[]) {
-    return this.request<ItemsResult>("PATCH", await this.#obj(id, "/items"), { items });
+    return this.request<ItemsResult | PendingItemRemoval>("PATCH", await this.#obj(id, "/items"), {
+      items,
+    });
   }
   async removeItems(id: string, ids: string[]) {
     return this.request<ItemsResult | PendingItemRemoval>(

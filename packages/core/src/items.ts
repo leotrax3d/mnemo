@@ -80,6 +80,17 @@ function listOf(obj: LearningObject): { id: string }[] {
   return (obj as unknown as Record<string, { id: string }[]>)[ITEM_FIELDS[obj.type]] ?? [];
 }
 
+/** Items by id. Mind-map nodes are listed without their children, so a diff stays per node. */
+export function itemsById(obj: LearningObject): Map<string, Record<string, unknown>> {
+  const items = new Map<string, Record<string, unknown>>();
+  if (obj.type === "mindmap") {
+    walkMindmap(obj.root, ({ children: _children, ...node }) => items.set(node.id, node));
+    return items;
+  }
+  for (const item of listOf(obj)) items.set(item.id, item as Record<string, unknown>);
+  return items;
+}
+
 /** Number of items: cards, entries, sections, questions, steps, or mind-map nodes. */
 export function itemCount(obj: LearningObject): number {
   if (obj.type === "mindmap") {
@@ -269,4 +280,41 @@ export function moveMindmapNode(
   const at = position === undefined ? kids.length : Math.max(0, Math.min(position, kids.length));
   kids.splice(at, 0, hit.node);
   return { object: revalidate({ ...obj, root }, now), ids: [nodeId] };
+}
+
+/** One mind-map node edit: rename (label/note) and/or move (parentId, position). */
+export interface MindmapNodeEdit {
+  nodeId: string;
+  label?: string | undefined;
+  note?: string | undefined;
+  parentId?: string | undefined;
+  position?: number | undefined;
+}
+
+/** Applies a rename and/or move of one mind-map node. Shared by the server and the MCP tool. */
+export function editMindmapNode(
+  obj: LearningObject,
+  { nodeId, label, note, parentId, position }: MindmapNodeEdit,
+  now: Date,
+): ItemOpResult {
+  if (obj.type !== "mindmap") throw new ValidationError(`id: a ${obj.type} has no nodes`);
+  if (label === undefined && note === undefined && parentId === undefined)
+    throw new ValidationError(
+      'nothing to change. Expected: {"label":"New"} or {"parentId":"<nodeId>"}',
+    );
+  let next: LearningObject = obj;
+  if (parentId !== undefined) next = moveMindmapNode(next, nodeId, parentId, now, position).object;
+  if (label !== undefined || note !== undefined) {
+    const patch: Record<string, unknown> = { id: nodeId };
+    if (label !== undefined) patch.label = label;
+    if (note !== undefined) patch.note = note;
+    next = updateItems(next, [patch], now).object;
+  }
+  return { object: next, ids: [nodeId] };
+}
+
+/** Label of a mind-map node's parent, or undefined for the root or a missing node. */
+export function mindmapParentLabel(obj: LearningObject, nodeId: string): string | undefined {
+  if (obj.type !== "mindmap") return undefined;
+  return findNode(obj.root, nodeId)?.parent?.label;
 }

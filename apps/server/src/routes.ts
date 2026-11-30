@@ -16,6 +16,7 @@ import {
   PaletteQuery,
   ListObjectsQuery,
   MAX_UPLOAD_BYTES,
+  MindmapNodeEditBody,
   RemoveItemsBody,
   ReviewBody,
   SearchQuery,
@@ -28,6 +29,7 @@ import {
   ValidationError,
   WeakQuery,
   type Deck,
+  type PendingItemProposal,
   type PendingItemRemoval,
   type Vocab,
 } from "@mnemo/core";
@@ -36,10 +38,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { syncAgentFiles } from "./agent-files.js";
 import { registerAgentRoutes } from "./agents/routes.js";
-import {
-  ItemRemovalProposals,
-  registerItemRemovalProposalRoutes,
-} from "./agents/item-removal-proposals.js";
+import { registerItemRemovalProposalRoutes } from "./agents/item-removal-proposals.js";
 import { decideProposal } from "./agents/proposal-policy.js";
 import { AGENT_TURN_PROOF_HEADER } from "./agents/service.js";
 import type { AppContext } from "./context.js";
@@ -79,7 +78,7 @@ function sendFile(
 /** All REST routes under /api plus the change-event WebSocket at /api/events. */
 export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
   const { store, reviews, sources } = ctx;
-  const removalProposals = new ItemRemovalProposals(ctx);
+  const removalProposals = ctx.proposals;
   registerItemRemovalProposalRoutes(api, removalProposals);
 
   /* ---------------------------------------------------------- workspaces */
@@ -162,26 +161,111 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
 
   /* ---------------------------------------------------------- items */
 
-  api.post("/workspaces/:wsId/objects/:id/items", (req) => {
+  const pending = (reply: FastifyReply, id: string, proposalId: string) =>
+    reply
+      .status(202)
+      .send({ ok: true, status: "pending", id, proposalId } satisfies PendingItemProposal);
+
+  api.post("/workspaces/:wsId/objects/:id/items", (req, reply) => {
     const { wsId, id } = parse(ObjParams, req.params);
     const body = parse(AddItemsBody, req.body);
-    return store.addItems(
+    const turnId = ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]);
+    if (turnId === undefined) return store.addItems(wsId, id, body.items, body.position);
+
+    // Large agent additions wait for review, like large rewrites.
+    const preview = store.previewItemAddition(wsId, id, body.items, body.position);
+    const policy = decideProposal(
+      {
+        author: "agent",
+        itemCount: preview.itemCount,
+        includesDeletion: false,
+        touchesUserAuthoredContent: false,
+      },
+      { autoApprove: ctx.agents.settings.get().autoApprove },
+    );
+    if (policy.action === "apply")
+      return store.addItems(wsId, id, body.items, body.position, turnId);
+    const proposalId = removalProposals.enqueue(
       wsId,
       id,
-      body.items,
-      body.position,
-      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+      turnId,
+      {
+        kind: "add-items",
+        ids: preview.diff.map((change) => change.id),
+        payload: {
+          items: preview.items,
+          ...(body.position !== undefined ? { position: body.position } : {}),
+          diff: preview.diff,
+        },
+      },
+      preview,
     );
+    return pending(reply, id, proposalId);
   });
 
-  api.patch("/workspaces/:wsId/objects/:id/items", (req) => {
+  api.post("/workspaces/:wsId/objects/:id/mindmap-node", (req, reply) => {
     const { wsId, id } = parse(ObjParams, req.params);
-    return store.updateItems(
+    const body = parse(MindmapNodeEditBody, req.body);
+    const edit = Object.fromEntries(
+      Object.entries(body).filter(([, value]) => value !== undefined),
+    ) as typeof body;
+    const turnId = ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]);
+    if (turnId === undefined) return store.editMindmapNode(wsId, id, edit);
+
+    // Renaming or moving a node the user wrote needs the user's approval.
+    const preview = store.previewMindmapNodeEdit(wsId, id, edit);
+    const policy = decideProposal(
+      {
+        author: "agent",
+        itemCount: preview.itemCount,
+        includesDeletion: false,
+        touchesUserAuthoredContent: preview.touchesUserAuthoredContent,
+      },
+      { autoApprove: ctx.agents.settings.get().autoApprove },
+    );
+    if (policy.action === "apply") return store.editMindmapNode(wsId, id, edit, turnId);
+    const proposalId = removalProposals.enqueue(
       wsId,
       id,
-      parse(UpdateItemsBody, req.body).items,
-      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+      turnId,
+      { kind: "mindmap-node", ids: [edit.nodeId], payload: { edit, diff: preview.diff } },
+      preview,
     );
+    return pending(reply, id, proposalId);
+  });
+
+  api.patch("/workspaces/:wsId/objects/:id/items", (req, reply) => {
+    const { wsId, id } = parse(ObjParams, req.params);
+    const patches = parse(UpdateItemsBody, req.body).items;
+    const turnId = ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]);
+    if (turnId === undefined) return store.updateItems(wsId, id, patches);
+
+    // Agent edits never silently overwrite the user's work or rewrite many items at once.
+    const preview = store.previewItemUpdate(wsId, id, patches);
+    const policy = decideProposal(
+      {
+        author: "agent",
+        itemCount: preview.itemCount,
+        includesDeletion: false,
+        touchesUserAuthoredContent: preview.touchesUserAuthoredContent,
+      },
+      { autoApprove: ctx.agents.settings.get().autoApprove },
+    );
+    if (policy.action === "apply") return store.updateItems(wsId, id, patches, turnId);
+    const proposalId = removalProposals.enqueue(
+      wsId,
+      id,
+      turnId,
+      {
+        kind: "update-items",
+        ids: preview.diff.map((change) => change.id),
+        payload: { patches: [...patches], diff: preview.diff },
+      },
+      preview,
+    );
+    return reply
+      .status(202)
+      .send({ ok: true, status: "pending", id, proposalId } satisfies PendingItemProposal);
   });
 
   api.post("/workspaces/:wsId/objects/:id/items/remove", (req, reply) => {

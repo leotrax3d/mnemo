@@ -17,8 +17,8 @@ import {
   fillItemIds,
   formatFindings,
   itemCount,
+  editMindmapNode,
   lintObject,
-  moveMindmapNode,
   parseOrThrow,
   updateItems,
   type LearningObject,
@@ -429,6 +429,7 @@ export const TOOLS: ToolDef[] = [
         return { ok: true, valid: true, id, count: itemCount(local), lint: lintOf(local, refs) };
       }
       const res = await ctx.api.addItems(id, list);
+      if ("status" in res) return res;
       const after = await ctx.api.getObject(id);
       return { ok: true, id, count: res.count, ids: res.ids, lint: lintOf(after, refs) };
     },
@@ -436,13 +437,15 @@ export const TOOLS: ToolDef[] = [
 
   tool({
     name: "update_items",
-    description: 'Patch ≤ 25 items by id, changed fields only: {"id":"c1","back":"…"}.',
+    description:
+      'Patch ≤ 25 items by id, changed fields only: {"id":"c1","back":"…"}. User-authored items need approval.',
     input: z.strictObject({ id: id(), items: items(z.looseObject({ id: id() })) }),
     async run(ctx, { id, items: list }) {
       // Same code as the server: fails fast with the same one-line error, before any write.
       updateItems(await ctx.api.getObject(id), list, ctx.now());
       const refs = await expectRefs(ctx);
       const res = await ctx.api.updateItems(id, list);
+      if ("status" in res) return res;
       const after = await ctx.api.getObject(id);
       return { ok: true, id, count: res.count, lint: lintOf(after, refs) };
     },
@@ -450,7 +453,7 @@ export const TOOLS: ToolDef[] = [
 
   tool({
     name: "remove_items",
-    description: "Remove items by id. A pending proposal needs user approval before any removal.",
+    description: "Remove items by id. Removals may wait for user approval.",
     input: z.strictObject({
       id: id(),
       ids: z.array(id(), req).refine((a) => a.length > 0 && a.length <= 100, "1-100 ids"),
@@ -465,7 +468,8 @@ export const TOOLS: ToolDef[] = [
   tool({
     name: "update_mindmap_node",
     type: "mindmap",
-    description: "Rename (label/note) or move (parentId) a mind map node.",
+    description:
+      "Rename (label/note) or move (parentId) a node. User-authored nodes need approval.",
     input: z.strictObject({
       id: id(),
       nodeId: id(),
@@ -480,16 +484,19 @@ export const TOOLS: ToolDef[] = [
           'nothing to change. Expected: {"label":"New"} or {"parentId":"<nodeId>"}',
         );
       }
-      let obj = await ctx.api.getObject(id);
+      const obj = await ctx.api.getObject(id);
       if (obj.type !== "mindmap")
         throw new ToolError(`id: "${id}" is a ${obj.type}, not a mindmap`);
-      const now = ctx.now();
-      if (parentId !== undefined)
-        obj = moveMindmapNode(obj, nodeId, parentId, now, position).object;
-      if (label !== undefined || note !== undefined) {
-        obj = updateItems(obj, [{ id: nodeId, label, note }], now).object;
-      }
-      const saved = await ctx.api.replaceObject(id, obj as unknown as Record<string, unknown>);
+      const edit = Object.fromEntries(
+        Object.entries({ nodeId, label, note, parentId, position }).filter(
+          ([, v]) => v !== undefined,
+        ),
+      ) as { nodeId: string };
+      // Same code as the server: fails fast with the same one-line error, before any write.
+      editMindmapNode(obj, edit, ctx.now());
+      const res = await ctx.api.editMindmapNode(id, edit);
+      if ("status" in res) return res;
+      const saved = await ctx.api.getObject(id);
       return { ok: true, id, count: itemCount(saved), lint: lintOf(saved, await expectRefs(ctx)) };
     },
   }),

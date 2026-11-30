@@ -180,6 +180,41 @@ const MIGRATIONS: string[] = [
   CREATE INDEX item_removal_proposals_object
     ON item_removal_proposals (subject_id, object_id, created_at DESC);
   `,
+  // 10: the review queue also holds item updates. Payload keeps the exact patches and diff.
+  `
+  ALTER TABLE item_removal_proposals ADD COLUMN kind TEXT NOT NULL DEFAULT 'remove-items'
+    CHECK (kind IN ('remove-items', 'update-items'));
+  ALTER TABLE item_removal_proposals ADD COLUMN payload TEXT;
+  `,
+  // 11: mind-map node edits and large additions join the queue; decisions are told to the
+  // agent once (decided_at, delivered). SQLite can't widen a CHECK, so the table is rebuilt.
+  `
+  CREATE TABLE item_proposals_v11 (
+    id TEXT PRIMARY KEY,
+    subject_id TEXT NOT NULL,
+    object_id TEXT NOT NULL,
+    turn_id TEXT NOT NULL,
+    base_revision TEXT NOT NULL,
+    requested_ids TEXT NOT NULL,
+    item_count INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'accepted', 'rejected')),
+    kind TEXT NOT NULL DEFAULT 'remove-items'
+      CHECK (kind IN ('remove-items', 'update-items', 'add-items', 'mindmap-node')),
+    payload TEXT,
+    decided_at INTEGER,
+    accepted_ids TEXT,
+    delivered INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO item_proposals_v11 (id, subject_id, object_id, turn_id, base_revision,
+    requested_ids, item_count, created_at, state, kind, payload, delivered)
+    SELECT id, subject_id, object_id, turn_id, base_revision, requested_ids, item_count,
+    created_at, state, kind, payload, 1 FROM item_removal_proposals;
+  DROP TABLE item_removal_proposals;
+  ALTER TABLE item_proposals_v11 RENAME TO item_removal_proposals;
+  CREATE INDEX item_removal_proposals_object
+    ON item_removal_proposals (subject_id, object_id, created_at DESC);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

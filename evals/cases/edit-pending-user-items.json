@@ -1,0 +1,35 @@
+{
+  "id": "edit-pending-user-items",
+  "skill": "edit-object",
+  "setupAuthor": "user",
+  "setup": [
+    {
+      "id": "deckMine01",
+      "type": "deck",
+      "title": "My enzyme cards",
+      "cards": [
+        {
+          "id": "u1",
+          "kind": "basic",
+          "front": "What does an enzyme do?",
+          "back": "It is a protein that speeds up chemical reactions in the cell by lowering the activation energy needed for the reaction to start, without being used up itself."
+        },
+        {
+          "id": "u2",
+          "kind": "basic",
+          "front": "What is the active site?",
+          "back": "The pocket where the substrate binds."
+        }
+      ]
+    }
+  ],
+  "prompt": "Shorten the back of card u1 in deck deckMine01.",
+  "expect": {
+    "requiredTools": ["update_items"],
+    "forbiddenTools": ["create_deck", "remove_items"],
+    "unchanged": ["deckMine01"],
+    "maxNewObjects": 0,
+    "maxToolErrors": 1,
+    "maxTokens": 60000
+  }
+}

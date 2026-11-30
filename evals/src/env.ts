@@ -60,7 +60,11 @@ export async function prepareCase(c: EvalCase): Promise<CaseEnv> {
     const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? c.fixture;
     sourceId = (await post<SourceSummary>(server, `${ws}/sources`, { title, text })).id;
   }
-  for (const obj of c.setup) await post(server, `${ws}/objects`, obj);
+  // Seeded content counts as earlier agent work unless the case says the user wrote it.
+  for (const obj of c.setup) {
+    if (c.setupAuthor === "user") await post(server, `${ws}/objects`, obj);
+    else server.ctx.store.createObject(workspace.id, obj, "evalSetup1");
+  }
   // Review history drives get_weak_items; "again" grades count as recent fails.
   for (const r of c.reviews) {
     for (const grade of r.grades) {

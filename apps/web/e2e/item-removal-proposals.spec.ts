@@ -61,9 +61,72 @@ test("reviewing proposals requires confirmation and protects against stale remov
   await dialog.getByRole("button", { name: "Reject", exact: true }).click();
   expect(writes).toHaveLength(1);
   await dialog.getByRole("button", { name: "Confirm rejection" }).click();
-  await expect(dialog.getByText("No pending removals.")).toBeVisible();
+  await expect(dialog.getByText("No pending changes.")).toBeVisible();
   expect(writes).toEqual([
     { id: "first", decision: "accept", expectedRevision: baseRevision },
     { id: "second", decision: "reject", expectedRevision: baseRevision },
+  ]);
+});
+
+test("reviewing an update diff and accepting only the picked items", async ({ page, isMobile }) => {
+  await mockApi(page, { deck: REVIEW_DECK });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "mnemo-ui",
+      JSON.stringify({
+        state: { activeWorkspaceId: "ws1", tabs: { ws1: { ids: ["deck1"], active: "deck1" } } },
+        version: 0,
+      }),
+    ),
+  );
+  const base = "**/api/subjects/ws1/objects/deck1";
+  const baseRevision = "a".repeat(64);
+  let proposals: RemovalProposal[] = [
+    {
+      id: "update",
+      kind: "update-items",
+      baseRevision,
+      itemCount: 2,
+      ids: ["card1", "card2"],
+      diff: [
+        { id: "card1", before: { back: "My answer" }, after: { back: "Agent answer" } },
+        { id: "card2", before: { front: "Old front" }, after: { front: "New front" } },
+      ],
+    },
+  ];
+  const writes: unknown[] = [];
+  await page.route(base + "/history", (route) =>
+    route.fulfill({ json: { revision: baseRevision, exists: true, operations: [] } }),
+  );
+  await page.route(base + "/proposals", (route) => route.fulfill({ json: proposals }));
+  await page.route(base + "/proposals/*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    writes.push({ id, ...(route.request().postDataJSON() as object) });
+    proposals = [];
+    return route.fulfill({ json: { status: "accepted", operationId: id } });
+  });
+  await page.goto("/");
+  if (isMobile) {
+    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: /Photosynthesis/ }).click();
+  }
+  await page.getByRole("button", { name: "Object history", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Object history" });
+  await expect(dialog.getByText("Change 2 items")).toBeVisible();
+  await expect(dialog.getByText("My answer")).toBeVisible();
+  await expect(dialog.getByText("Agent answer")).toBeVisible();
+  await expect(dialog.getByText("2 of 2 selected")).toBeVisible();
+
+  const second = dialog.getByRole("checkbox", { name: "Include card2" });
+  await second.click();
+  await expect(second).not.toBeChecked();
+  await expect(dialog.getByText("1 of 2 selected")).toBeVisible();
+  await dialog.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(dialog.getByText("Apply only the 1 selected changes?")).toBeVisible();
+  expect(writes).toEqual([]);
+  await dialog.getByRole("button", { name: "Confirm changes" }).click();
+  await expect(dialog.getByText("No pending changes.")).toBeVisible();
+  expect(writes).toEqual([
+    { id: "update", decision: "accept", expectedRevision: baseRevision, itemIds: ["card1"] },
   ]);
 });

@@ -56,6 +56,13 @@ export const UpdateItemsBody = z.strictObject({
     .min(1, "empty")
     .max(MAX_ITEMS_PER_REQUEST),
 });
+export const MindmapNodeEditBody = z.strictObject({
+  nodeId: IdSchema,
+  label: z.string().optional(),
+  note: z.string().optional(),
+  parentId: IdSchema.optional(),
+  position: z.number().int().min(0).optional(),
+});
 export const RemoveItemsBody = z.strictObject({
   ids: z.array(IdSchema).min(1, "empty").max(MAX_ITEMS_PER_REQUEST),
 });
@@ -132,6 +139,16 @@ export interface PendingItemRemoval {
   status: "pending";
   id: string;
   proposalId: string;
+}
+
+/** Same shape as a pending removal: the agent's change waits for the user's review. */
+export type PendingItemProposal = PendingItemRemoval;
+
+/** One reviewed item: only the fields the proposal changes, before and after. */
+export interface ItemChangeDiff {
+  id: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
 }
 
 export interface DueItem {
