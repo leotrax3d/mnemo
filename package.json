@@ -33,6 +33,7 @@
     "mcp:inspect": "pnpm --filter @mnemo/mcp inspect",
     "skills:build": "pnpm --silent --filter @mnemo/skills build",
     "evals": "pnpm --silent --filter @mnemo/evals start",
+    "bench": "pnpm --filter @mnemo/server bench",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "devDependencies": {

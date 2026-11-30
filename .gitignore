@@ -33,3 +33,6 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 /packages/create-mnemo-plugin/api.ts
+
+# Performance benchmark reports (pnpm bench)
+bench-results/

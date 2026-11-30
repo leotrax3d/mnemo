@@ -14,7 +14,8 @@
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
     "rebuild-index": "tsx src/cli/rebuild-index.ts",
-    "seed:demo": "tsx src/cli/seed-demo.ts"
+    "seed:demo": "tsx src/cli/seed-demo.ts",
+    "bench": "tsx bench/run.ts"
   },
   "dependencies": {
     "@fastify/websocket": "^11.3.7",
