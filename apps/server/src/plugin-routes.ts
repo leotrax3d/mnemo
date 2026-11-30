@@ -1,4 +1,11 @@
-import { GRADES, isDue, SrsStateSchema, ValidationError, type PluginView } from "@mnemo/core";
+import {
+  GRADES,
+  isDue,
+  PLUGIN_RENDERER_MODULE,
+  SrsStateSchema,
+  ValidationError,
+  type PluginView,
+} from "@mnemo/core";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "./context.js";
@@ -92,7 +99,7 @@ export function registerPluginRoutes(api: FastifyInstance, ctx: AppContext): voi
       .type("text/javascript; charset=utf-8")
       .header("cache-control", "no-store")
       .header("x-content-type-options", "nosniff")
-      .send(RENDERER_MODULE);
+      .send(PLUGIN_RENDERER_MODULE);
   });
   api.get("/workspaces/:wsId/plugins/attempts", (req) => {
     const { wsId } = parse(workspaceParams, req.params);
@@ -209,46 +216,6 @@ export function registerPluginRoutes(api: FastifyInstance, ctx: AppContext): voi
     })();
   });
 }
-
-// Host-owned ES module. Guest output is data and cannot set attributes that load resources,
-// inject markup, style the app globally, or execute a browser callback.
-const RENDERER_MODULE = `
-export function createRenderer(React) {
-  return function PluginRenderer({ tree, onAction }) {
-    const form = React.useRef(null);
-    const fields = () => Object.fromEntries(new FormData(form.current));
-    function render(node, key, timelineItem = false) {
-      if (node === null || typeof node !== "object") return node;
-      const { type, props, children } = node;
-      const attrs = { key };
-      if (props.layout === "timeline") attrs.className = "flex gap-4 overflow-x-auto py-3";
-      if (timelineItem && type === "li") {
-        attrs.className = "rounded-lg border p-3";
-        attrs.style = { flex: "0 0 13rem" };
-      }
-      if (props.layout === "row") attrs.className = "flex flex-wrap items-center gap-2";
-      if (type === "time") attrs.dateTime = props.dateTime;
-      if (type === "input") Object.assign(attrs, { name: props.name, defaultValue: props.value, className: "rounded border px-2 py-1" });
-      if (type === "button") Object.assign(attrs, {
-        type: "button", className: "rounded border px-2 py-1",
-        onClick: props.action ? () => onAction(props.action, fields()) : undefined,
-      });
-      if (props.dragIndex !== undefined) Object.assign(attrs, {
-        draggable: true, onDragStart: (event) => event.dataTransfer.setData("text/plain", String(props.dragIndex)),
-      });
-      if (props.dropAction) Object.assign(attrs, {
-        onDragOver: (event) => event.preventDefault(),
-        onDrop: (event) => {
-          event.preventDefault();
-          onAction(props.dropAction, { ...fields(), from: event.dataTransfer.getData("text/plain") });
-        },
-      });
-      return type === "input" ? React.createElement(type, attrs) : React.createElement(type, attrs, props.text, ...children.map((child, index) => render(child, index, props.layout === "timeline")));
-    }
-    return React.createElement("form", { ref: form, className: "space-y-3", onSubmit: (event) => event.preventDefault() }, render(tree, 0));
-  };
-}
-`;
 
 function checkViewSize(tree: unknown): void {
   const pending = [{ node: tree, depth: 0 }];

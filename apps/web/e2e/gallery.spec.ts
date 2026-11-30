@@ -10,6 +10,7 @@ const TYPES = [
   "image_occlusion",
   "math_generator",
 ] as const;
+const MODES = ["fade_text", "sort_into", "sentence_builder", "memory_palace"] as const;
 
 for (const theme of ["light", "dark"] as const) {
   test(`gallery renders every renderer and state (${theme})`, async ({ page }) => {
@@ -27,6 +28,12 @@ for (const theme of ["light", "dark"] as const) {
         await expect(page.getByTestId(`${type}-${state}`)).toBeVisible();
       }
     }
+    for (const mode of MODES) {
+      for (const state of ["initial", "checked"]) {
+        await expect(page.getByTestId(`${mode}-${state}`).locator("form")).toBeVisible();
+      }
+    }
+    await expect(page.getByTestId("memory_palace-checked")).toContainText("Mercury");
     await expect(page.getByTestId("deck-filled").getByTestId("deck-card")).toHaveCount(7);
     await expect(page.getByTestId("mindmap-filled").getByTestId("mm-node")).toHaveCount(15);
     await expect(page.getByTestId("sheet-filled").locator("figure.mermaid svg")).toBeVisible();

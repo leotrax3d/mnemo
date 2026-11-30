@@ -19,6 +19,7 @@ export * from "./stable-json.js";
 export * from "./study.js";
 export * from "./text.js";
 export * from "./plugins.js";
+export * from "./plugin-renderer.js";
 export * from "./migrations.js";
 export * from "./palette.js";
 export * from "./subject-structure.js";

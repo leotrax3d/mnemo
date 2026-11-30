@@ -21,13 +21,16 @@ import { cn } from "@/lib/utils";
 import { registerLocalAsset } from "@/lib/assets";
 import cellDemo from "./assets/cell-demo.png?url";
 import { GALLERY_ASSET, GALLERY_FIXTURES, emptyOf } from "./gallery-fixtures";
+import { GalleryModeView } from "./gallery-mode-view";
+import { GALLERY_MODES } from "./gallery-modes";
 
 registerLocalAsset(GALLERY_ASSET, cellDemo);
 
 /**
  * Dev-only renderer gallery at /dev/gallery: every renderer in filled / empty / loading / error
  * states, editable in memory. `?type=deck` shows one type, `?state=filled` one state,
- * `?theme=dark|light` forces the theme (for screenshots).
+ * `?theme=dark|light` forces the theme (for screenshots). `?type=modes` shows only the learning-mode
+ * plugins, which render through the host plugin renderer in their initial and checked states.
  */
 export default function GalleryApp() {
   return (
@@ -56,6 +59,7 @@ function Gallery() {
   }, [forced, setTheme]);
 
   const types = OBJECT_TYPES.filter((ty) => !only || ty === only);
+  const showModes = !only || (only as string) === "modes";
   const states = STATES.filter((s) => !onlyState || s === onlyState);
 
   return (
@@ -115,6 +119,30 @@ function Gallery() {
             </div>
           </section>
         ))}
+        {showModes &&
+          GALLERY_MODES.map((mode) => (
+            <section
+              key={mode.slug}
+              id={mode.slug}
+              className="scroll-mt-20 space-y-6"
+              data-testid={`gallery-${mode.slug}`}
+            >
+              <h2 className="text-lg">{mode.label}</h2>
+              <div className="grid gap-6 xl:grid-cols-2">
+                {(["initial", "checked"] as const).map((state) => (
+                  <Frame
+                    key={state}
+                    label={state}
+                    wide={false}
+                    tall={false}
+                    testId={`${mode.slug}-${state}`}
+                  >
+                    <GalleryModeView mode={mode} checked={state === "checked"} />
+                  </Frame>
+                ))}
+              </div>
+            </section>
+          ))}
       </main>
     </div>
   );
