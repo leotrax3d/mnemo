@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   archiveImportEnvelope,
   canReplaceArchiveRow,
+  normalizePluginPreview,
   objectArchivePath,
+  pluginObjectArchivePath,
   type ArchivePreview,
 } from "./archive";
 
@@ -45,6 +47,39 @@ describe("archive client", () => {
     expect(new Uint8Array(buffer.slice(4 + headerLength))).toEqual(payload);
   });
 
+  it("adds a choice for every plugin record in a mixed archive", async () => {
+    const mixed: ArchivePreview = {
+      ...preview,
+      pluginObjects: [
+        {
+          id: "7d52d352-fda3-4143-9d73-d7fa4c49ee04",
+          type: "timeline",
+          version: "1.0.0",
+          title: "Rome",
+          status: "conflict",
+          revision: "c".repeat(64),
+          plugin: true,
+        },
+      ],
+    };
+    const actions = new Map([
+      ["edit", "skip" as const],
+      ["7d52d352-fda3-4143-9d73-d7fa4c49ee04", "duplicate" as const],
+    ]);
+    const buffer = await archiveImportEnvelope(new Blob(), mixed, actions, true).arrayBuffer();
+    const headerLength = new DataView(buffer).getUint32(0);
+    const header = JSON.parse(new TextDecoder().decode(buffer.slice(4, 4 + headerLength)));
+    expect(header.choices).toEqual([
+      { id: "new", revision: null },
+      { id: "edit", revision: "b".repeat(64), action: "skip" },
+      {
+        id: "7d52d352-fda3-4143-9d73-d7fa4c49ee04",
+        revision: "c".repeat(64),
+        action: "duplicate",
+      },
+    ]);
+  });
+
   it("includes source consent only after the user opts in", async () => {
     const buffer = await archiveImportEnvelope(new Blob(), preview, new Map(), true).arrayBuffer();
     const headerLength = new DataView(buffer).getUint32(0);
@@ -71,5 +106,46 @@ describe("archive client", () => {
     expect(
       objectArchivePath("https://elsewhere.test/api/workspaces/s1/objects/d1/export"),
     ).toBeUndefined();
+  });
+});
+
+describe("plugin archives", () => {
+  it("builds an encoded plugin object archive path", () => {
+    expect(pluginObjectArchivePath("s1", "time line", "0b1c")).toBe(
+      "/subjects/s1/plugins/time%20line/objects/0b1c/archive.mnemo",
+    );
+  });
+
+  it("normalizes a plugin preview and keeps consent in the import header", async () => {
+    const normalized = normalizePluginPreview({
+      archiveDigest: "c".repeat(64),
+      objects: [
+        {
+          id: "p1",
+          title: "Dates",
+          type: "timeline",
+          version: "1.0.0",
+          status: "conflict",
+          revision: "d".repeat(64),
+          existing: { id: "p1", title: "Old dates", type: "timeline" },
+        },
+      ],
+    });
+    expect(normalized.manifest.title).toBe("Dates");
+    expect(normalized.objects[0]).not.toHaveProperty("version");
+    const envelope = archiveImportEnvelope(
+      new Blob(["zip"]),
+      normalized,
+      new Map([["p1", "duplicate"]]),
+      true,
+    );
+    const bytes = new Uint8Array(await envelope.arrayBuffer());
+    const length = new DataView(bytes.buffer).getUint32(0, false);
+    const header = JSON.parse(new TextDecoder().decode(bytes.slice(4, 4 + length))) as unknown;
+    expect(header).toEqual({
+      archiveDigest: "c".repeat(64),
+      choices: [{ id: "p1", revision: "d".repeat(64), action: "duplicate" }],
+      includeSourceMaterial: true,
+    });
   });
 });

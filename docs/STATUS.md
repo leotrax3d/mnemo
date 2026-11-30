@@ -42,6 +42,16 @@ Update this file at the end of every work session.
 - Phase 21.5: Object History reviews trusted agent item-removal proposals by selector and count,
   with revision checks and explicit confirmation before acceptance or rejection.
 
+- Phase 14: Plugin objects have consent-gated web export and import (preview, Duplicate/Skip, no Replace). Missing or incompatible plugins show the server's preflight error.
+- Phase 14: mixed subject archives. Subject export adds plugin records (v2 data-only, exact plugin
+  version) only with source consent plus a second "include plugin data" opt-in. Preview lists
+  plugin rows and cannot apply them without consent; import preflights every plugin record
+  (exact active version + schema) before any write. Plugin files, permissions and review history
+  are never included. Server tests and Playwright specs (desktop + 390 px) cover this.
+- Phase 14: read-only, expiring, revocable share links for plugin objects reuse the in-memory link
+  store and require explicit consent. Playwright covers plugin archive export/import, conflicts,
+  missing/incompatible plugins and plugin share links.
+
 ## Handoff
 
 - Beta checkpoint on `codex/beta-handoff`. See [HANDOFF.md](HANDOFF.md) for verified
@@ -50,7 +60,7 @@ Update this file at the end of every work session.
 
 ## In progress
 
-No active claim. The next agent can claim a slice from the handoff.
+- [claude] Phase 14 sharing finish, branch `claude/14-sharing-finish` (2026-11-30): done and pushed, awaiting review/merge. Optional offline HTML study page for decks is still open.
 
 ## MVP
 
@@ -72,7 +82,7 @@ work after the MVP.
 ## Next
 
 - Managed desktop HTTPS shipped in npm `0.1.6`. The native Tauri installer, tray and updater are still open under Phase 8.
-- Connect plugin archive endpoints to the browser UI and continue mixed-archive support.
+- Phase 14 optional: export a deck as a self-contained offline HTML study page.
 - Extend agent proposals to other qualifying writes and show a verifiable diff.
 - Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
 
@@ -90,6 +100,11 @@ work after the MVP.
 ## Contract changes
 
 - The subject API is available on `/api/subjects` in subject mode. The existing workspace routes remain compatibility aliases.
+- 2026-11-30 (claude): `POST /api/subjects/:id/archive.mnemo` accepts `includePluginData: true`
+  (with `includeSourceMaterial: true`). Subject archive preview returns `pluginObjects[]`
+  (`{ id, title, type, version, status, revision, existing?, plugin: true }`) and import choices
+  must cover plugin record IDs too. New `POST|DELETE /api/subjects/:id/plugins/:name/objects/:uuid/share-links[/:linkId]`
+  (body `{ expiresInMinutes, includeSourceMaterial: true }`).
 
 ## Decisions log
 - 2026-11-28: Claude Code and Codex use the same spec and coordinate work through STATUS.md and per-task branches.

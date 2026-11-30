@@ -29,6 +29,8 @@ export const ARCHIVE_TYPE = "application/vnd.mnemo+zip";
 const SubjectParams = z.object({ subjectId: IdSchema });
 const ObjectParams = SubjectParams.extend({ objectId: IdSchema.optional() });
 const ExplicitConsent = z.strictObject({ includeSourceMaterial: z.literal(true) });
+/** Plugin data is opaque, so a subject archive includes it only with a second explicit opt-in. */
+const SubjectConsent = ExplicitConsent.extend({ includePluginData: z.literal(true).optional() });
 const EmptyQuery = z.strictObject({});
 const SOURCE_INTERNAL = new Set(["source.json", "chunks.json", "extracted.md"]);
 const META_BYTES = 64 * 1024;
@@ -179,8 +181,15 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
     (_req, body, done) => done(null, body),
   );
 
-  const download = (reply: FastifyReply, params: unknown, include: boolean) => {
+  const download = async (
+    reply: FastifyReply,
+    params: unknown,
+    include: boolean,
+    withPlugins = false,
+  ) => {
     const { subjectId, objectId } = parse(ObjectParams, params);
+    if (withPlugins && objectId)
+      throw new ValidationError("Plugin data can only be added to subject archives");
     const subject = ctx.store.getWorkspace(subjectId);
     const objects = objectId
       ? [ctx.store.getObject(subjectId, objectId)]
@@ -188,12 +197,16 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
     const title = objects.length === 1 && objectId ? objects[0]?.title : subject.name;
     if (!title) throw new NotFoundError("Archive object not found");
     const references = collectReferences(ctx, subjectId, objects, include);
+    // Only object data and the exact plugin version: never plugin files, permissions or reviews.
+    const pluginObjects = withPlugins ? ctx.plugins.archiveObjects(subjectId) : [];
+    for (const object of pluginObjects) await ctx.plugins.validateArchiveObject(object);
     return sendArchive(
       reply,
       encodeMnemoArchive({
         kind: objectId ? "object" : "subject",
         title,
         objects,
+        ...(pluginObjects.length ? { pluginObjects } : {}),
         ...references,
         ...(include ? { includeSourceMaterial: true } : {}),
       }),
@@ -210,8 +223,8 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
       return download(reply, req.params, false);
     });
     api.post(route, (req, reply) => {
-      parse(ExplicitConsent, req.body);
-      return download(reply, req.params, true);
+      const consent = parse(SubjectConsent, req.body);
+      return download(reply, req.params, true, consent.includePluginData === true);
     });
   }
 
@@ -228,14 +241,14 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
         done();
       },
     },
-    (req, reply) => {
+    async (req, reply) => {
       const { subjectId } = parse(SubjectParams, req.params);
       if (!Buffer.isBuffer(req.body))
         throw new ValidationError("Send the .mnemo archive as raw bytes");
       return reply
         .header("cache-control", "no-store")
         .send(
-          archivePreview(
+          await archivePreview(
             ctx,
             subjectId,
             req.body,
@@ -260,12 +273,12 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
         done();
       },
     },
-    (req, reply) => {
+    async (req, reply) => {
       const { subjectId } = parse(SubjectParams, req.params);
       if (!Buffer.isBuffer(req.body)) throw new ValidationError("Send a Mnemo import envelope");
       return reply
         .header("cache-control", "no-store")
-        .send(applyArchiveImport(ctx, subjectId, req.body));
+        .send(await applyArchiveImport(ctx, subjectId, req.body));
     },
   );
 }

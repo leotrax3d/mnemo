@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { t } from "@/i18n";
 import { objectArchivePath } from "@/lib/archive";
-import { useAuthStatus } from "@/lib/use-auth-status";
+import { useCanShareLinks } from "@/lib/use-auth-status";
 import { ShareLinkDialog } from "./share-link-dialog";
 
 type Format = "pdf" | "apkg";
@@ -51,16 +51,9 @@ export function ExportMenu({
 }) {
   const options = exportOptions(type);
   const archive = objectArchivePath(base);
-  const { data: auth } = useAuthStatus();
+  const canShare = useCanShareLinks();
   const sharePath =
-    archive &&
-    auth?.remote &&
-    auth.authenticated &&
-    auth.csrf &&
-    location.protocol === "https:" &&
-    !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
-      ? archive.replace(/archive\.mnemo$/, "share-links")
-      : undefined;
+    archive && canShare ? archive.replace(/archive\.mnemo$/, "share-links") : undefined;
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);

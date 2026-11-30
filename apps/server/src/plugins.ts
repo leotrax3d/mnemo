@@ -344,6 +344,18 @@ export class Plugins {
     return { ...object, version: this.active(name).status.manifest.version };
   }
 
+  /** Objects of every active plugin in a subject, tagged with the exact plugin version. */
+  archiveObjects(workspace: string): MnemoArchivePluginObject[] {
+    return [...this.#installed.values()].flatMap(({ status, description }) =>
+      status.status === "active" && description
+        ? this.#objects(workspace, status.manifest.name).map((object) => ({
+            ...object,
+            version: status.manifest.version,
+          }))
+        : [],
+    );
+  }
+
   findArchiveObject(workspace: string, name: string, id: string): PluginObject | undefined {
     const row = this.db
       .prepare(

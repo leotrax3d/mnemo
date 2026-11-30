@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -33,19 +34,27 @@ export function ShareLinkDialog({
   open,
   setOpen,
   restoreFocus,
+  plugin = false,
 }: {
   path: string;
   open: boolean;
   setOpen: (open: boolean) => void;
   restoreFocus: () => void;
+  /** Plugin data can't be inspected by Mnemo, so a plugin link needs explicit consent. */
+  plugin?: boolean;
 }) {
   const id = useId();
   const urlField = useRef<HTMLInputElement>(null);
   const [minutes, setMinutes] = useState("60");
+  const [consented, setConsented] = useState(false);
   const [link, setLink] = useState<ShareLink>();
   const [feedback, setFeedback] = useState<"copied" | "copyFailed" | "revoked" | "expired">();
   const create = useMutation({
-    mutationFn: () => api<ShareLink>("POST", path, { expiresInMinutes: Number(minutes) }),
+    mutationFn: () =>
+      api<ShareLink>("POST", path, {
+        expiresInMinutes: Number(minutes),
+        ...(plugin ? { includeSourceMaterial: true } : {}),
+      }),
     onSuccess: (created) => {
       setLink(created);
       setFeedback(undefined);
@@ -129,6 +138,17 @@ export function ShareLinkDialog({
                 </Label>
               ))}
             </RadioGroup>
+            {plugin && (
+              <div className="flex items-start gap-3 rounded-md border p-3">
+                <Checkbox
+                  id={`${id}-consent`}
+                  checked={consented}
+                  disabled={create.isPending}
+                  onCheckedChange={(value) => setConsented(value === true)}
+                />
+                <Label htmlFor={`${id}-consent`}>{t("archive.pluginConsent")}</Label>
+              </div>
+            )}
           </div>
         )}
         {feedback && (
@@ -164,7 +184,7 @@ export function ShareLinkDialog({
           ) : (
             <Button
               className="pointer-coarse:h-11"
-              disabled={create.isPending || revoke.isPending}
+              disabled={create.isPending || revoke.isPending || (plugin && !consented)}
               onClick={() => create.mutate()}
             >
               {t(create.isPending ? "share.creating" : "share.create")}

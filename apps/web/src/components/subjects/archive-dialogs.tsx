@@ -19,10 +19,13 @@ import {
   canReplaceArchiveRow,
   downloadArchive,
   importArchive,
+  importPluginArchive,
   previewArchive,
+  previewPluginArchive,
   type ArchiveAction,
   type ArchivePreview,
   type ArchivePreviewRow,
+  type PluginArchivePreviewRow,
 } from "@/lib/archive";
 import { typeLabel } from "@/lib/objects";
 
@@ -30,15 +33,23 @@ export function ArchiveExportDialog({
   path,
   title,
   close,
+  plugin = false,
+  subject = false,
 }: {
   path: string;
   title: string;
   close(): void;
+  /** Plugin data can't be inspected by Mnemo, so export always needs explicit consent. */
+  plugin?: boolean;
+  /** Subject archives can add installed plugin data after a second explicit opt-in. */
+  subject?: boolean;
 }) {
   const [withSources, setWithSources] = useState(false);
+  const [withPlugins, setWithPlugins] = useState(false);
   const consent = useId();
+  const pluginConsent = useId();
   const request = useMutation({
-    mutationFn: () => downloadArchive(path, title, withSources),
+    mutationFn: () => downloadArchive(path, title, withSources, withSources && withPlugins),
     onSuccess: close,
   });
   return (
@@ -46,7 +57,9 @@ export function ArchiveExportDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("archive.exportTitle", { title })}</DialogTitle>
-          <DialogDescription>{t("archive.exportBody")}</DialogDescription>
+          <DialogDescription>
+            {t(plugin ? "archive.pluginExportBody" : "archive.exportBody")}
+          </DialogDescription>
         </DialogHeader>
         <div className="flex items-start gap-3 rounded-md border p-3">
           <Checkbox
@@ -56,10 +69,26 @@ export function ArchiveExportDialog({
             onCheckedChange={(value) => setWithSources(value === true)}
           />
           <div className="space-y-1">
-            <Label htmlFor={consent}>{t("archive.includeSources")}</Label>
+            <Label htmlFor={consent}>
+              {t(plugin ? "archive.pluginConsent" : "archive.includeSources")}
+            </Label>
             <p className="text-sm text-muted-foreground">{t("archive.sourceRights")}</p>
           </div>
         </div>
+        {subject && (
+          <div className="flex items-start gap-3 rounded-md border p-3">
+            <Checkbox
+              id={pluginConsent}
+              checked={withSources && withPlugins}
+              disabled={request.isPending || !withSources}
+              onCheckedChange={(value) => setWithPlugins(value === true)}
+            />
+            <div className="space-y-1">
+              <Label htmlFor={pluginConsent}>{t("archive.includePluginData")}</Label>
+              <p className="text-sm text-muted-foreground">{t("archive.includePluginDataHint")}</p>
+            </div>
+          </div>
+        )}
         {request.error && (
           <p role="alert" className="text-sm text-destructive">
             {request.error.message}
@@ -69,7 +98,10 @@ export function ArchiveExportDialog({
           <Button variant="outline" onClick={close} disabled={request.isPending}>
             {t("common.cancel")}
           </Button>
-          <Button onClick={() => request.mutate()} disabled={request.isPending}>
+          <Button
+            onClick={() => request.mutate()}
+            disabled={request.isPending || (plugin && !withSources)}
+          >
             {t(request.isPending ? "archive.exporting" : "archive.download")}
           </Button>
         </DialogFooter>
@@ -85,11 +117,13 @@ function ArchiveConflict({
   choice,
   change,
   disabled,
+  allowReplace,
 }: {
-  row: ArchivePreviewRow;
+  row: ArchivePreviewRow | PluginArchivePreviewRow;
   choice?: ArchiveAction;
   change(action: ArchiveAction): void;
   disabled: boolean;
+  allowReplace: boolean;
 }) {
   const prefix = useId();
   return (
@@ -103,19 +137,20 @@ function ArchiveConflict({
       }}
       className="flex flex-wrap gap-1"
     >
-      {ACTIONS.filter((action) => action !== "replace" || canReplaceArchiveRow(row)).map(
-        (action) => (
-          <div key={action} className="flex items-center gap-2 rounded-md px-2">
-            <RadioGroupItem id={`${prefix}-${action}`} value={action} />
-            <Label
-              className="min-h-9 cursor-pointer py-1 pointer-coarse:min-h-11"
-              htmlFor={`${prefix}-${action}`}
-            >
-              {t(`archive.${action}`)}
-            </Label>
-          </div>
-        ),
-      )}
+      {ACTIONS.filter(
+        (action) =>
+          action !== "replace" || (allowReplace && !("plugin" in row) && canReplaceArchiveRow(row)),
+      ).map((action) => (
+        <div key={action} className="flex items-center gap-2 rounded-md px-2">
+          <RadioGroupItem id={`${prefix}-${action}`} value={action} />
+          <Label
+            className="min-h-9 cursor-pointer py-1 pointer-coarse:min-h-11"
+            htmlFor={`${prefix}-${action}`}
+          >
+            {t(`archive.${action}`)}
+          </Label>
+        </div>
+      ))}
     </RadioGroup>
   );
 }
@@ -124,26 +159,37 @@ export function ArchiveImportDialog({
   subjectId,
   title,
   close,
+  plugin,
 }: {
   subjectId: string;
   title: string;
   close(): void;
+  /** Import a single plugin object. Requires consent first, and never offers Replace. */
+  plugin?: { onImported(): Promise<unknown> };
 }) {
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState<ArchivePreview>();
   const [actions, setActions] = useState<ReadonlyMap<string, ArchiveAction>>(new Map());
   const [withSources, setWithSources] = useState(false);
+  const [pluginConsent, setPluginConsent] = useState(false);
   const sourcesInput = useId();
+  const consentInput = useId();
   const fileInput = useId();
   const inspect = useMutation({
     mutationFn: ({ next, include }: { next: File; include: boolean }) =>
-      previewArchive(subjectId, next, include),
+      plugin ? previewPluginArchive(subjectId, next) : previewArchive(subjectId, next, include),
     onSuccess: setPreview,
   });
   const commit = useMutation({
     mutationFn: ({ file, preview }: { file: File; preview: ArchivePreview }) =>
-      importArchive(subjectId, file, preview, actions, withSources),
+      plugin
+        ? importPluginArchive(subjectId, file, preview, actions)
+        : importArchive(subjectId, file, preview, actions, withSources),
     onSuccess: async (result) => {
+      if (plugin) {
+        await plugin.onImported();
+        return;
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.objects(subjectId) }),
         queryClient.invalidateQueries({ queryKey: qk.overview }),
@@ -164,19 +210,24 @@ export function ArchiveImportDialog({
     if (next) inspect.mutate({ next, include });
   };
   const complete = Boolean(commit.data);
+  const pluginRows = preview?.pluginObjects ?? [];
   const ready =
     file &&
     preview?.canApply &&
     inspect.isSuccess &&
-    preview.objects.length > 0 &&
-    preview.objects.every(({ status, id }) => status !== "conflict" || actions.has(id));
+    preview.objects.length + pluginRows.length > 0 &&
+    [...preview.objects, ...pluginRows].every(
+      ({ status, id }) => status !== "conflict" || actions.has(id),
+    );
 
   return (
     <Dialog open onOpenChange={(open) => !open && !commit.isPending && close()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("archive.importTitle", { title })}</DialogTitle>
-          <DialogDescription>{t("archive.importBody")}</DialogDescription>
+          <DialogDescription>
+            {t(plugin ? "archive.pluginImportBody" : "archive.importBody")}
+          </DialogDescription>
         </DialogHeader>
         {complete ? (
           <p role="status">
@@ -190,13 +241,24 @@ export function ArchiveImportDialog({
           </p>
         ) : (
           <>
+            {plugin && (
+              <div className="flex items-start gap-3 rounded-md border p-3">
+                <Checkbox
+                  id={consentInput}
+                  checked={pluginConsent}
+                  disabled={busy || Boolean(file)}
+                  onCheckedChange={(value) => setPluginConsent(value === true)}
+                />
+                <Label htmlFor={consentInput}>{t("archive.pluginImportConsent")}</Label>
+              </div>
+            )}
             <div className="grid gap-2">
               <Label htmlFor={fileInput}>{t("archive.pickFile")}</Label>
               <Input
                 id={fileInput}
                 type="file"
                 accept=".mnemo,application/vnd.mnemo+zip"
-                disabled={busy}
+                disabled={busy || (plugin !== undefined && !pluginConsent)}
                 onChange={(event) => inspectFile(event.target.files?.[0])}
               />
             </div>
@@ -216,12 +278,22 @@ export function ArchiveImportDialog({
                       disabled={busy}
                       onCheckedChange={(checked) => inspectFile(file, checked === true)}
                     />
-                    <Label htmlFor={sourcesInput}>{t("archive.includeSources")}</Label>
+                    <Label htmlFor={sourcesInput}>
+                      {t(
+                        pluginRows.length
+                          ? "archive.includeSourcesAndPlugins"
+                          : "archive.includeSources",
+                      )}
+                    </Label>
                   </div>
                 )}
                 {!preview.canApply && (
                   <p className="rounded-md border p-3 text-sm" role="alert">
-                    {t("archive.sourceImportUnavailable")}
+                    {t(
+                      pluginRows.length
+                        ? "archive.pluginDataNeedsConsent"
+                        : "archive.sourceImportUnavailable",
+                    )}
                   </p>
                 )}
                 {preview.manifest.omittedAssets.length > 0 && (
@@ -229,7 +301,7 @@ export function ArchiveImportDialog({
                     {t("archive.omittedAssets", { count: preview.manifest.omittedAssets.length })}
                   </p>
                 )}
-                {!preview.objects.length && (
+                {!preview.objects.length && !pluginRows.length && (
                   <p className="text-sm text-muted-foreground">{t("archive.empty")}</p>
                 )}
                 <ul
@@ -241,7 +313,8 @@ export function ArchiveImportDialog({
                       <div className="flex min-w-0 flex-wrap justify-between gap-x-2 text-sm">
                         <span className="min-w-0 font-medium break-words">{row.title}</span>
                         <span className="text-muted-foreground">
-                          {typeLabel(row.type)} · {t(`archive.status.${row.status}`)}
+                          {plugin ? row.type : typeLabel(row.type)} ·{" "}
+                          {t(`archive.status.${row.status}`)}
                         </span>
                       </div>
                       {row.status === "conflict" && row.existing && (
@@ -254,6 +327,34 @@ export function ArchiveImportDialog({
                           row={row}
                           choice={actions.get(row.id)}
                           disabled={busy}
+                          allowReplace={!plugin}
+                          change={(action) =>
+                            setActions((prev) => new Map(prev).set(row.id, action))
+                          }
+                        />
+                      )}
+                    </li>
+                  ))}
+                  {pluginRows.map((row) => (
+                    <li key={row.id} className="space-y-2 rounded-md border p-2">
+                      <div className="flex min-w-0 flex-wrap justify-between gap-x-2 text-sm">
+                        <span className="min-w-0 font-medium break-words">{row.title}</span>
+                        <span className="min-w-0 break-words text-muted-foreground">
+                          {t("archive.pluginRow", { plugin: row.type, version: row.version })} ·{" "}
+                          {t(`archive.status.${row.status}`)}
+                        </span>
+                      </div>
+                      {row.status === "conflict" && row.existing && (
+                        <p className="text-xs break-words text-muted-foreground">
+                          {t("archive.existing", { title: row.existing.title })}
+                        </p>
+                      )}
+                      {row.status === "conflict" && preview.canApply && inspect.isSuccess && (
+                        <ArchiveConflict
+                          row={row}
+                          choice={actions.get(row.id)}
+                          disabled={busy}
+                          allowReplace={false}
                           change={(action) =>
                             setActions((prev) => new Map(prev).set(row.id, action))
                           }
