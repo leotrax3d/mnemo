@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { GRADES, type Grade, type PluginStatus, type PluginView } from "@mnemo/core";
-import { Archive, Puzzle, Upload } from "lucide-react";
+import { Archive, Link, Puzzle, Upload } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,10 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ShareLinkDialog } from "@/components/renderers/share-link-dialog";
 import { ArchiveExportDialog, ArchiveImportDialog } from "@/components/subjects/archive-dialogs";
 import { t } from "@/i18n";
 import { ApiError, api, queryClient } from "@/lib/api";
 import { pluginObjectArchivePath } from "@/lib/archive";
+import { useCanShareLinks } from "@/lib/use-auth-status";
 
 const statusKey = ["plugins"] as const;
 const permissionLabels = {
@@ -258,6 +260,11 @@ function PluginObjectPane({
   });
   const [reviewing, setReviewing] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
+  const [sharing, setSharing] = React.useState(false);
+  const shareTrigger = React.useRef<HTMLButtonElement>(null);
+  const sharePath = useCanShareLinks()
+    ? archivePath.replace(/archive\.mnemo$/, "share-links")
+    : undefined;
   const Renderer = module.data;
   const current =
     action.data && action.submittedAt >= initial.dataUpdatedAt ? action.data : initial.data;
@@ -287,6 +294,28 @@ function PluginObjectPane({
                 close={() => setExporting(false)}
                 plugin
               />
+            )}
+            {sharePath && (
+              <>
+                <Button
+                  ref={shareTrigger}
+                  variant="outline"
+                  size="sm"
+                  className="pointer-coarse:h-11"
+                  onClick={() => setSharing(true)}
+                >
+                  <Link />
+                  {t("share.title")}
+                </Button>
+                <ShareLinkDialog
+                  key={sharePath}
+                  path={sharePath}
+                  open={sharing}
+                  setOpen={setSharing}
+                  restoreFocus={() => shareTrigger.current?.focus()}
+                  plugin
+                />
+              </>
             )}
             {current.review && (
               <Button variant="outline" size="sm" onClick={() => setReviewing(!reviewing)}>

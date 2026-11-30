@@ -43,8 +43,8 @@ async function pluginMock(page: Page) {
   );
 }
 
-async function openPluginObjects(page: Page, phone: boolean) {
-  await page.goto("/");
+async function openPluginObjects(page: Page, phone: boolean, url = "/") {
+  await page.goto(url);
   await page.getByRole("button", { name: phone ? "Library" : "Open canvas", exact: true }).click();
   await page.getByRole("button", { name: "Plugin objects" }).click();
   return page.getByRole("dialog", { name: "Plugin objects" });
@@ -161,4 +161,60 @@ test("plugin import shows why a missing or incompatible plugin blocks it", async
   await expect(dialog.getByRole("alert")).toHaveText(errors[1] ?? "");
   await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
   expect(importCalls).toBe(0);
+});
+
+test("plugin share links need consent over authenticated HTTPS and can be revoked", async ({
+  page,
+  baseURL,
+}, info) => {
+  const origin = "https://mnemo.test";
+  const url = `${origin}/share#${"a".repeat(43)}`;
+  if (!baseURL) throw new Error("Missing Vite test URL");
+  // Serve Vite's assets at a synthetic HTTPS origin.
+  await page.route(`${origin}/**`, async (route) => {
+    const response = await route.fetch({ url: route.request().url().replace(origin, baseURL) });
+    return route.fulfill({ response });
+  });
+  await pluginMock(page);
+  await page.route("**/api/auth/status", (route) =>
+    route.fulfill({ json: { remote: true, local: false, authenticated: true, csrf: "csrf-1" } }),
+  );
+  const path = `**/api/subjects/ws1/plugins/${plugin}/objects/${objectId}/share-links`;
+  const bodies: unknown[] = [];
+  await page.route(path, (route) => {
+    expect(route.request().headers()["x-mnemo-csrf"]).toBe("csrf-1");
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 201,
+      json: { id: "link1", url, expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+    });
+  });
+  let revoked = false;
+  await page.route(`${path}/link1`, (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    revoked = true;
+    return route.fulfill({ status: 204 });
+  });
+
+  const library = await openPluginObjects(page, info.project.name === "phone", origin);
+  await library.getByRole("button", { name: "Roman history" }).click();
+  await library.getByRole("button", { name: "Share link" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share link" });
+  const create = dialog.getByRole("button", { name: "Create link" });
+  await expect(create).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  await create.click();
+  await expect(dialog.getByRole("textbox", { name: "Share URL" })).toHaveValue(url);
+  expect(bodies).toEqual([{ expiresInMinutes: 60, includeSourceMaterial: true }]);
+  await dialog.getByRole("button", { name: "Revoke link" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Link revoked.");
+  expect(revoked).toBe(true);
+});
+
+test("plugin share links are hidden without remote HTTPS", async ({ page }, info) => {
+  await pluginMock(page);
+  const library = await openPluginObjects(page, info.project.name === "phone");
+  await library.getByRole("button", { name: "Roman history" }).click();
+  await expect(library.getByText("Rendered plugin view")).toBeVisible();
+  await expect(library.getByRole("button", { name: "Share link" })).toHaveCount(0);
 });

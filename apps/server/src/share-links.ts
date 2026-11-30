@@ -19,12 +19,27 @@ const RevokeParams = ObjectParams.extend({ linkId: IdSchema });
 const CreateLink = z.strictObject({
   expiresInMinutes: z.number().int().min(1).max(1440).default(TTL_MINUTES),
 });
+const PluginParams = z.object({
+  subjectId: IdSchema,
+  name: z.string().min(1).max(80),
+  id: z.uuid(),
+});
+const PluginRevokeParams = PluginParams.extend({ linkId: IdSchema });
+/** Plugin data is opaque to Mnemo, so sharing it needs the same explicit consent as an archive. */
+const CreatePluginLink = CreateLink.extend({ includeSourceMaterial: z.literal(true) });
+const LINK_LIMITS = {
+  archiveBytes: MAX_LINK_BYTES,
+  entryBytes: MAX_LINK_BYTES,
+  expandedBytes: MAX_LINK_BYTES,
+};
 
 interface Link {
   id: string;
   origin: string;
   subjectId: string;
   objectId: string;
+  /** Set for a plugin object link; objectId is then the plugin object ID. */
+  plugin?: string;
   expiresAt: number;
   archive: Uint8Array;
 }
@@ -122,11 +137,16 @@ export function registerShareManagement(
   links: ShareLinks,
   remote: boolean,
 ) {
+  /** Share management only works from the authenticated remote HTTPS session that will serve the link. */
+  const sessionOrigin = (req: FastifyRequest) => {
+    const origin = shareOrigin(req, remote);
+    return origin && req.mnemoAuth?.session && req.headers.origin === origin ? origin : undefined;
+  };
   const path = "/subjects/:subjectId/objects/:objectId/share-links";
   api.post(path, (req, reply) => {
     headers(reply);
-    const origin = shareOrigin(req, remote);
-    if (!origin || !req.mnemoAuth?.session || req.headers.origin !== origin)
+    const origin = sessionOrigin(req);
+    if (!origin)
       return reply
         .code(403)
         .send({ error: "Create share links from an authenticated remote HTTPS session" });
@@ -135,13 +155,7 @@ export function registerShareManagement(
     const object = ctx.store.getObject(subjectId, objectId);
     const archive = encodeMnemoArchive(
       { kind: "object", title: object.title, objects: [object] },
-      {
-        limits: {
-          archiveBytes: MAX_LINK_BYTES,
-          entryBytes: MAX_LINK_BYTES,
-          expandedBytes: MAX_LINK_BYTES,
-        },
-      },
+      { limits: LINK_LIMITS },
     );
     return reply
       .code(201)
@@ -150,14 +164,55 @@ export function registerShareManagement(
 
   api.delete(`${path}/:linkId`, (req, reply) => {
     headers(reply);
-    const origin = shareOrigin(req, remote);
-    if (!origin || !req.mnemoAuth?.session || req.headers.origin !== origin)
+    if (!sessionOrigin(req))
       return reply
         .code(403)
         .send({ error: "Revoke share links from an authenticated remote HTTPS session" });
     const { subjectId, objectId, linkId } = parse(RevokeParams, req.params);
     if (!links.revoke(subjectId, objectId, linkId))
       throw new NotFoundError("Share link unavailable");
+    return reply.code(204).send();
+  });
+
+  const pluginPath = "/subjects/:subjectId/plugins/:name/objects/:id/share-links";
+  api.post(pluginPath, async (req, reply) => {
+    headers(reply);
+    const origin = sessionOrigin(req);
+    if (!origin)
+      return reply
+        .code(403)
+        .send({ error: "Create share links from an authenticated remote HTTPS session" });
+    const { subjectId, name, id } = parse(PluginParams, req.params);
+    const { expiresInMinutes } = parse(CreatePluginLink, req.body);
+    ctx.store.getWorkspace(subjectId);
+    // Only the object's data and exact plugin version: no plugin files, permissions or reviews.
+    const object = ctx.plugins.archiveObject(subjectId, name, id);
+    await ctx.plugins.validateArchiveObject(object);
+    const archive = encodeMnemoArchive(
+      {
+        kind: "object",
+        title: object.title,
+        objects: [],
+        pluginObjects: [object],
+        includeSourceMaterial: true,
+      },
+      { limits: LINK_LIMITS },
+    );
+    return reply
+      .code(201)
+      .send(
+        links.create({ origin, subjectId, objectId: id, plugin: name, archive }, expiresInMinutes),
+      );
+  });
+
+  api.delete(`${pluginPath}/:linkId`, (req, reply) => {
+    headers(reply);
+    if (!sessionOrigin(req))
+      return reply
+        .code(403)
+        .send({ error: "Revoke share links from an authenticated remote HTTPS session" });
+    const { subjectId, id, linkId } = parse(PluginRevokeParams, req.params);
+    if (!links.revoke(subjectId, id, linkId)) throw new NotFoundError("Share link unavailable");
     return reply.code(204).send();
   });
 }
@@ -227,11 +282,16 @@ export function registerSharePublic(
     if (!origin) throw new NotFoundError("Share link unavailable");
     const link = links.read(req.headers[TOKEN_HEADER], origin);
     // A deleted object isn't shareable, even if a watcher notification has not arrived yet.
-    try {
-      ctx.store.getObject(link.subjectId, link.objectId);
-    } catch (error) {
-      if (!(error instanceof NotFoundError)) throw error;
-      throw new NotFoundError("Share link unavailable");
+    if (link.plugin) {
+      if (!ctx.plugins.findArchiveObject(link.subjectId, link.plugin, link.objectId))
+        throw new NotFoundError("Share link unavailable");
+    } else {
+      try {
+        ctx.store.getObject(link.subjectId, link.objectId);
+      } catch (error) {
+        if (!(error instanceof NotFoundError)) throw error;
+        throw new NotFoundError("Share link unavailable");
+      }
     }
     return reply
       .type("application/vnd.mnemo+zip")
