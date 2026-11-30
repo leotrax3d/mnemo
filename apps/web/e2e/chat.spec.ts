@@ -100,6 +100,46 @@ test("chips send an MCP prompt action", async ({ page }) => {
     .toEqual({ text: "the Krebs cycle", action: { name: "make-flashcards" } });
 });
 
+test("slash actions filter by keyboard and keep a draft until Send", async ({ page }) => {
+  const api = await mockApi(page);
+  await page.goto("/");
+  await api.socket;
+  const box = page.getByRole("textbox", { name: /Ask/ });
+  const search = page.getByRole("combobox", { name: "Search chat actions…" });
+
+  await box.press("/");
+  await expect(search).toBeFocused();
+  await search.fill("diagram");
+  await expect(page.getByText("No matching actions.")).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toBeHidden();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("/");
+
+  await box.fill("");
+  await box.press("/");
+  await search.fill("mind");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(box).toHaveValue("");
+  await page.getByRole("button", { name: "Remove action: Mind map" }).click();
+  await expect(box).toBeFocused();
+
+  await box.fill("the Krebs cycle");
+  await page.getByRole("button", { name: "Chat actions" }).click();
+  await search.fill("quiz");
+  await search.press("Enter");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("the Krebs cycle");
+  await expect(page.getByRole("button", { name: "Remove action: Quiz" })).toBeVisible();
+  expect(api.sent).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect
+    .poll(() => api.sent[0])
+    .toEqual({ text: "the Krebs cycle", action: { name: "make-quiz" } });
+});
+
 test("settings show provider status and setup hints", async ({ page }, testInfo) => {
   await mockApi(page);
   await page.goto("/");

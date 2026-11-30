@@ -1,9 +1,10 @@
 import { useUiStore } from "@/stores/ui";
 import { SUPPORTED_UPLOADS, type ChatAction, type IngestJobDto } from "@mnemo/core";
-import { ArrowUp, FileUp, Paperclip, Square } from "lucide-react";
+import { ArrowUp, FileUp, Paperclip, Square, X } from "lucide-react";
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { IngestJobRow } from "@/components/chat/ingest-job";
+import { SlashActions } from "@/components/chat/slash-actions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -54,6 +55,10 @@ export function Composer({
   onOpen,
 }: ComposerProps) {
   const [draft, setDraft] = useState("");
+  const [action, setAction] = useState<ChatAction>();
+  const [slashOpen, setSlashOpen] = useState(false);
+  const typedSlash = useRef(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const setFeynman = useUiStore((s) => s.setFeynman);
   const [dragging, setDragging] = useState(false);
   const [sending, setSending] = useState(false);
@@ -87,17 +92,18 @@ export function Composer({
     }
   };
 
-  const send = async (action?: ChatAction) => {
-    if (!canSend || (!draft.trim() && !action && sources.length === 0)) return;
+  const send = async (nextAction = action) => {
+    if (!canSend || (!draft.trim() && !nextAction && sources.length === 0)) return;
     setSending(true);
     const ok = await onSend({
       text: draft.trim(),
-      ...(action ? { action } : {}),
+      ...(nextAction ? { action: nextAction } : {}),
       ...(sources.length ? { sources } : {}),
     });
     setSending(false);
     if (ok) {
       setDraft("");
+      setAction(undefined);
       clear(wsId);
     }
   };
@@ -144,7 +150,7 @@ export function Composer({
     if (url?.kind === "url") void track(ingestUrl(wsId, url.url, sessionId));
   };
 
-  const hasContent = Boolean(draft.trim()) || sources.length > 0;
+  const hasContent = Boolean(draft.trim() || action) || sources.length > 0;
   const sendButton = (
     <Button
       type="submit"
@@ -200,9 +206,38 @@ export function Composer({
             ))}
           </ul>
         )}
+        {action && (
+          <div className="flex items-center gap-1 px-2" role="status">
+            <span className="text-sm text-muted-foreground">{t(`action.${action}`)}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="pointer-coarse:size-11"
+              aria-label={t("chat.removeAction", { action: t(`action.${action}`) })}
+              onClick={() => {
+                setAction(undefined);
+                editor.current?.focus();
+              }}
+            >
+              <X />
+            </Button>
+          </div>
+        )}
         <Textarea
+          ref={editor}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            const value = e.target.value;
+            setDraft(value);
+            if (
+              value === "/" &&
+              !(e.nativeEvent instanceof InputEvent && e.nativeEvent.isComposing)
+            ) {
+              typedSlash.current = true;
+              setSlashOpen(true);
+            }
+          }}
           onKeyDown={onKey}
           onPaste={onPaste}
           placeholder={t("chat.placeholder")}
@@ -224,7 +259,7 @@ export function Composer({
             e.target.value = "";
           }}
         />
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button
             type="button"
             variant="outline"
@@ -235,6 +270,22 @@ export function Composer({
           >
             <Paperclip />
           </Button>
+          <SlashActions
+            open={slashOpen}
+            onOpenChange={setSlashOpen}
+            onCloseAutoFocus={(e) => {
+              if (!typedSlash.current) return;
+              typedSlash.current = false;
+              e.preventDefault();
+              editor.current?.focus();
+            }}
+            onSelect={(selected) => {
+              if (typedSlash.current) setDraft("");
+              typedSlash.current = true;
+              setAction(selected);
+              setSlashOpen(false);
+            }}
+          />
           {CHIPS.map((c) => (
             <Button
               key={c.action}
