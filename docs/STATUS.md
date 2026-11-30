@@ -30,25 +30,27 @@ Update this file at the end of every work session.
 
 - Phases 15–20: plugin practice now records subject-local attempts without raw answers. Global stats, weak spots, confusion and daily mix integration remain open.
 
-- Phase 14: expiring read-only HTTPS object links and their export-menu controls are tested. Plugin object archives remain open.
+- Phase 14: expiring read-only HTTPS links are tested. Separate single-plugin archive API supports consent, validated preview, duplicate and skip. Plugin archive UI and mixed archives are open.
 - Phase 17.2: safe deterministic step grading is implemented. The player and hint workflow remain open.
 - Phase 18.1: sentence-builder plugin with deterministic grading and attempt recording is tested. Gallery, central evals and touch drag are pending.
 
 - Phase 19.2: isolated memory palace with ordered recall, review and local attempts. Cross-object item links and shared room selection remain open.
 
-- Phase 20.2: the deterministic planner and subject API use real due FSRS reviews, recorded item timings and study-plan exam priority.
-- Phase 22.5: mind map lint warns about more than five explicitly assigned hues.
+- Phase 20.2: the Review picker runs the real due FSRS plan in order, with a configurable duration estimate. Knowledge map and cross-mode daily mix remain open.
+- Phase 22.5–6: mind-map lint warns about more than five explicitly assigned hues. Review cards use their subject hue.
+- Phase 23.2: chat slash actions queue real commands and send only on explicit submit.
+- Phase 21.5: Object History reviews trusted agent item-removal proposals by selector and count,
+  with revision checks and explicit confirmation before acceptance or rejection.
+
+## Handoff
+
+- Beta checkpoint on `codex/beta-handoff`. See [HANDOFF.md](HANDOFF.md) for verified
+  behavior, remaining contracts and the next implementation steps.
+- Phases 14–24 remain open. Ten have working slices and Phase 24 is specified.
 
 ## In progress
 
-
-
-
-
-- [codex] Phase 20.2, connect daily mix to the real due queue – branch codex/20-daily-mix-api – since 2026-11-30
-
-
-- [codex] Phase 21.5, AI change proposal decision and conflict policy – branch codex/21-proposal-policy – since 2026-11-30
+No active claim. The next agent can claim a slice from the handoff.
 
 ## MVP
 
@@ -70,8 +72,8 @@ work after the MVP.
 ## Next
 
 - Managed desktop HTTPS shipped in npm `0.1.6`. The native Tauri installer, tray and updater are still open under Phase 8.
-- Connect the portable archive codec to subject routes and the import conflict preview.
-- Define the shared edit operation path before wiring full editors, undo and AI change proposals.
+- Connect plugin archive endpoints to the browser UI and continue mixed-archive support.
+- Extend agent proposals to other qualifying writes and show a verifiable diff.
 - Continue independent slices in the [implementation order](IMPLEMENTATION-ORDER.md).
 
 ## Roadmap overview
