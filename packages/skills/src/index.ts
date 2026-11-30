@@ -22,6 +22,10 @@ export const SKILL_NAMES = [
   "make-animation",
   "make-occlusion",
   "make-math",
+  "make-progressive-cloze",
+  "make-concept-sort",
+  "make-sentence-builder",
+  "make-memory-palace",
   "edit-object",
   "practice-weak-spots",
   "explain-mistake",
@@ -37,6 +41,8 @@ export interface SkillExample {
 
 export interface Skill {
   name: SkillName;
+  /** Learning-mode plugin whose namespaced tools the skill uses (from `plugin:` frontmatter). */
+  plugin?: string;
   /** ≤ 30 words, says WHEN to use the skill. */
   description: string;
   keywords: string[];
@@ -100,6 +106,7 @@ export function loadSkill(name: SkillName, root = SKILLS_DIR): Skill {
       .map((k) => k.trim().toLowerCase())
       .filter(Boolean),
     ...(objectType ? { objectType: objectType as ObjectType } : {}),
+    ...(data.plugin ? { plugin: data.plugin } : {}),
     body,
     examples: loadExamples(dir),
   };

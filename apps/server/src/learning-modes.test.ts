@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSkills } from "@mnemo/skills";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
 import { createContext, type AppContext } from "./context.js";
@@ -157,6 +158,36 @@ describe("learning-mode plugins", () => {
       .map((plugin) => plugin.manifest?.name)
       .sort();
     expect(active).toEqual(modes.map(({ folder }) => manifestOf(folder).name).sort());
+  });
+
+  it("runs every plugin skill's gold examples through the real namespaced tools", async () => {
+    const workspace = ctx.store.createWorkspace({ name: "Skill examples" }).id;
+    const skills = loadSkills(true).filter((skill) => skill.plugin);
+    expect(skills.map((skill) => skill.plugin).sort()).toEqual(
+      modes.map(({ folder }) => manifestOf(folder).name).sort(),
+    );
+    for (const skill of skills) {
+      const inline = JSON.parse(/```json\n(\{.*\})\n```/.exec(skill.body)?.[1] ?? "{}") as {
+        tool: string;
+        input: unknown;
+      };
+      for (const example of [...skill.examples, inline]) {
+        expect(example.tool, skill.name).toMatch(/^plugin_\w+_create_[0-9a-f]{12}$/);
+        const res = await app.inject({
+          method: "POST",
+          url: `/api/workspaces/${workspace}/plugins/tools/${example.tool}`,
+          payload: example.input as object,
+        });
+        expect(res.statusCode, `${skill.name}: ${res.body}`).toBe(200);
+        expect(res.json<{ lint: string[] }>().lint, skill.name).toEqual([]);
+      }
+      // Every tool the skill names must exist.
+      const tools = new Set(
+        (await app.inject("/api/plugins/tools")).json<{ name: string }[]>().map((t) => t.name),
+      );
+      for (const named of skill.body.match(/plugin_\w+_[0-9a-f]{12}/g) ?? [])
+        expect(tools.has(named), `${skill.name}: ${named}`).toBe(true);
+    }
   });
 
   it.each(modes)("$folder stores graded outcomes without raw answers", async (mode) => {

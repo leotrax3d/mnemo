@@ -25,6 +25,8 @@ function callError(tool: string, input: unknown): string {
 
 describe.each(loadSkills(true).map((s) => [s.name, s] as const))("%s examples", (_name, skill) => {
   it.each(skill.examples.map((e) => [e.file, e] as const))("%s", (_file, ex) => {
+    // Plugin tools are namespaced per plugin; apps/server/src/learning-modes.test.ts runs them.
+    if (ex.tool.startsWith("plugin_")) return;
     expect(callError(ex.tool, ex.input)).toBe("");
 
     const created = /^create_(\w+)$/.exec(ex.tool)?.[1] as ObjectType | undefined;
@@ -54,6 +56,7 @@ describe.each(loadSkills(true).map((s) => [s.name, s] as const))("%s examples", 
   it("the example in skill.md is a valid call too", () => {
     const raw = /```json\n(\{.*\})\n```/.exec(skill.body)?.[1] ?? "{}";
     const ex = JSON.parse(raw) as { tool?: string; input?: unknown };
+    if (ex.tool?.startsWith("plugin_")) return;
     expect(callError(ex.tool ?? "(missing)", ex.input)).toBe("");
   });
 });
