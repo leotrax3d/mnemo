@@ -24,7 +24,7 @@ export interface MnemoApi {
   replaceObject(id: string, body: Record<string, unknown>): Promise<LearningObject>;
   patchObject(id: string, body: Record<string, unknown>): Promise<LearningObject>;
   addItems(id: string, items: unknown[], position?: number): Promise<ItemsResult>;
-  updateItems(id: string, items: unknown[]): Promise<ItemsResult>;
+  updateItems(id: string, items: unknown[]): Promise<ItemsResult | PendingItemRemoval>;
   removeItems(id: string, ids: string[]): Promise<ItemsResult | PendingItemRemoval>;
   listSources(): Promise<SourceSummary[]>;
   sourceOverview(id: string): Promise<SourceOverview>;
@@ -146,7 +146,9 @@ export class HttpApi implements MnemoApi {
     });
   }
   async updateItems(id: string, items: unknown[]) {
-    return this.request<ItemsResult>("PATCH", await this.#obj(id, "/items"), { items });
+    return this.request<ItemsResult | PendingItemRemoval>("PATCH", await this.#obj(id, "/items"), {
+      items,
+    });
   }
   async removeItems(id: string, ids: string[]) {
     return this.request<ItemsResult | PendingItemRemoval>(

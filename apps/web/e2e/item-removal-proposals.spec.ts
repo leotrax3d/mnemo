@@ -61,7 +61,7 @@ test("reviewing proposals requires confirmation and protects against stale remov
   await dialog.getByRole("button", { name: "Reject", exact: true }).click();
   expect(writes).toHaveLength(1);
   await dialog.getByRole("button", { name: "Confirm rejection" }).click();
-  await expect(dialog.getByText("No pending removals.")).toBeVisible();
+  await expect(dialog.getByText("No pending changes.")).toBeVisible();
   expect(writes).toEqual([
     { id: "first", decision: "accept", expectedRevision: baseRevision },
     { id: "second", decision: "reject", expectedRevision: baseRevision },

@@ -44,6 +44,12 @@ Update this file at the end of every work session.
 
 - Phase 14: Plugin objects have consent-gated web export and import (preview, Duplicate/Skip, no Replace). Missing or incompatible plugins show the server's preflight error.
 
+- Phase 21.5: Agent `update_items` on items the user changed last, or on more items than the threshold, queues a revision-bound proposal with a field-level before/after diff. Accept applies the exact patches through the journal. Mindmap node moves, other mutations, selected acceptance and outcome delivery to the agent remain open.
+
+## Contract changes
+
+- 2026-11-30 [claude]: DB migration 10 adds `kind` and `payload` to `item_removal_proposals`. `PATCH .../items` from a trusted agent turn may return 202 `PendingItemProposal`. Proposal listings include `kind` and, for updates, `diff: ItemChangeDiff[]`. Core exports `itemsById`.
+
 ## Handoff
 
 - Beta checkpoint on `codex/beta-handoff`. See [HANDOFF.md](HANDOFF.md) for verified
@@ -53,6 +59,7 @@ Update this file at the end of every work session.
 ## In progress
 
 - [claude] Phase 14 plugin archive web controls, branch `claude/14-plugin-archive-ui` (2026-11-30): export and import are done. Mixed archives and plugin share links are still open.
+- [claude] Phase 21.5 update proposals, branch `claude/21-update-proposals` (2026-11-30): done, awaiting merge.
 
 ## MVP
 

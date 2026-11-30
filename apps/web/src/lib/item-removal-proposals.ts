@@ -1,7 +1,11 @@
+import type { ItemChangeDiff } from "@mnemo/core";
 import { api, qk, queryClient } from "./api";
 
 export interface RemovalProposal {
   id: string;
+  /** Older servers omit the kind; their proposals are always removals. */
+  kind?: "remove-items" | "update-items";
+  diff?: ItemChangeDiff[];
   baseRevision: string;
   ids: string[];
   itemCount: number;

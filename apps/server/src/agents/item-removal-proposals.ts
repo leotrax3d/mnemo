@@ -1,4 +1,4 @@
-import { ConflictError, IdSchema, NotFoundError, newId } from "@mnemo/core";
+import { ConflictError, IdSchema, NotFoundError, newId, type ItemChangeDiff } from "@mnemo/core";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "../context.js";
@@ -23,10 +23,22 @@ interface RemovalRow {
   itemCount: number;
   createdAt: number;
   state: "pending" | "accepted" | "rejected";
+  kind: ProposalKind;
+  payload: string | null;
 }
 
+type ProposalKind = "remove-items" | "update-items";
+/** Exact agent patches plus the diff the user reviewed. */
+interface UpdatePayload {
+  patches: unknown[];
+  diff: ItemChangeDiff[];
+}
+export type ProposalChange =
+  | { kind: "remove-items"; ids: readonly string[] }
+  | { kind: "update-items"; ids: readonly string[]; payload: UpdatePayload };
+
 const projection = `id, turn_id AS turnId, base_revision AS baseRevision,
-  requested_ids AS requestedIds, item_count AS itemCount, created_at AS createdAt, state`;
+  requested_ids AS requestedIds, item_count AS itemCount, created_at AS createdAt, state, kind, payload`;
 
 function itemIds(proposal: RemovalRow): string[] {
   return JSON.parse(proposal.requestedIds) as string[];
@@ -39,9 +51,14 @@ export class ItemRemovalProposals {
     subjectId: string,
     objectId: string,
     turnId: string,
-    ids: readonly string[],
+    change: readonly string[] | ProposalChange,
     preview: { baseRevision: string; itemCount: number },
   ): string {
+    const proposal: ProposalChange = Array.isArray(change)
+      ? { kind: "remove-items", ids: change }
+      : (change as ProposalChange);
+    const ids = proposal.ids;
+    const payload = proposal.kind === "update-items" ? JSON.stringify(proposal.payload) : null;
     const { db, now } = this.ctx;
     return db
       .transaction(() => {
@@ -56,10 +73,18 @@ export class ItemRemovalProposals {
         const prior = db
           .prepare(
             `SELECT id FROM item_removal_proposals WHERE subject_id = ? AND object_id = ?
-          AND turn_id = ? AND base_revision = ? AND requested_ids = ? AND state = 'pending'`,
+          AND turn_id = ? AND base_revision = ? AND requested_ids = ? AND state = 'pending'
+          AND kind = ? AND payload IS ?`,
           )
-          .get(subjectId, objectId, turnId, preview.baseRevision, encoded) as
-          { id: string } | undefined;
+          .get(
+            subjectId,
+            objectId,
+            turnId,
+            preview.baseRevision,
+            encoded,
+            proposal.kind,
+            payload,
+          ) as { id: string } | undefined;
         if (prior) return prior.id;
 
         const pending = db
@@ -72,8 +97,9 @@ export class ItemRemovalProposals {
         const id = newId();
         db.prepare(
           `INSERT INTO item_removal_proposals
-          (id, subject_id, object_id, turn_id, base_revision, requested_ids, item_count, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          (id, subject_id, object_id, turn_id, base_revision, requested_ids, item_count, created_at,
+          kind, payload)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           id,
           subjectId,
@@ -83,6 +109,8 @@ export class ItemRemovalProposals {
           encoded,
           preview.itemCount,
           time,
+          proposal.kind,
+          payload,
         );
         return id;
       })
@@ -101,7 +129,10 @@ export class ItemRemovalProposals {
       .all(subjectId, objectId, now().getTime() - TTL_MS) as RemovalRow[];
     return proposals.map((proposal) => ({
       id: proposal.id,
-      kind: "remove-items" as const,
+      kind: proposal.kind,
+      ...(proposal.kind === "update-items" && proposal.payload
+        ? { diff: (JSON.parse(proposal.payload) as UpdatePayload).diff }
+        : {}),
       status: "pending" as const,
       baseRevision: proposal.baseRevision,
       ids: itemIds(proposal),
@@ -137,7 +168,16 @@ export class ItemRemovalProposals {
           const recorded = store.hasAcceptedItemRemoval(subjectId, objectId, proposalId);
           if (recorded && target === "rejected")
             throw new ConflictError("This proposal was already applied.");
-          if (!recorded && target === "accepted")
+          if (!recorded && target === "accepted" && proposal.kind === "update-items")
+            store.acceptItemUpdate(
+              subjectId,
+              objectId,
+              (JSON.parse(proposal.payload ?? "{}") as UpdatePayload).patches,
+              expectedRevision,
+              proposal.turnId,
+              proposalId,
+            );
+          else if (!recorded && target === "accepted")
             store.acceptItemRemoval(
               subjectId,
               objectId,

@@ -134,6 +134,16 @@ export interface PendingItemRemoval {
   proposalId: string;
 }
 
+/** Same shape as a pending removal: the agent's change waits for the user's review. */
+export type PendingItemProposal = PendingItemRemoval;
+
+/** One reviewed item: only the fields the proposal changes, before and after. */
+export interface ItemChangeDiff {
+  id: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+}
+
 export interface DueItem {
   objectId: string;
   itemId: string;

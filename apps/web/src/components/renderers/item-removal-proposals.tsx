@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
+import type { ItemChangeDiff } from "@mnemo/core";
 import { ApiError, queryClient, qk } from "@/lib/api";
 import {
   decideRemovalProposal,
@@ -9,6 +10,36 @@ import {
   type ProposalDecision,
   type RemovalProposal,
 } from "@/lib/item-removal-proposals";
+
+function show(value: unknown): string {
+  if (value === undefined) return t("proposals.unset");
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+/** Field-level before/after for one item, so the user verifies exactly what changes. */
+function ItemDiff({ change }: { change: ItemChangeDiff }) {
+  const fields = [...new Set([...Object.keys(change.before), ...Object.keys(change.after)])];
+  return (
+    <li className="grid gap-1 rounded-md border p-2 text-sm">
+      <span className="font-mono text-xs break-all text-muted-foreground">{change.id}</span>
+      <dl className="grid gap-1">
+        {fields.map((field) => (
+          <div key={field} className="grid min-w-0 gap-1 sm:grid-cols-[6rem_1fr_1fr]">
+            <dt className="font-medium">{field}</dt>
+            <dd className="min-w-0 rounded bg-muted px-1.5 break-words line-through decoration-muted-foreground/60">
+              <span className="sr-only">{t("proposals.before")}: </span>
+              {show(change.before[field])}
+            </dd>
+            <dd className="min-w-0 rounded border px-1.5 break-words">
+              <span className="sr-only">{t("proposals.after")}: </span>
+              {show(change.after[field])}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </li>
+  );
+}
 
 interface Selection {
   proposal: RemovalProposal;
@@ -74,38 +105,63 @@ export function ItemRemovalProposals({
             const selected = selection?.proposal.id === proposal.id ? selection : undefined;
             const stale = revision !== undefined && revision !== proposal.baseRevision;
             const canAccept = revision === proposal.baseRevision;
+            const update = proposal.kind === "update-items";
+            const one = proposal.itemCount === 1;
             return (
               <li key={proposal.id} className="grid gap-2 pb-3 last:pb-0">
                 <p className="text-sm font-medium">
-                  {t(proposal.itemCount === 1 ? "proposals.oneItem" : "proposals.items", {
-                    count: proposal.itemCount,
-                  })}
+                  {t(
+                    update
+                      ? one
+                        ? "proposals.oneUpdate"
+                        : "proposals.updates"
+                      : one
+                        ? "proposals.oneItem"
+                        : "proposals.items",
+                    { count: proposal.itemCount },
+                  )}
                 </p>
-                <p className="text-xs text-muted-foreground">{t("proposals.selectors")}</p>
-                <ul className="flex flex-wrap gap-1">
-                  {proposal.ids.map((id, index) => (
-                    <li
-                      key={index}
-                      className="max-w-full rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all"
-                    >
-                      {id}
-                    </li>
-                  ))}
-                </ul>
+                {update ? (
+                  <ul className="grid max-h-[40dvh] gap-2 overflow-y-auto">
+                    {proposal.diff?.map((change) => (
+                      <ItemDiff key={change.id} change={change} />
+                    ))}
+                  </ul>
+                ) : (
+                  <>
+                    <p className="text-xs text-muted-foreground">{t("proposals.selectors")}</p>
+                    <ul className="flex flex-wrap gap-1">
+                      {proposal.ids.map((id, index) => (
+                        <li
+                          key={index}
+                          className="max-w-full rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all"
+                        >
+                          {id}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
                 {stale && <p className="text-sm text-muted-foreground">{t("proposals.stale")}</p>}
                 {selected ? (
                   <>
                     <p role="status" className="text-sm">
                       {t(
                         selected.decision === "accept"
-                          ? "proposals.confirmRemoval"
-                          : "proposals.confirmRejection",
+                          ? update
+                            ? "proposals.confirmUpdate"
+                            : "proposals.confirmRemoval"
+                          : update
+                            ? "proposals.confirmKeep"
+                            : "proposals.confirmRejection",
                       )}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         className="min-h-11"
-                        variant={selected.decision === "accept" ? "destructive" : "default"}
+                        variant={
+                          selected.decision === "accept" && !update ? "destructive" : "default"
+                        }
                         disabled={
                           busy || query.isError || (selected.decision === "accept" && !canAccept)
                         }
@@ -113,7 +169,9 @@ export function ItemRemovalProposals({
                       >
                         {t(
                           selected.decision === "accept"
-                            ? "proposals.confirmAccept"
+                            ? update
+                              ? "proposals.confirmApply"
+                              : "proposals.confirmAccept"
                             : "proposals.confirmReject",
                         )}
                       </Button>

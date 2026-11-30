@@ -13,6 +13,7 @@ import {
   fillItemIds,
   isId,
   itemCount,
+  itemsById,
   lintObject,
   newId,
   itemTexts,
@@ -25,6 +26,7 @@ import {
   toStableJson,
   updateItems,
   type ChangeEvent,
+  type ItemChangeDiff,
   type ItemOpResult,
   type ItemsResult,
   type LearningObject,
@@ -69,6 +71,16 @@ export interface StoreOptions {
 }
 
 type ObjectChange = "object.created" | "object.updated" | "object.deleted";
+
+/** Items of a journaled document. Unreadable or absent documents have no items. */
+function itemsOfDocument(document: OperationDocument): Map<string, Record<string, unknown>> {
+  if (document === null) return new Map();
+  try {
+    return itemsById(parseObjectFileDocument(document).data);
+  } catch {
+    return new Map();
+  }
+}
 
 function historyEntry({ id, author, groupId, turnId, replay, ts, patch }: OperationRecord) {
   return {
@@ -710,6 +722,69 @@ export class Store {
     return this.#operationLog(this.#entry(wsId).dir).hasCommittedOperation(id, operationId);
   }
 
+  /**
+   * Ids of items whose most recent retained change was made by the user. Walks the journal
+   * backwards from the current file. Older history beyond retention counts as unknown.
+   */
+  userAuthoredItemIds(wsId: string, id: string): Set<string> {
+    const entry = this.#entry(wsId);
+    let document = this.#readRevision(entry, id);
+    const decided = new Set<string>();
+    const user = new Set<string>();
+    if (document === null) return user;
+    const records = this.#operationLog(entry.dir).history(id);
+    for (let i = records.length - 1; i >= 0; i--) {
+      const record = records[i];
+      if (!record) break;
+      let previous: OperationDocument;
+      try {
+        previous = applyOperationPatch(document, record.patch, "backward");
+      } catch {
+        break;
+      }
+      const after = itemsOfDocument(document);
+      const before = itemsOfDocument(previous);
+      for (const itemId of new Set([...after.keys(), ...before.keys()])) {
+        if (decided.has(itemId)) continue;
+        if (toStableJson(after.get(itemId)) === toStableJson(before.get(itemId))) continue;
+        decided.add(itemId);
+        if (record.author === "user") user.add(itemId);
+      }
+      document = previous;
+    }
+    return user;
+  }
+
+  /** Validates an agent update without writing it and returns a field-level diff for review. */
+  previewItemUpdate(wsId: string, id: string, patches: readonly unknown[]) {
+    const entry = this.#entry(wsId);
+    const document = this.#readRevision(entry, id);
+    if (document === null) throw new NotFoundError(`object "${id}" not found`);
+    const { data } = parseObjectFileDocument(document);
+    const { object, ids } = updateItems(data, patches, this.#now());
+    const before = itemsById(data);
+    const after = itemsById(object);
+    const diff: ItemChangeDiff[] = [];
+    for (const itemId of new Set(ids)) {
+      const old = before.get(itemId) ?? {};
+      const next = after.get(itemId) ?? {};
+      const change: ItemChangeDiff = { id: itemId, before: {}, after: {} };
+      for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
+        if (toStableJson(old[key]) === toStableJson(next[key])) continue;
+        if (old[key] !== undefined) change.before[key] = old[key];
+        if (next[key] !== undefined) change.after[key] = next[key];
+      }
+      if (Object.keys(change.before).length || Object.keys(change.after).length) diff.push(change);
+    }
+    const userAuthored = this.userAuthoredItemIds(wsId, id);
+    return {
+      baseRevision: operationRevision(document),
+      itemCount: diff.length,
+      diff,
+      touchesUserAuthoredContent: diff.some(({ id }) => userAuthored.has(id)),
+    };
+  }
+
   /** Applies the exact reviewed removal via the same journal, index and events as direct edits. */
   acceptItemRemoval(
     wsId: string,
@@ -719,12 +794,39 @@ export class Store {
     turnId: string,
     operationId: string,
   ): void {
+    this.#acceptReviewed(wsId, id, expectedRevision, turnId, operationId, (data, now) =>
+      removeItems(data, ids, now),
+    );
+  }
+
+  /** Applies the exact reviewed patches. The revision check makes stale reviews fail. */
+  acceptItemUpdate(
+    wsId: string,
+    id: string,
+    patches: readonly unknown[],
+    expectedRevision: string,
+    turnId: string,
+    operationId: string,
+  ): void {
+    this.#acceptReviewed(wsId, id, expectedRevision, turnId, operationId, (data, now) =>
+      updateItems(data, patches, now),
+    );
+  }
+
+  #acceptReviewed(
+    wsId: string,
+    id: string,
+    expectedRevision: string,
+    turnId: string,
+    operationId: string,
+    op: (obj: LearningObject, now: Date) => ItemOpResult,
+  ): void {
     const entry = this.#entry(wsId);
     const before = this.#readRevision(entry, id);
     if (before === null || operationRevision(before) !== expectedRevision)
       throw new ConflictError("The object revision changed. Request a new proposal.");
     const { data } = parseObjectFileDocument(before);
-    const { object } = removeItems(data, ids, this.#now());
+    const { object } = op(data, this.#now());
     const document = prepareVersionedFile(
       this.#objectFile(entry, id),
       object,

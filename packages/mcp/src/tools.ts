@@ -436,13 +436,15 @@ export const TOOLS: ToolDef[] = [
 
   tool({
     name: "update_items",
-    description: 'Patch ≤ 25 items by id, changed fields only: {"id":"c1","back":"…"}.',
+    description:
+      'Patch ≤ 25 items by id, changed fields only: {"id":"c1","back":"…"}. Edits to user-authored items wait for user approval.',
     input: z.strictObject({ id: id(), items: items(z.looseObject({ id: id() })) }),
     async run(ctx, { id, items: list }) {
       // Same code as the server: fails fast with the same one-line error, before any write.
       updateItems(await ctx.api.getObject(id), list, ctx.now());
       const refs = await expectRefs(ctx);
       const res = await ctx.api.updateItems(id, list);
+      if ("status" in res) return res;
       const after = await ctx.api.getObject(id);
       return { ok: true, id, count: res.count, lint: lintOf(after, refs) };
     },

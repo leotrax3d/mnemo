@@ -180,6 +180,12 @@ const MIGRATIONS: string[] = [
   CREATE INDEX item_removal_proposals_object
     ON item_removal_proposals (subject_id, object_id, created_at DESC);
   `,
+  // 10: the review queue also holds item updates. Payload keeps the exact patches and diff.
+  `
+  ALTER TABLE item_removal_proposals ADD COLUMN kind TEXT NOT NULL DEFAULT 'remove-items'
+    CHECK (kind IN ('remove-items', 'update-items'));
+  ALTER TABLE item_removal_proposals ADD COLUMN payload TEXT;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

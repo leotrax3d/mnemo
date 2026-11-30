@@ -80,6 +80,17 @@ function listOf(obj: LearningObject): { id: string }[] {
   return (obj as unknown as Record<string, { id: string }[]>)[ITEM_FIELDS[obj.type]] ?? [];
 }
 
+/** Items by id. Mind-map nodes are listed without their children, so a diff stays per node. */
+export function itemsById(obj: LearningObject): Map<string, Record<string, unknown>> {
+  const items = new Map<string, Record<string, unknown>>();
+  if (obj.type === "mindmap") {
+    walkMindmap(obj.root, ({ children: _children, ...node }) => items.set(node.id, node));
+    return items;
+  }
+  for (const item of listOf(obj)) items.set(item.id, item as Record<string, unknown>);
+  return items;
+}
+
 /** Number of items: cards, entries, sections, questions, steps, or mind-map nodes. */
 export function itemCount(obj: LearningObject): number {
   if (obj.type === "mindmap") {

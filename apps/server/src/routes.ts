@@ -28,6 +28,7 @@ import {
   ValidationError,
   WeakQuery,
   type Deck,
+  type PendingItemProposal,
   type PendingItemRemoval,
   type Vocab,
 } from "@mnemo/core";
@@ -174,14 +175,38 @@ export function registerRoutes(api: FastifyInstance, ctx: AppContext): void {
     );
   });
 
-  api.patch("/workspaces/:wsId/objects/:id/items", (req) => {
+  api.patch("/workspaces/:wsId/objects/:id/items", (req, reply) => {
     const { wsId, id } = parse(ObjParams, req.params);
-    return store.updateItems(
+    const patches = parse(UpdateItemsBody, req.body).items;
+    const turnId = ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]);
+    if (turnId === undefined) return store.updateItems(wsId, id, patches);
+
+    // Agent edits never silently overwrite the user's work or rewrite many items at once.
+    const preview = store.previewItemUpdate(wsId, id, patches);
+    const policy = decideProposal(
+      {
+        author: "agent",
+        itemCount: preview.itemCount,
+        includesDeletion: false,
+        touchesUserAuthoredContent: preview.touchesUserAuthoredContent,
+      },
+      { autoApprove: ctx.agents.settings.get().autoApprove },
+    );
+    if (policy.action === "apply") return store.updateItems(wsId, id, patches, turnId);
+    const proposalId = removalProposals.enqueue(
       wsId,
       id,
-      parse(UpdateItemsBody, req.body).items,
-      ctx.agents.authorizedTurn(wsId, req.headers[AGENT_TURN_PROOF_HEADER]),
+      turnId,
+      {
+        kind: "update-items",
+        ids: preview.diff.map((change) => change.id),
+        payload: { patches: [...patches], diff: preview.diff },
+      },
+      preview,
     );
+    return reply
+      .status(202)
+      .send({ ok: true, status: "pending", id, proposalId } satisfies PendingItemProposal);
   });
 
   api.post("/workspaces/:wsId/objects/:id/items/remove", (req, reply) => {
