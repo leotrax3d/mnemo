@@ -12,6 +12,10 @@ it("credits each internal MCP turn and rejects forged, cross-subject and expired
   const hold = new Promise<void>((resolve) => {
     finish = resolve;
   });
+  let finishNext = () => {};
+  const holdNext = new Promise<void>((resolve) => {
+    finishNext = resolve;
+  });
   const observed = new Map<string, string>();
   const nativeFetch = fetch;
   const intercept = vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
@@ -42,7 +46,7 @@ it("credits each internal MCP turn and rejects forged, cross-subject and expired
                 });
                 if (!result.ok) yield { type: "error", message: result.text };
               }
-              await hold;
+              await (message.text === "Next" ? holdNext : hold);
               yield { type: "done" };
             },
             interrupt: () => Promise.resolve(),
@@ -101,10 +105,21 @@ it("credits each internal MCP turn and rejects forged, cross-subject and expired
         !agents.getSession(subject, second).session.running,
     );
     expect((await create(subject, "Expired proof", proof)).status).toBe(403);
-    expect(store.objects(subject)).toHaveLength(5);
+    const next = await agents.send(subject, first, { text: "Next" });
+    await waitFor(() => store.objects(subject).length === 7);
+    expect(agents.getSession(subject, first).session.running).toBe(true);
+    // Resumed provider sessions can still have queued requests from prior turns.
+    expect((await create(subject, "Previous turn in active session", proof)).status).toBe(403);
+    for (const object of store.objects(subject).filter((item) => item.title.startsWith("Next"))) {
+      expect(store.objectHistory(subject, object.id).operations).toMatchObject([
+        { author: "agent", groupId: next.turnId, turnId: next.turnId },
+      ]);
+    }
+    expect(store.objects(subject)).toHaveLength(7);
     expect(store.objects(otherSubject)).toHaveLength(0);
   } finally {
     finish();
+    finishNext();
     intercept.mockRestore();
     await server.close();
     fs.rmSync(dataRoot, { recursive: true, force: true, maxRetries: 5 });
