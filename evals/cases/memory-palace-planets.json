@@ -1,0 +1,17 @@
+{
+  "id": "memory-palace-planets",
+  "skill": "make-memory-palace",
+  "plugins": ["memory-palace-plugin"],
+  "prompt": "Build a memory palace for the eight planets in order from the Sun. Use my flat: hallway, kitchen, living room.",
+  "expect": {
+    "pluginCreates": {
+      "plugin": "@mnemo/memory_palace",
+      "items": "placements",
+      "min": 8,
+      "max": 8
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "sentence-builder-from-source",
+  "skill": "make-sentence-builder",
+  "plugins": ["sentence-builder-plugin"],
+  "fixture": "spanish-story.md",
+  "prompt": "Take one sentence from my Spanish story and make a word-order exercise with a distractor for subject-verb agreement.",
+  "expect": {
+    "pluginCreates": {
+      "plugin": "@mnemo/sentence_builder",
+      "items": "tokens",
+      "min": 3,
+      "max": 16
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "concept-sort-topic",
+  "skill": "make-concept-sort",
+  "plugins": ["concept-sort-plugin"],
+  "prompt": "Let me practice classifying: 8 animals sorted into mammals, birds, reptiles and amphibians.",
+  "expect": {
+    "pluginCreates": {
+      "plugin": "@mnemo/sort_into",
+      "items": "items",
+      "min": 8,
+      "max": 8
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

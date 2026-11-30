@@ -1,0 +1,18 @@
+{
+  "id": "concept-sort-from-source",
+  "skill": "make-concept-sort",
+  "plugins": ["concept-sort-plugin"],
+  "fixture": "cells.md",
+  "prompt": "Make a sorting exercise from my cell notes: sort the organelles into categories by their main function.",
+  "expect": {
+    "pluginCreates": {
+      "plugin": "@mnemo/sort_into",
+      "items": "items",
+      "min": 6,
+      "max": 16
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

@@ -44,3 +44,11 @@ retries, lint, tokens).
 
 Every object type and skill needs at least two cases. Copy a file in `cases/`, keep ids
 kebab-case, and prefer checks on outcomes (counts, lint, structure) over exact wording.
+
+### Learning-mode plugin cases
+
+Cases for plugin skills list the reference packages to install in `plugins` (for example
+`["fade-text-plugin"]`) and check the result with `expect.pluginCreates`
+(`{ plugin, items, min, max }`, where `items` is the array field in the object data).
+Build the plugins first: `pnpm -r --filter "./packages/*-plugin" build`. The eval copies
+`mnemo.plugin.json` and `dist/plugin.cjs` into the temporary data root, as a user would.

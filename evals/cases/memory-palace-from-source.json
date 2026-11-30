@@ -1,0 +1,18 @@
+{
+  "id": "memory-palace-from-source",
+  "skill": "make-memory-palace",
+  "plugins": ["memory-palace-plugin"],
+  "fixture": "french-revolution.md",
+  "prompt": "Use the method of loci to help me remember the key events of the French Revolution in order, from my notes. Put them along a walk through my school.",
+  "expect": {
+    "pluginCreates": {
+      "plugin": "@mnemo/memory_palace",
+      "items": "placements",
+      "min": 4,
+      "max": 12
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}

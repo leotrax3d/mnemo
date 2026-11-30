@@ -124,6 +124,19 @@ export function checkCase(c: EvalCase, env: CaseEnv, run: RunRecord): CaseResult
     newItems = fresh.reduce((n, o) => n + itemCount(o), 0);
   }
 
+  if (e.pluginCreates) {
+    const want = e.pluginCreates;
+    const made = env.pluginObjects(want.plugin);
+    if (made.length === 0) f.push(`no new ${want.plugin} object`);
+    for (const { data } of made) {
+      const list = (data as Record<string, unknown>)[want.items];
+      const n = Array.isArray(list) ? list.length : 0;
+      newItems += n;
+      if (n < want.min || n > want.max)
+        f.push(`${n} ${want.items} in new ${want.plugin} (want ${want.min}-${want.max})`);
+    }
+  }
+
   if (e.citesSource && env.sourceId) {
     const uncited = fresh.filter((o) => !o.sourceRefs.some((r) => r.sourceId === env.sourceId));
     if (uncited.length) f.push(`${uncited.length} new object(s) without sourceRefs to the source`);

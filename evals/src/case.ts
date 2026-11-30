@@ -23,6 +23,11 @@ export const ExpectSchema = z.strictObject({
   fieldRate: z.record(z.string(), z.number().min(0).max(1)).optional(),
   /** Exact values of top-level fields on the new object. */
   objectFields: z.record(z.string(), z.unknown()).optional(),
+  /** New objects of a learning-mode plugin: at least one, `data[items]` lengths within [min, max]. */
+  pluginCreates: Range.extend({
+    plugin: z.string().regex(/^@mnemo\/[a-z_]+$/),
+    items: z.string().regex(/^[a-zA-Z]+$/),
+  }).optional(),
   mindmap: z
     .strictObject({
       id: z.string(),
@@ -42,6 +47,14 @@ export const ExpectSchema = z.strictObject({
 });
 export type Expect = z.infer<typeof ExpectSchema>;
 
+/** Learning-mode plugins an eval may install; build them first (`pnpm -r --filter "./packages/*-plugin" build`). */
+export const PLUGIN_PACKAGES = [
+  "fade-text-plugin",
+  "concept-sort-plugin",
+  "sentence-builder-plugin",
+  "memory-palace-plugin",
+] as const;
+
 export const CaseSchema = z
   .strictObject({
     id: z.string().regex(/^[a-z0-9-]+$/),
@@ -54,6 +67,8 @@ export const CaseSchema = z
       .optional(),
     /** File in evals/fixtures, imported as a Markdown source. */
     fixture: z.string().optional(),
+    /** Reference plugin packages (folder names under packages/) installed before the run. */
+    plugins: z.array(z.enum(PLUGIN_PACKAGES)).default([]),
     /** Objects created before the run (fixed ids, so prompts can refer to them). */
     setup: z.array(z.looseObject({ id: z.string(), type: z.enum(OBJECT_TYPES) })).default([]),
     reviews: z

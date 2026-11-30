@@ -1,0 +1,18 @@
+{
+  "id": "progressive-cloze-from-source",
+  "skill": "make-progressive-cloze",
+  "plugins": ["fade-text-plugin"],
+  "fixture": "photosynthesis.md",
+  "prompt": "I need to learn the first paragraph of my photosynthesis notes word for word. Make a progressive cloze for it.",
+  "expect": {
+    "pluginCreates": {
+      "plugin": "@mnemo/fade_text",
+      "items": "keyTerms",
+      "min": 4,
+      "max": 12
+    },
+    "maxNewObjects": 0,
+    "maxToolErrors": 2,
+    "maxTokens": 60000
+  }
+}
