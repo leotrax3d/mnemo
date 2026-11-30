@@ -244,6 +244,13 @@ export const en = {
   "archive.pluginImportConsent":
     "Import plugin data that Mnemo validates against the installed plugin's schema.",
   "archive.pluginImport": "Import plugin object",
+  "archive.includePluginData": "Also include data from installed plugins",
+  "archive.includePluginDataHint":
+    "Requires the option above. Plugin files, permissions and review history stay in Mnemo.",
+  "archive.includeSourcesAndPlugins": "Include source material and plugin data",
+  "archive.pluginDataNeedsConsent":
+    "This archive contains plugin data. Include it above to check it against your installed plugins and import.",
+  "archive.pluginRow": "{plugin} {version}",
   "archive.download": "Download .mnemo",
   "archive.exporting": "Preparing archive…",
   "archive.importing": "Importing…",

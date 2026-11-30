@@ -47,6 +47,39 @@ describe("archive client", () => {
     expect(new Uint8Array(buffer.slice(4 + headerLength))).toEqual(payload);
   });
 
+  it("adds a choice for every plugin record in a mixed archive", async () => {
+    const mixed: ArchivePreview = {
+      ...preview,
+      pluginObjects: [
+        {
+          id: "7d52d352-fda3-4143-9d73-d7fa4c49ee04",
+          type: "timeline",
+          version: "1.0.0",
+          title: "Rome",
+          status: "conflict",
+          revision: "c".repeat(64),
+          plugin: true,
+        },
+      ],
+    };
+    const actions = new Map([
+      ["edit", "skip" as const],
+      ["7d52d352-fda3-4143-9d73-d7fa4c49ee04", "duplicate" as const],
+    ]);
+    const buffer = await archiveImportEnvelope(new Blob(), mixed, actions, true).arrayBuffer();
+    const headerLength = new DataView(buffer).getUint32(0);
+    const header = JSON.parse(new TextDecoder().decode(buffer.slice(4, 4 + headerLength)));
+    expect(header.choices).toEqual([
+      { id: "new", revision: null },
+      { id: "edit", revision: "b".repeat(64), action: "skip" },
+      {
+        id: "7d52d352-fda3-4143-9d73-d7fa4c49ee04",
+        revision: "c".repeat(64),
+        action: "duplicate",
+      },
+    ]);
+  });
+
   it("includes source consent only after the user opts in", async () => {
     const buffer = await archiveImportEnvelope(new Blob(), preview, new Map(), true).arrayBuffer();
     const headerLength = new DataView(buffer).getUint32(0);

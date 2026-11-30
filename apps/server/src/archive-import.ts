@@ -10,6 +10,7 @@ import { MNEMO_ARCHIVE_LIMITS, decodeMnemoArchive, type DecodedMnemoArchive } fr
 import { z } from "zod";
 import { parse } from "./http.js";
 import type { AppContext } from "./context.js";
+import { planPluginImport, pluginPreviewRow } from "./plugin-archive-plan.js";
 import { omittedArchiveAsset } from "./storage/assets.js";
 
 export const ARCHIVE_IMPORT_TYPE = "application/vnd.mnemo-import";
@@ -53,13 +54,15 @@ function equalContent(a: LearningObject, b: LearningObject): boolean {
   return contentRevision(a) === contentRevision(b);
 }
 
-type ArchiveContext = Pick<AppContext, "store" | "sources" | "assets">;
+type ArchiveContext = Pick<AppContext, "store" | "sources" | "assets" | "plugins" | "db" | "bus">;
 
-function requireSupportedArchive(archive: DecodedMnemoArchive): DecodedMnemoArchive {
-  if (archive.pluginObjects.length)
-    throw new ValidationError("Importing archives with plugin objects is not available yet");
-  return archive;
+/** Exact active plugin version and schema for every plugin record, before anything is written. */
+async function preflightPlugins(ctx: ArchiveContext, archive: DecodedMnemoArchive) {
+  for (const object of archive.pluginObjects) await ctx.plugins.validateArchiveObject(object);
 }
+
+const pluginLookup = (ctx: ArchiveContext, subjectId: string, type: string) => (id: string) =>
+  ctx.plugins.findArchiveObject(subjectId, type, id);
 
 function projectArchive(
   ctx: ArchiveContext,
@@ -95,19 +98,26 @@ function projectArchive(
   return { objects, materialById };
 }
 
-export function archivePreview(
+export async function archivePreview(
   ctx: ArchiveContext,
   subjectId: string,
   input: Uint8Array,
   include: boolean,
 ) {
+  const archive = decodeMnemoArchive(input);
+  // Plugin data is only inspected, and plugin code only runs, after explicit consent.
+  if (include) await preflightPlugins(ctx, archive);
   const existing = index(ctx.store.objects(subjectId));
-  const archive = requireSupportedArchive(decodeMnemoArchive(input));
   const { objects } = projectArchive(ctx, subjectId, archive, include);
+  const pluginRows = archive.pluginObjects.map((object) => ({
+    ...pluginPreviewRow(object, pluginLookup(ctx, subjectId, object.type)),
+    plugin: true as const,
+  }));
   return {
     archiveDigest: sha256(input),
-    canApply: true,
-    sourceMaterialAvailable: archive.sources.length > 0 || archive.assets.length > 0,
+    canApply: include || pluginRows.length === 0,
+    sourceMaterialAvailable:
+      archive.sources.length > 0 || archive.assets.length > 0 || pluginRows.length > 0,
     manifest: {
       ...archive.manifest,
       omittedAssets: include
@@ -129,6 +139,7 @@ export function archivePreview(
           : {}),
       };
     }),
+    pluginObjects: pluginRows,
   };
 }
 
@@ -161,7 +172,7 @@ export function readArchiveImportEnvelope<T extends z.ZodType<{ archiveDigest: s
 
 function readImport(input: Buffer): { archive: DecodedMnemoArchive; header: ImportHeader } {
   const { zip, header } = readArchiveImportEnvelope(input, ImportHeader);
-  return { archive: requireSupportedArchive(decodeMnemoArchive(zip)), header };
+  return { archive: decodeMnemoArchive(zip), header };
 }
 
 function planImport(
@@ -173,7 +184,8 @@ function planImport(
   const choices = new Map(header.choices.map((choice) => [choice.id, choice]));
   if (
     choices.size !== header.choices.length ||
-    choices.size !== archive.objects.length ||
+    choices.size !== archive.objects.length + archive.pluginObjects.length ||
+    archive.pluginObjects.some(({ id }) => !choices.has(id)) ||
     archive.objects.some(({ id }) => !choices.has(id))
   )
     throw new ValidationError("Supply exactly one preview entry for each archive object");
@@ -222,21 +234,31 @@ function planImport(
 }
 
 /** An archive is planned completely before any of its object changes use the normal Store path. */
-export function applyArchiveImport(ctx: ArchiveContext, subjectId: string, input: Buffer) {
+export async function applyArchiveImport(ctx: ArchiveContext, subjectId: string, input: Buffer) {
   const { store } = ctx;
   const { archive, header } = readImport(input);
-  const { objects, materialById } = projectArchive(
-    ctx,
-    subjectId,
-    archive,
-    header.includeSourceMaterial === true,
-  );
+  const include = header.includeSourceMaterial === true;
+  if (archive.pluginObjects.length && !include)
+    throw new ValidationError("Importing plugin data requires explicit consent");
+  await preflightPlugins(ctx, archive);
+  const { objects, materialById } = projectArchive(ctx, subjectId, archive, include);
   const plan = planImport(
     { ...archive, objects },
     header,
     subjectId,
     index(store.objects(subjectId)),
   );
+  const choices = new Map(header.choices.map((choice) => [choice.id, choice]));
+  const planPlugins = () =>
+    archive.pluginObjects.map((object) => {
+      const choice = choices.get(object.id);
+      if (!choice) throw new ValidationError("Archive object has no preview entry");
+      return {
+        object,
+        ...planPluginImport(subjectId, object, choice, pluginLookup(ctx, subjectId, object.type)),
+      };
+    });
+  planPlugins();
   const touched = new Set<string>();
   for (const { object, status } of plan) {
     if (status === "identical" || status === "skipped") continue;
@@ -251,12 +273,39 @@ export function applyArchiveImport(ctx: ArchiveContext, subjectId: string, input
     for (const ref of object.sourceRefs) requiredMaterial.add(ref.sourceId);
     if (object.type === "image_occlusion") requiredMaterial.add(object.image.asset);
   }
+  // Plugin rows are written atomically first; core objects then follow the normal Store path.
+  const pluginResults = archive.pluginObjects.length
+    ? ctx.db
+        .transaction(() =>
+          planPlugins().map((result) => {
+            if (result.status === "created" || result.status === "duplicated")
+              ctx.plugins.insertArchiveObject(subjectId, { ...result.object, id: result.id });
+            return result;
+          }),
+        )
+        .immediate()
+    : [];
+  const changedPlugins = new Map<string, string[]>();
+  for (const { object, id, status } of pluginResults)
+    if (status === "created" || status === "duplicated")
+      changedPlugins.set(object.type, [...(changedPlugins.get(object.type) ?? []), id]);
+  for (const [plugin, ids] of changedPlugins)
+    ctx.bus.emit({
+      kind: "plugin.event",
+      workspaceId: subjectId,
+      plugin,
+      name: "objects_changed",
+      data: ids,
+    });
   for (const id of requiredMaterial) materialById.get(id)?.write();
   return {
-    objects: plan.map(({ object, status }, index) => {
-      if (status === "created" || status === "duplicated") store.createObject(subjectId, object);
-      if (status === "replaced") store.replaceObject(subjectId, object.id, object);
-      return { sourceId: archive.objects[index]?.id ?? object.id, id: object.id, status };
-    }),
+    objects: [
+      ...plan.map(({ object, status }, index) => {
+        if (status === "created" || status === "duplicated") store.createObject(subjectId, object);
+        if (status === "replaced") store.replaceObject(subjectId, object.id, object);
+        return { sourceId: archive.objects[index]?.id ?? object.id, id: object.id, status };
+      }),
+      ...pluginResults.map(({ object, id, status }) => ({ sourceId: object.id, id, status })),
+    ],
   };
 }

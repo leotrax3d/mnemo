@@ -101,7 +101,7 @@ describe("portable archive routes", () => {
     expect(Buffer.from(withSources.sources[0]?.original ?? []).toString()).toBe("Private original");
   });
 
-  it("blocks mixed core and plugin archives before any destination writes", async () => {
+  it("blocks mixed archives whose plugin is missing before any destination writes", async () => {
     const subject = ctx.store.createWorkspace({ name: "Destination" });
     const deck = ctx.store.createObject(subject.id, { ...createBody("deck"), id: "existing" });
     const incoming = { ...deck, id: "incoming" };
@@ -127,8 +127,8 @@ describe("portable archive routes", () => {
       headers: { "content-type": type },
       payload: Buffer.from(input),
     });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toMatch(/plugin objects is not available/);
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error).toMatch(/timeline version 1.0.0 is unavailable/);
     const attempt = await apply(
       subject.id,
       envelope(input, {
@@ -137,8 +137,8 @@ describe("portable archive routes", () => {
         choices: [{ id: incoming.id, revision: null }],
       }),
     );
-    expect(attempt.statusCode).toBe(400);
-    expect(attempt.json().error).toMatch(/plugin objects is not available/);
+    expect(attempt.statusCode).toBe(404);
+    expect(attempt.json().error).toMatch(/unavailable/);
     expect(ctx.store.objects(subject.id)).toEqual([deck]);
   });
 

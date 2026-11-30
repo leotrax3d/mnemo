@@ -442,6 +442,7 @@ export function SubjectTree({
           path={subjectArchivePath(archive.id)}
           title={archive.title}
           close={() => setArchive(undefined)}
+          subject
         />
       )}
       {archive?.mode === "import" && (

@@ -16,6 +16,17 @@ export interface ArchivePreviewRow {
   revision: string | null;
   existing?: { id: string; title: string; type: ObjectType };
 }
+/** A plugin record in a mixed subject archive. Plugin rows support Duplicate or Skip only. */
+export interface PluginArchivePreviewRow {
+  id: string;
+  title: string;
+  type: string;
+  version: string;
+  status: ArchivePreviewRow["status"];
+  revision: string | null;
+  existing?: { id: string; title: string; type: string };
+  plugin: true;
+}
 export interface ArchivePreview {
   archiveDigest: string;
   canApply: boolean;
@@ -27,6 +38,7 @@ export interface ArchivePreview {
     citations: { objectId: string; title: string; page?: number }[];
   };
   objects: ArchivePreviewRow[];
+  pluginObjects?: PluginArchivePreviewRow[];
 }
 export interface ArchiveResult {
   objects: {
@@ -59,8 +71,9 @@ export function archiveImportEnvelope(
   actions: ReadonlyMap<string, ArchiveAction>,
   withSources = false,
 ): Blob {
-  const choices = preview.objects.map(({ id, revision, status }) =>
-    status === "conflict" ? { id, revision, action: actions.get(id) } : { id, revision },
+  const choices = [...preview.objects, ...(preview.pluginObjects ?? [])].map(
+    ({ id, revision, status }) =>
+      status === "conflict" ? { id, revision, action: actions.get(id) } : { id, revision },
   );
   const header = new TextEncoder().encode(
     JSON.stringify({
@@ -201,12 +214,16 @@ export async function downloadArchive(
   target: string,
   title: string,
   withSources: boolean,
+  withPlugins = false,
 ): Promise<void> {
   const response = withSources
     ? await request(
         target,
         "POST",
-        JSON.stringify({ includeSourceMaterial: true }),
+        JSON.stringify({
+          includeSourceMaterial: true,
+          ...(withPlugins ? { includePluginData: true } : {}),
+        }),
         "application/json",
       )
     : await request(target, "GET");

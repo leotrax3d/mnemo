@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "./app.js";
 import { ARCHIVE_IMPORT_TYPE } from "./archive-import.js";
 import { ARCHIVE_TYPE } from "./archive-routes.js";
-import { tempDir, testContext } from "./test-utils.js";
+import { createBody, tempDir, testContext } from "./test-utils.js";
 
 const object = {
   id: "7d52d352-fda3-4143-9d73-d7fa4c49ee04",
@@ -209,6 +209,146 @@ describe("plugin object archive routes", () => {
       expect(imported.statusCode, imported.body).toBe(status);
       expect(imported.json().error).toMatch(message);
     }
+    expect(ctx.plugins.objects(destination, object.type)).toEqual([]);
+  });
+});
+
+describe("mixed subject archives", () => {
+  type MixedPreview = {
+    archiveDigest: string;
+    canApply: boolean;
+    sourceMaterialAvailable: boolean;
+    objects: { id: string; revision: string | null; status: string }[];
+    pluginObjects: { id: string; revision: string | null; status: string; version: string }[];
+  };
+  const mixedPreview = (subject: string, zip: Buffer, include: boolean) =>
+    app.inject({
+      method: "POST",
+      url: `/api/subjects/${subject}/archive/preview${include ? "?includeSourceMaterial=true" : ""}`,
+      headers: { "content-type": ARCHIVE_TYPE },
+      payload: zip,
+    });
+  const mixedApply = (subject: string, zip: Buffer, header: unknown) => {
+    const encoded = Buffer.from(JSON.stringify(header));
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(encoded.length);
+    return app.inject({
+      method: "POST",
+      url: `/api/subjects/${subject}/archive/import`,
+      headers: { "content-type": ARCHIVE_IMPORT_TYPE },
+      payload: Buffer.concat([length, encoded, zip]),
+    });
+  };
+  const mixedExport = async (subject: string) => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/subjects/${subject}/archive.mnemo`,
+      payload: { ...consent, includePluginData: true },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.rawPayload;
+  };
+
+  it("exports plugin data only with a second opt-in and never review history", async () => {
+    const origin = ctx.store.createWorkspace({ name: "Origin" }).id;
+    const deck = ctx.store.createObject(origin, createBody("deck"));
+    ctx.plugins.insertArchiveObject(origin, object);
+    ctx.db
+      .prepare("INSERT INTO plugin_reviews VALUES (?, ?, ?, ?, ?)")
+      .run(origin, object.type, object.id, "review-marker", "{}");
+    const url = `/api/subjects/${origin}/archive.mnemo`;
+    const plain = await app.inject({ method: "POST", url, payload: consent });
+    expect(plain.statusCode, plain.body).toBe(200);
+    expect(decodeMnemoArchive(plain.rawPayload).pluginObjects).toEqual([]);
+    const withPlugins = { ...consent, includePluginData: true };
+    const single = `/api/subjects/${origin}/objects/${deck.id}/archive.mnemo`;
+    expect(
+      (await app.inject({ method: "POST", url: single, payload: withPlugins })).statusCode,
+    ).toBe(400);
+    expect(
+      (await app.inject({ method: "POST", url, payload: { includePluginData: true } })).statusCode,
+    ).toBe(400);
+    const zip = await mixedExport(origin);
+    const decoded = decodeMnemoArchive(zip);
+    expect(decoded.objects.map(({ id }) => id)).toEqual([deck.id]);
+    expect(decoded.pluginObjects).toEqual([object]);
+    expect(decoded.manifest).toMatchObject({ version: 2, sourceMaterialIncluded: true });
+    const raw = zip.toString("latin1");
+    expect(raw).not.toContain("plugin.cjs");
+    expect(raw).not.toContain("review-marker");
+  });
+
+  it("requires consent and preflights plugin rows before importing core and plugin objects", async () => {
+    const origin = ctx.store.createWorkspace({ name: "Origin" }).id;
+    const destination = ctx.store.createWorkspace({ name: "Destination" }).id;
+    const deck = ctx.store.createObject(origin, createBody("deck"));
+    ctx.plugins.insertArchiveObject(origin, object);
+    const zip = await mixedExport(origin);
+
+    const blind = await mixedPreview(destination, zip, false);
+    expect(blind.statusCode, blind.body).toBe(200);
+    expect(blind.json<MixedPreview>()).toMatchObject({
+      canApply: false,
+      sourceMaterialAvailable: true,
+      pluginObjects: [{ id: object.id, status: "new", version: "1.0.0" }],
+    });
+    expect(blind.body).not.toContain(object.data.text);
+
+    const response = await mixedPreview(destination, zip, true);
+    expect(response.statusCode, response.body).toBe(200);
+    const details = response.json<MixedPreview>();
+    expect(details.canApply).toBe(true);
+    const choices = [
+      { id: deck.id, revision: null },
+      { id: object.id, revision: null },
+    ];
+    const header = { archiveDigest: details.archiveDigest, choices };
+    expect((await mixedApply(destination, zip, header)).json().error).toMatch(/explicit consent/);
+    const partial = { ...header, ...consent, choices: choices.slice(0, 1) };
+    expect((await mixedApply(destination, zip, partial)).statusCode).toBe(400);
+    expect(ctx.store.objects(destination)).toEqual([]);
+    expect(ctx.plugins.objects(destination, object.type)).toEqual([]);
+
+    const imported = await mixedApply(destination, zip, { ...header, ...consent });
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(imported.json().objects).toEqual([
+      { sourceId: deck.id, id: deck.id, status: "created" },
+      { sourceId: object.id, id: object.id, status: "created" },
+    ]);
+    expect(ctx.plugins.archiveObject(destination, object.type, object.id)).toEqual(object);
+    expect(ctx.store.objects(destination).map(({ id }) => id)).toEqual([deck.id]);
+
+    const again = (await mixedPreview(destination, zip, true)).json<MixedPreview>();
+    expect(again.objects[0]?.status).toBe("identical");
+    expect(again.pluginObjects[0]?.status).toBe("identical");
+  });
+
+  it("writes nothing when a plugin record fails the schema preflight", async () => {
+    const origin = ctx.store.createWorkspace({ name: "Origin" }).id;
+    const destination = ctx.store.createWorkspace({ name: "Destination" }).id;
+    const deck = ctx.store.createObject(origin, createBody("deck"));
+    const zip = Buffer.from(
+      encodeMnemoArchive({
+        kind: "subject",
+        title: "Mixed",
+        objects: [deck],
+        pluginObjects: [{ ...object, data: { text: false } }],
+        ...consent,
+      }),
+    );
+    const inspected = await mixedPreview(destination, zip, true);
+    expect(inspected.statusCode).toBe(400);
+    expect(inspected.json().error).toMatch(/rejected the archived object data/);
+    const imported = await mixedApply(destination, zip, {
+      ...consent,
+      archiveDigest: createHash("sha256").update(zip).digest("hex"),
+      choices: [
+        { id: deck.id, revision: null },
+        { id: object.id, revision: null },
+      ],
+    });
+    expect(imported.statusCode).toBe(400);
+    expect(ctx.store.objects(destination)).toEqual([]);
     expect(ctx.plugins.objects(destination, object.type)).toEqual([]);
   });
 });
