@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BackupPage } from "./backup-page";
+import { LanguagePage } from "./language-page";
 import { PluginsSettings } from "./plugins";
 import { KeyboardPage } from "./keyboard-page";
 import { RemotePage } from "./remote-page";
@@ -49,7 +50,8 @@ export function SettingsDialog() {
               <TabsTrigger value="remote">{t("settings.remote")}</TabsTrigger>
               <TabsTrigger value="keyboard">{t("settings.keyboard")}</TabsTrigger>
               <TabsTrigger value="diagnostics">{t("settings.diagnostics")}</TabsTrigger>
-              <TabsTrigger value="plugins">Plugins</TabsTrigger>
+              <TabsTrigger value="general">{t("settings.general")}</TabsTrigger>
+              <TabsTrigger value="plugins">{t("settings.plugins")}</TabsTrigger>
               <TabsTrigger value="backups">{t("backup.title")}</TabsTrigger>
             </TabsList>
           </DialogHeader>
@@ -60,6 +62,9 @@ export function SettingsDialog() {
                   <p className="text-[13px] text-muted-foreground">{t("providers.intro")}</p>
                   <ProvidersPage />
                   <AutoApproveToggle />
+                </TabsContent>
+                <TabsContent value="general">
+                  <LanguagePage />
                 </TabsContent>
                 <TabsContent value="remote">
                   <RemotePage />

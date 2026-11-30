@@ -961,6 +961,36 @@ export const en = {
     "The agent deletes or replaces objects and items when you ask, without asking again. Applies only to Mnemo's own tools; the agent still can't run commands or touch other files.",
   "autoApprove.warning":
     "A misunderstood request can delete work without a second question. Keep backups of your data folder.",
+  "settings.general": "General",
+  "settings.plugins": "Plugins",
+  "language.title": "Language",
+  "language.hint":
+    "Language of the Mnemo interface. Your learning material and chats stay in the language they were written in.",
+  "language.system": "System default",
+  "plugins.installed": "Installed plugins",
+  "plugins.loading": "Loading plugins…",
+  "plugins.none": "Install plugins in your data folder, then restart Mnemo.",
+  "plugins.status.pending": "Permission approval required",
+  "plugins.status.active": "Active",
+  "plugins.status.denied": "Denied",
+  "plugins.status.error": "Error",
+  "plugins.perm.filesystem": "Read text files inside this plugin’s folder",
+  "plugins.perm.network": "Make HTTPS requests from the Mnemo server, including to private hosts",
+  "plugins.approve": "Approve permissions",
+  "plugins.revoke": "Revoke permissions",
+  "plugins.deny": "Deny permissions",
+  "plugins.objects": "Plugin objects",
+  "plugins.objectsBody": "Open learning objects from installed plugins in this workspace.",
+  "plugins.one": "Plugin",
+  "plugins.loadingObjects": "Loading objects…",
+  "plugins.noObjects":
+    "No objects yet. Ask your agent to create one using this plugin’s MCP tools.",
+  "plugins.loadingRenderer": "Loading renderer…",
+  "plugins.download": "Download {format}",
+  "plugins.closeReview": "Close review",
+  "plugins.review": "Review due items",
+  "plugins.loadingReview": "Loading review items…",
+  "plugins.noneDue": "No items due.",
 } as const;
 
 export type MessageKey = keyof typeof en;

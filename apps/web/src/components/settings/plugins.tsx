@@ -19,8 +19,8 @@ import { useCanShareLinks } from "@/lib/use-auth-status";
 
 const statusKey = ["plugins"] as const;
 const permissionLabels = {
-  filesystem: "Read text files inside this pluginâ€™s folder",
-  network: "Make HTTPS requests from the Mnemo server, including to private hosts",
+  filesystem: "plugins.perm.filesystem",
+  network: "plugins.perm.network",
 } as const;
 
 function usePlugins() {
@@ -43,22 +43,18 @@ export function PluginsSettings() {
   });
   return (
     <section className="space-y-3">
-      <h2 className="font-semibold">Installed plugins</h2>
-      {installed.isPending && <p>Loading pluginsâ€¦</p>}
+      <h2 className="font-semibold">{t("plugins.installed")}</h2>
+      {installed.isPending && <p>{t("plugins.loading")}</p>}
       {(installed.error ?? decision.error) && (
         <p role="alert">{(installed.error ?? decision.error)?.message}</p>
       )}
-      {installed.data?.length === 0 && (
-        <p>Install plugins in your data folder, then restart Mnemo.</p>
-      )}
+      {installed.data?.length === 0 && <p>{t("plugins.none")}</p>}
       {installed.data?.map(({ manifest, fingerprint, directory, status, error }) => (
         <article key={directory} className="space-y-2 rounded-lg border p-4">
           <h3 className="font-medium">
             {manifest?.name ?? directory} {manifest?.version}
           </h3>
-          <p className="text-sm capitalize">
-            {status === "pending" ? "Permission approval required" : status}
-          </p>
+          <p className="text-sm capitalize">{t(`plugins.status.${status}`)}</p>
           {error && (
             <p role="alert" className="text-sm break-words">
               {error}
@@ -68,7 +64,7 @@ export function PluginsSettings() {
             <>
               <ul className="list-disc pl-5 text-sm">
                 {manifest.permissions.map((permission) => (
-                  <li key={permission}>{permissionLabels[permission]}</li>
+                  <li key={permission}>{t(permissionLabels[permission])}</li>
                 ))}
               </ul>
               <div className="flex flex-wrap gap-2">
@@ -79,7 +75,7 @@ export function PluginsSettings() {
                       decision.mutate({ name: manifest.name, fingerprint, allowed: true })
                     }
                   >
-                    Approve permissions
+                    {t("plugins.approve")}
                   </Button>
                 )}
                 {status !== "denied" && (
@@ -90,7 +86,7 @@ export function PluginsSettings() {
                       decision.mutate({ name: manifest.name, fingerprint, allowed: false })
                     }
                   >
-                    {status === "active" ? "Revoke permissions" : "Deny permissions"}
+                    {status === "active" ? t("plugins.revoke") : t("plugins.deny")}
                   </Button>
                 )}
               </div>
@@ -113,15 +109,13 @@ export function PluginObjectsButton({ workspace }: { workspace: string }) {
   return (
     <>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-        <Puzzle /> Plugin objects
+        <Puzzle /> {t("plugins.objects")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>Plugin objects</DialogTitle>
-            <DialogDescription>
-              Open learning objects from installed plugins in this workspace.
-            </DialogDescription>
+            <DialogTitle>{t("plugins.objects")}</DialogTitle>
+            <DialogDescription>{t("plugins.objectsBody")}</DialogDescription>
           </DialogHeader>
           {open && <PluginLibrary key={workspace} workspace={workspace} plugins={active} />}
         </DialogContent>
@@ -166,7 +160,7 @@ function PluginLibrary({
         />
       )}
       <label className="flex items-center gap-2 text-sm">
-        Plugin
+        {t("plugins.one")}
         <select
           className="rounded border bg-background p-2"
           value={plugin?.name}
@@ -181,10 +175,8 @@ function PluginLibrary({
         </select>
       </label>
       {objects.error && <p role="alert">{objects.error.message}</p>}
-      {objects.isPending && <p>Loading objectsâ€¦</p>}
-      {objects.data?.length === 0 && (
-        <p>No objects yet. Ask your agent to create one using this pluginâ€™s MCP tools.</p>
-      )}
+      {objects.isPending && <p>{t("plugins.loadingObjects")}</p>}
+      {objects.data?.length === 0 && <p>{t("plugins.noObjects")}</p>}
       <div className="flex flex-wrap gap-2">
         {objects.data?.map((item) => (
           <Button
@@ -273,14 +265,14 @@ function PluginObjectPane({
       {(module.error ?? initial.error ?? action.error) && (
         <p role="alert">{(module.error ?? initial.error ?? action.error)?.message}</p>
       )}
-      {(module.isPending || initial.isPending) && <p>Loading rendererâ€¦</p>}
+      {(module.isPending || initial.isPending) && <p>{t("plugins.loadingRenderer")}</p>}
       {Renderer && current && (
         <>
           <h2 className="text-lg font-semibold">{current.title}</h2>
           <div className="flex flex-wrap gap-3 text-sm">
             {current.exporters?.map((format) => (
               <a key={format} className="underline" href={`/api${path}/export/${format}`}>
-                Download {format}
+                {t("plugins.download", { format })}
               </a>
             ))}
             <Button variant="outline" size="sm" onClick={() => setExporting(true)}>
@@ -319,7 +311,7 @@ function PluginObjectPane({
             )}
             {current.review && (
               <Button variant="outline" size="sm" onClick={() => setReviewing(!reviewing)}>
-                {reviewing ? "Close review" : "Review due items"}
+                {reviewing ? t("plugins.closeReview") : t("plugins.review")}
               </Button>
             )}
           </div>
@@ -359,9 +351,9 @@ function PluginReview({ path }: { path: string }) {
       await queryClient.invalidateQueries({ queryKey: key });
     },
   });
-  if (due.isPending) return <p>Loading review itemsâ€¦</p>;
+  if (due.isPending) return <p>{t("plugins.loadingReview")}</p>;
   if (due.error) return <p role="alert">{due.error.message}</p>;
-  if (!item) return <p>No items due.</p>;
+  if (!item) return <p>{t("plugins.noneDue")}</p>;
   return (
     <div className="space-y-2">
       <p>{item.prompt}</p>
@@ -371,18 +363,17 @@ function PluginReview({ path }: { path: string }) {
           <div className="flex flex-wrap gap-2">
             {GRADES.map((value) => (
               <Button
-                className="capitalize"
                 key={value}
                 disabled={grade.isPending}
                 onClick={() => grade.mutate({ itemId: item.id, grade: value })}
               >
-                {value}
+                {t(`grade.${value}`)}
               </Button>
             ))}
           </div>
         </>
       ) : (
-        <Button onClick={() => setRevealed(item.id)}>Show answer</Button>
+        <Button onClick={() => setRevealed(item.id)}>{t("review.show")}</Button>
       )}
       {grade.error && <p role="alert">{grade.error.message}</p>}
     </div>
