@@ -1,6 +1,14 @@
-import { ASSET_NAME_PATTERN, NotFoundError, ValidationError, newId } from "@mnemo/core";
+import {
+  ASSET_NAME_PATTERN,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  newId,
+} from "@mnemo/core";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { equalMaterial, installArchiveAsset, managedArchiveDir } from "./archive-material-files.js";
 import { safeJoin, writeFileAtomic } from "./fs-utils.js";
 import type { SourceStore } from "./sources.js";
 import type { Store } from "./store.js";
@@ -17,6 +25,13 @@ export const ASSET_TYPES = {
   gif: "image/gif",
 } as const;
 type Ext = keyof typeof ASSET_TYPES;
+const OMITTED_ARCHIVE_ASSET = /^missing-[a-f0-9]{32}\./;
+
+export function omittedArchiveAsset(name: string): string {
+  if (OMITTED_ARCHIVE_ASSET.test(name)) return name;
+  const digest = createHash("sha256").update(name).digest("hex").slice(0, 32);
+  return "missing-" + digest + path.extname(name);
+}
 
 /** Detects the image type from magic bytes; the file name is never trusted for this. */
 export function sniffImage(bytes: Uint8Array): Ext | null {
@@ -87,13 +102,39 @@ export class AssetStore {
   path(wsId: string, name: string): string {
     if (!ASSET_NAME_PATTERN.test(name)) throw new ValidationError(`asset: invalid name "${name}"`);
     const file = safeJoin(this.#dir(wsId), name);
-    if (!fs.existsSync(file)) throw new NotFoundError(`asset "${name}" not found`);
+    if (OMITTED_ARCHIVE_ASSET.test(name) || !fs.existsSync(file))
+      throw new NotFoundError(`asset "${name}" not found`);
     return file;
   }
 
   contentType(name: string): string {
     const ext = path.extname(name).slice(1).toLowerCase() as Ext;
     return ASSET_TYPES[ext] ?? "application/octet-stream";
+  }
+
+  prepareArchiveAsset(wsId: string, bytes: Uint8Array, originalName: string) {
+    const ext = sniffImage(bytes);
+    if (
+      !ext ||
+      bytes.byteLength > MAX_ASSET_BYTES ||
+      !ASSET_NAME_PATTERN.test(originalName) ||
+      this.contentType(originalName) !== ASSET_TYPES[ext]
+    )
+      throw new ValidationError("Archive image has an invalid type or size");
+    const name = "imp-" + createHash("sha256").update(bytes).digest("hex").slice(0, 32) + "." + ext;
+    const root = managedArchiveDir(
+      this.#store.workspacesDir,
+      path.basename(this.#store.workspaceDir(wsId)),
+      false,
+    );
+    const dir = managedArchiveDir(root, ASSETS_DIR, false);
+    const file = safeJoin(dir, name);
+    if (fs.lstatSync(file, { throwIfNoEntry: false }) && !equalMaterial(file, bytes))
+      throw new ConflictError("Imported image collides with an existing file");
+    return {
+      name,
+      write: () => installArchiveAsset(managedArchiveDir(root, ASSETS_DIR, true), name, bytes),
+    };
   }
 
   save(wsId: string, bytes: Uint8Array): AssetInfo {

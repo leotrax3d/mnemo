@@ -45,6 +45,13 @@ describe("archive client", () => {
     expect(new Uint8Array(buffer.slice(4 + headerLength))).toEqual(payload);
   });
 
+  it("includes source consent only after the user opts in", async () => {
+    const buffer = await archiveImportEnvelope(new Blob(), preview, new Map(), true).arrayBuffer();
+    const headerLength = new DataView(buffer).getUint32(0);
+    const header = JSON.parse(new TextDecoder().decode(buffer.slice(4, 4 + headerLength)));
+    expect(header).toMatchObject({ includeSourceMaterial: true });
+  });
+
   it("offers replace only when the incoming and existing IDs and types match", () => {
     const row = preview.objects[1];
     if (!row?.existing) throw new Error("fixture missing");

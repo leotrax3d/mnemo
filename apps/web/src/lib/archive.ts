@@ -19,6 +19,7 @@ export interface ArchivePreviewRow {
 export interface ArchivePreview {
   archiveDigest: string;
   canApply: boolean;
+  sourceMaterialAvailable?: boolean;
   manifest: {
     title: string;
     sourceMaterialIncluded: boolean;
@@ -56,12 +57,17 @@ export function archiveImportEnvelope(
   zip: Blob,
   preview: ArchivePreview,
   actions: ReadonlyMap<string, ArchiveAction>,
+  withSources = false,
 ): Blob {
   const choices = preview.objects.map(({ id, revision, status }) =>
     status === "conflict" ? { id, revision, action: actions.get(id) } : { id, revision },
   );
   const header = new TextEncoder().encode(
-    JSON.stringify({ archiveDigest: preview.archiveDigest, choices }),
+    JSON.stringify({
+      archiveDigest: preview.archiveDigest,
+      choices,
+      ...(withSources ? { includeSourceMaterial: true } : {}),
+    }),
   );
   if (header.byteLength > MAX_IMPORT_HEADER_BYTES) throw new Error(t("archive.invalidHeader"));
   const length = new ArrayBuffer(4);
@@ -99,9 +105,19 @@ async function request(
 
 const importPath = (subject: string) => `/subjects/${encodeURIComponent(subject)}/archive`;
 
-export async function previewArchive(subject: string, file: File): Promise<ArchivePreview> {
+export async function previewArchive(
+  subject: string,
+  file: File,
+  withSources = false,
+): Promise<ArchivePreview> {
   if (!file.size || file.size > MAX_ARCHIVE_BYTES) throw new Error(t("archive.fileSize"));
-  const response = await request(`${importPath(subject)}/preview`, "POST", file, ARCHIVE_TYPE);
+  const query = withSources ? "?includeSourceMaterial=true" : "";
+  const response = await request(
+    `${importPath(subject)}/preview${query}`,
+    "POST",
+    file,
+    ARCHIVE_TYPE,
+  );
   return (await response.json()) as ArchivePreview;
 }
 
@@ -110,8 +126,9 @@ export async function importArchive(
   file: File,
   preview: ArchivePreview,
   actions: ReadonlyMap<string, ArchiveAction>,
+  withSources = false,
 ): Promise<ArchiveResult> {
-  const envelope = archiveImportEnvelope(file, preview, actions);
+  const envelope = archiveImportEnvelope(file, preview, actions, withSources);
   const response = await request(`${importPath(subject)}/import`, "POST", envelope, IMPORT_TYPE);
   return (await response.json()) as ArchiveResult;
 }

@@ -16,8 +16,14 @@ import {
   type SourceOverview,
   type SourceSummary,
 } from "@mnemo/core";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  installArchiveSource,
+  managedArchiveDir,
+  sourceAlreadyInstalled,
+} from "./archive-material-files.js";
 import { readFileOrNull, safeJoin, writeFileAtomic } from "./fs-utils.js";
 import type { Db } from "./db.js";
 import { toFtsQuery, type Store } from "./store.js";
@@ -78,6 +84,44 @@ export class SourceStore {
     );
     for (const c of chunks) insert.run(meta.title, c.text, wsId, meta.id, c.index);
     return chunks.length;
+  }
+
+  prepareArchiveSource(wsId: string, source: Loaded & { markdown: string; original?: Uint8Array }) {
+    const { markdown, chunks, original } = source;
+    // Exclude the transport ID so re-exporting an imported source preserves its identity.
+    const metadata = { ...source.meta, id: "" };
+    const hash = createHash("sha256").update(toStableJson([metadata, chunks, markdown]));
+    if (original) hash.update(original);
+    const id = "imp-" + hash.digest("hex").slice(0, 32);
+    const meta = { ...source.meta, id };
+    const files = new Map<string, Uint8Array>([
+      [META_FILE, Buffer.from(toStableJson(meta))],
+      [CHUNKS_FILE, Buffer.from(toStableJson(chunks))],
+      [EXTRACTED_FILE, Buffer.from(markdown)],
+    ]);
+    if (original) {
+      const name = meta.file;
+      if (
+        !name ||
+        Array.from(name).some((char) => char.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(char)) ||
+        [META_FILE, CHUNKS_FILE, EXTRACTED_FILE, ".", ".."].includes(name.toLowerCase())
+      )
+        throw new ValidationError("Archive original has an invalid filename");
+      files.set(name, original);
+    }
+    const root = managedArchiveDir(
+      this.#store.workspacesDir,
+      path.basename(this.#store.workspaceDir(wsId)),
+      false,
+    );
+    sourceAlreadyInstalled(safeJoin(managedArchiveDir(root, SOURCES_DIR, false), id), files);
+    return {
+      id,
+      write: () => {
+        installArchiveSource(managedArchiveDir(root, SOURCES_DIR, true), id, files);
+        this.#db?.transaction(() => this.#index(wsId, { meta, chunks }))();
+      },
+    };
   }
 
   /** Source chunks matching `q`, best first. */

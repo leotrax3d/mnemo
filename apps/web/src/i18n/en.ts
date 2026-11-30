@@ -228,7 +228,7 @@ export const en = {
   "archive.sourceImportUnavailable":
     "This archive includes source files or images. You can preview it here, but this version can only import an archive exported without source material.",
   "archive.omittedAssets":
-    "The archive omits {count} referenced image files. Related exercises may open without an image.",
+    "This import omits {count} referenced image files. Related exercises may open without an image.",
   "archive.empty": "This archive contains no learning objects.",
   "archive.existing": "Already in this subject: {title}",
   "archive.choiceFor": "Conflict action for {title}",

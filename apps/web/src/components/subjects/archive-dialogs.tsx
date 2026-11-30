@@ -132,14 +132,17 @@ export function ArchiveImportDialog({
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState<ArchivePreview>();
   const [actions, setActions] = useState<ReadonlyMap<string, ArchiveAction>>(new Map());
+  const [withSources, setWithSources] = useState(false);
+  const sourcesInput = useId();
   const fileInput = useId();
   const inspect = useMutation({
-    mutationFn: (next: File) => previewArchive(subjectId, next),
+    mutationFn: ({ next, include }: { next: File; include: boolean }) =>
+      previewArchive(subjectId, next, include),
     onSuccess: setPreview,
   });
   const commit = useMutation({
     mutationFn: ({ file, preview }: { file: File; preview: ArchivePreview }) =>
-      importArchive(subjectId, file, preview, actions),
+      importArchive(subjectId, file, preview, actions, withSources),
     onSuccess: async (result) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.objects(subjectId) }),
@@ -151,18 +154,20 @@ export function ArchiveImportDialog({
     },
   });
   const busy = inspect.isPending || commit.isPending;
-  const inspectFile = (next: File | undefined) => {
+  const inspectFile = (next: File | undefined, include = false) => {
     setFile(next);
-    setPreview(undefined);
+    if (next !== file) setPreview(undefined);
+    setWithSources(include);
     setActions(new Map());
     inspect.reset();
     commit.reset();
-    if (next) inspect.mutate(next);
+    if (next) inspect.mutate({ next, include });
   };
   const complete = Boolean(commit.data);
   const ready =
     file &&
     preview?.canApply &&
+    inspect.isSuccess &&
     preview.objects.length > 0 &&
     preview.objects.every(({ status, id }) => status !== "conflict" || actions.has(id));
 
@@ -203,6 +208,17 @@ export function ArchiveImportDialog({
             {preview && (
               <section aria-label={t("archive.preview")} className="min-w-0 space-y-2">
                 <h3 className="truncate text-sm">{preview.manifest.title}</h3>
+                {preview.sourceMaterialAvailable && (
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      id={sourcesInput}
+                      checked={withSources}
+                      disabled={busy}
+                      onCheckedChange={(checked) => inspectFile(file, checked === true)}
+                    />
+                    <Label htmlFor={sourcesInput}>{t("archive.includeSources")}</Label>
+                  </div>
+                )}
                 {!preview.canApply && (
                   <p className="rounded-md border p-3 text-sm" role="alert">
                     {t("archive.sourceImportUnavailable")}
@@ -233,7 +249,7 @@ export function ArchiveImportDialog({
                           {t("archive.existing", { title: row.existing.title })}
                         </p>
                       )}
-                      {row.status === "conflict" && preview.canApply && (
+                      {row.status === "conflict" && preview.canApply && inspect.isSuccess && (
                         <ArchiveConflict
                           row={row}
                           choice={actions.get(row.id)}
@@ -254,7 +270,7 @@ export function ArchiveImportDialog({
               </p>
             )}
             {commit.error instanceof ApiError && commit.error.status === 409 && file && (
-              <Button variant="outline" onClick={() => inspectFile(file)}>
+              <Button variant="outline" onClick={() => inspectFile(file, withSources)}>
                 {t("archive.refresh")}
               </Button>
             )}

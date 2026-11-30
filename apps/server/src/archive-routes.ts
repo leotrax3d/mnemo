@@ -234,7 +234,17 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
         throw new ValidationError("Send the .mnemo archive as raw bytes");
       return reply
         .header("cache-control", "no-store")
-        .send(archivePreview(ctx.store, subjectId, req.body));
+        .send(
+          archivePreview(
+            ctx,
+            subjectId,
+            req.body,
+            parse(
+              z.strictObject({ includeSourceMaterial: z.literal("true").optional() }),
+              req.query,
+            ).includeSourceMaterial === "true",
+          ),
+        );
     },
   );
   api.post(
@@ -255,7 +265,7 @@ export function registerArchiveRoutes(api: FastifyInstance, ctx: AppContext): vo
       if (!Buffer.isBuffer(req.body)) throw new ValidationError("Send a Mnemo import envelope");
       return reply
         .header("cache-control", "no-store")
-        .send(applyArchiveImport(ctx.store, subjectId, req.body));
+        .send(applyArchiveImport(ctx, subjectId, req.body));
     },
   );
 }

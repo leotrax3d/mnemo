@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type { FastifyInstance } from "fastify";
+import { chunkMarkdown } from "@mnemo/core";
 import { decodeMnemoArchive, encodeMnemoArchive } from "@mnemo/export";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "./app.js";
@@ -23,12 +26,13 @@ afterEach(async () => {
 type Preview = {
   archiveDigest: string;
   canApply: boolean;
+  sourceMaterialAvailable: boolean;
   objects: { id: string; revision: string | null }[];
 };
-async function preview(subject: string, zip: Uint8Array): Promise<Preview> {
+async function preview(subject: string, zip: Uint8Array, include = false): Promise<Preview> {
   const result = await app.inject({
     method: "POST",
-    url: `/api/subjects/${subject}/archive/preview`,
+    url: `/api/subjects/${subject}/archive/preview${include ? "?includeSourceMaterial=true" : ""}`,
     headers: { "content-type": type },
     payload: Buffer.from(zip),
   });
@@ -337,36 +341,179 @@ describe("archive import execution", () => {
     ).toEqual(["one", "two"]);
   });
 
-  it("previews but declines archives carrying linked source material", async () => {
+  it("imports sources only when selected and reuses remapped material on repeat", async () => {
     const source = ctx.store.createWorkspace({ name: "Source" });
     const subject = ctx.store.createWorkspace({ name: "Destination" });
+    const privateSubject = ctx.store.createWorkspace({ name: "Private destination" });
+    const unrelated = ctx.sources.create(subject.id, {
+      title: "Existing notes",
+      kind: "text",
+      markdown: "Unrelated text",
+    });
     const object = create(source.id, "with-source");
     const zip = encodeMnemoArchive({
       title: "Incoming",
       kind: "object",
+      objects: [{ ...object, sourceRefs: [{ sourceId: unrelated.id }] }],
+      includeSourceMaterial: true,
+      sources: [
+        {
+          meta: {
+            id: unrelated.id,
+            title: "Imported notes",
+            kind: "pdf",
+            createdAt: object.createdAt,
+            file: "original.pdf",
+          },
+          chunks: chunkMarkdown("Private text"),
+          markdown: "Private text",
+          original: Buffer.from("Private original"),
+        },
+      ],
+    });
+    const privatePlan = await preview(privateSubject.id, zip);
+    expect(privatePlan).toMatchObject({ canApply: true, sourceMaterialAvailable: true });
+    const choices = [{ id: object.id, revision: null }];
+    expect(
+      (
+        await apply(
+          privateSubject.id,
+          envelope(zip, {
+            archiveDigest: privatePlan.archiveDigest,
+            choices,
+          }),
+        )
+      ).statusCode,
+    ).toBe(200);
+    expect(ctx.sources.list(privateSubject.id)).toEqual([]);
+    expect(ctx.store.objects(privateSubject.id)[0]?.sourceRefs).toEqual([]);
+
+    const plan = await preview(subject.id, zip, true);
+    expect(ctx.sources.list(subject.id).map(({ id }) => id)).toEqual([unrelated.id]);
+    const request = envelope(zip, {
+      archiveDigest: plan.archiveDigest,
+      choices,
+      includeSourceMaterial: true,
+    });
+    expect((await apply(subject.id, request)).statusCode).toBe(200);
+    const [ref] = ctx.store.objects(subject.id)[0]?.sourceRefs ?? [];
+    expect(ref?.sourceId).toMatch(/^imp-/);
+    expect(ctx.sources.list(subject.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: unrelated.id, title: "Existing notes" }),
+        expect.objectContaining({ id: ref?.sourceId, title: "Imported notes" }),
+      ]),
+    );
+    expect((await apply(subject.id, request)).json()).toMatchObject({
+      objects: [{ status: "identical" }],
+    });
+    expect(ctx.sources.list(subject.id)).toHaveLength(2);
+    expect(ctx.sources.search("Private", { workspaceId: subject.id })).toHaveLength(1);
+    const exported = await app.inject({
+      method: "POST",
+      url: `/api/subjects/${subject.id}/archive.mnemo`,
+      payload: { includeSourceMaterial: true },
+    });
+    const [restored] = decodeMnemoArchive(exported.rawPayload).sources;
+    expect(restored?.markdown).toBe("Private text");
+    expect(Buffer.from(restored?.original ?? []).toString()).toBe("Private original");
+    expect((await preview(subject.id, exported.rawPayload, true)).objects).toMatchObject([
+      { id: object.id, status: "identical" },
+    ]);
+  });
+
+  it("rejects archive material writes through a linked destination", async () => {
+    const subject = ctx.store.createWorkspace({ name: "Destination" });
+    const other = ctx.store.createWorkspace({ name: "Unrelated" });
+    const object = create(other.id, "with-source");
+    const sourcesDir = path.join(ctx.store.workspaceDir(subject.id), "sources");
+    const target = path.join(ctx.store.workspaceDir(other.id), "unrelated");
+    fs.mkdirSync(target);
+    if (fs.existsSync(sourcesDir)) fs.rmdirSync(sourcesDir);
+    fs.symlinkSync(target, sourcesDir, "junction");
+    const zip = encodeMnemoArchive({
+      kind: "object",
+      title: "Incoming",
       objects: [{ ...object, sourceRefs: [{ sourceId: "notes" }] }],
       includeSourceMaterial: true,
       sources: [
         {
-          meta: { id: "notes", title: "Source notes", kind: "text", createdAt: object.createdAt },
-          chunks: [],
-          markdown: "private",
+          meta: { id: "notes", title: "Notes", kind: "text", createdAt: object.createdAt },
+          chunks: chunkMarkdown("Private notes"),
+          markdown: "Private notes",
         },
       ],
     });
     const plan = await preview(subject.id, zip);
-    expect(plan.canApply).toBe(false);
     const result = await apply(
       subject.id,
       envelope(zip, {
         archiveDigest: plan.archiveDigest,
         choices: [{ id: object.id, revision: null }],
+        includeSourceMaterial: true,
       }),
     );
-    expect(result.statusCode).toBe(400);
-    expect(result.json()).toMatchObject({
-      error: expect.stringContaining("without bundled sources or images"),
-    });
+    expect(result.statusCode).toBe(409);
     expect(ctx.store.objects(subject.id)).toEqual([]);
+    expect(fs.readdirSync(target)).toEqual([]);
+  });
+
+  it("restores opted-in images under stable asset names and keeps omitted images unlinked", async () => {
+    const origin = ctx.store.createWorkspace({ name: "Image origin" });
+    const destination = ctx.store.createWorkspace({ name: "Image destination" });
+    const image = fs.readFileSync(
+      new URL("../../../packages/core/src/fixtures/assets/cell-demo.png", import.meta.url),
+    );
+    const object = ctx.store.createObject(origin.id, createBody("image_occlusion"));
+    if (object.type !== "image_occlusion") throw new Error("Expected an image occlusion");
+    const assetsDir = path.join(ctx.store.workspaceDir(destination.id), "assets");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    const existingAsset = path.join(assetsDir, object.image.asset);
+    fs.writeFileSync(existingAsset, "Unrelated local asset");
+    const archive = encodeMnemoArchive({
+      kind: "object",
+      title: "Image",
+      objects: [object],
+      assets: [{ name: object.image.asset, bytes: image }],
+      includeSourceMaterial: true,
+    });
+
+    const privatePlan = await preview(destination.id, archive);
+    expect(privatePlan).toMatchObject({
+      manifest: { omittedAssets: [object.image.asset] },
+    });
+    const privateResult = await apply(
+      destination.id,
+      envelope(archive, {
+        archiveDigest: privatePlan.archiveDigest,
+        choices: [{ id: object.id, revision: null }],
+      }),
+    );
+    expect(privateResult.statusCode).toBe(200);
+    const getAssetName = () => {
+      const saved = ctx.store.getObject(destination.id, object.id);
+      if (saved.type !== "image_occlusion") throw new Error("Expected an image occlusion");
+      return saved.image.asset;
+    };
+    const omitted = getAssetName();
+    expect(omitted).not.toBe(object.image.asset);
+    expect(() => ctx.assets.path(destination.id, omitted)).toThrow("not found");
+    expect(fs.readdirSync(assetsDir)).toEqual([object.image.asset]);
+
+    const optedInPlan = await preview(destination.id, archive, true);
+    const request = envelope(archive, {
+      archiveDigest: optedInPlan.archiveDigest,
+      choices: [{ id: object.id, revision: optedInPlan.objects[0]?.revision, action: "replace" }],
+      includeSourceMaterial: true,
+    });
+    expect((await apply(destination.id, request)).statusCode).toBe(200);
+    const imported = getAssetName();
+    expect(imported).toMatch(/^imp-/);
+    expect(fs.readFileSync(ctx.assets.path(destination.id, imported))).toEqual(image);
+    expect(fs.readFileSync(existingAsset, "utf8")).toBe("Unrelated local asset");
+    expect((await apply(destination.id, request)).json()).toMatchObject({
+      objects: [{ status: "identical" }],
+    });
+    expect(getAssetName()).toBe(imported);
   });
 });

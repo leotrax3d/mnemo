@@ -9,7 +9,8 @@ import {
 import { MNEMO_ARCHIVE_LIMITS, decodeMnemoArchive, type DecodedMnemoArchive } from "@mnemo/export";
 import { z } from "zod";
 import { parse } from "./http.js";
-import type { Store } from "./storage/store.js";
+import type { AppContext } from "./context.js";
+import { omittedArchiveAsset } from "./storage/assets.js";
 
 export const ARCHIVE_IMPORT_TYPE = "application/vnd.mnemo-import";
 export const ARCHIVE_IMPORT_HEADER_BYTES = 256 * 1024;
@@ -19,6 +20,7 @@ export const ARCHIVE_IMPORT_BODY_BYTES =
 const Digest = z.string().regex(/^[0-9a-f]{64}$/);
 const ImportHeader = z.strictObject({
   archiveDigest: Digest,
+  includeSourceMaterial: z.literal(true).optional(),
   choices: z
     .array(
       z.strictObject({
@@ -51,18 +53,62 @@ function equalContent(a: LearningObject, b: LearningObject): boolean {
   return contentRevision(a) === contentRevision(b);
 }
 
-function supportsApply(archive: DecodedMnemoArchive): boolean {
-  return archive.sources.length === 0 && archive.assets.length === 0;
+type ArchiveContext = Pick<AppContext, "store" | "sources" | "assets">;
+
+function projectArchive(
+  ctx: ArchiveContext,
+  subjectId: string,
+  archive: DecodedMnemoArchive,
+  include: boolean,
+) {
+  const sources = new Map(
+    archive.sources
+      .filter(() => include)
+      .map((source) => [source.meta.id, ctx.sources.prepareArchiveSource(subjectId, source)]),
+  );
+  const assets = new Map(
+    archive.assets
+      .filter(() => include)
+      .map(({ name, bytes }) => [name, ctx.assets.prepareArchiveAsset(subjectId, bytes, name)]),
+  );
+  const objects = archive.objects.map((object): LearningObject => {
+    const sourceRefs = object.sourceRefs.flatMap((ref) => {
+      const source = sources.get(ref.sourceId);
+      return source ? [{ ...ref, sourceId: source.id }] : [];
+    });
+    if (object.type === "image_occlusion") {
+      const { image } = object;
+      const asset = assets.get(image.asset)?.name ?? omittedArchiveAsset(image.asset);
+      return { ...object, sourceRefs, image: { ...image, asset } };
+    }
+    return { ...object, sourceRefs };
+  });
+  const materialById = new Map<string, { write(): void }>();
+  for (const source of sources.values()) materialById.set(source.id, source);
+  for (const asset of assets.values()) materialById.set(asset.name, asset);
+  return { objects, materialById };
 }
 
-export function archivePreview(store: Store, subjectId: string, input: Uint8Array) {
-  const existing = index(store.objects(subjectId));
+export function archivePreview(
+  ctx: ArchiveContext,
+  subjectId: string,
+  input: Uint8Array,
+  include: boolean,
+) {
+  const existing = index(ctx.store.objects(subjectId));
   const archive = decodeMnemoArchive(input);
+  const { objects } = projectArchive(ctx, subjectId, archive, include);
   return {
     archiveDigest: sha256(input),
-    canApply: supportsApply(archive),
-    manifest: archive.manifest,
-    objects: archive.objects.map((object) => {
+    canApply: true,
+    sourceMaterialAvailable: archive.sources.length > 0 || archive.assets.length > 0,
+    manifest: {
+      ...archive.manifest,
+      omittedAssets: include
+        ? archive.manifest.omittedAssets
+        : [...archive.manifest.omittedAssets, ...archive.manifest.assets],
+    },
+    objects: objects.map((object) => {
       const { id, type, title } = object;
       const current = existing.get(id.toLowerCase());
       const status = !current ? "new" : equalContent(current, object) ? "identical" : "conflict";
@@ -110,11 +156,6 @@ function planImport(
   subjectId: string,
   existing: Map<string, LearningObject>,
 ): ImportPlan[] {
-  if (!supportsApply(archive))
-    throw new ValidationError(
-      "This importer supports archives without bundled sources or images. Export without source material and try again.",
-    );
-
   const choices = new Map(header.choices.map((choice) => [choice.id, choice]));
   if (
     choices.size !== header.choices.length ||
@@ -167,9 +208,21 @@ function planImport(
 }
 
 /** An archive is planned completely before any of its object changes use the normal Store path. */
-export function applyArchiveImport(store: Store, subjectId: string, input: Buffer) {
+export function applyArchiveImport(ctx: ArchiveContext, subjectId: string, input: Buffer) {
+  const { store } = ctx;
   const { archive, header } = readImport(input);
-  const plan = planImport(archive, header, subjectId, index(store.objects(subjectId)));
+  const { objects, materialById } = projectArchive(
+    ctx,
+    subjectId,
+    archive,
+    header.includeSourceMaterial === true,
+  );
+  const plan = planImport(
+    { ...archive, objects },
+    header,
+    subjectId,
+    index(store.objects(subjectId)),
+  );
   const touched = new Set<string>();
   for (const { object, status } of plan) {
     if (status === "identical" || status === "skipped") continue;
@@ -178,6 +231,13 @@ export function applyArchiveImport(store: Store, subjectId: string, input: Buffe
       throw new ConflictError("Archive operations resolve to the same destination object");
     touched.add(id);
   }
+  const requiredMaterial = new Set<string>();
+  for (const { object, status } of plan) {
+    if (status === "skipped") continue;
+    for (const ref of object.sourceRefs) requiredMaterial.add(ref.sourceId);
+    if (object.type === "image_occlusion") requiredMaterial.add(object.image.asset);
+  }
+  for (const id of requiredMaterial) materialById.get(id)?.write();
   return {
     objects: plan.map(({ object, status }, index) => {
       if (status === "created" || status === "duplicated") store.createObject(subjectId, object);
