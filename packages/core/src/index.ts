@@ -25,3 +25,4 @@ export * from "./subject-structure.js";
 export * from "./styles.js";
 export * from "./backup.js";
 export * from "./step-solver.js";
+export * from "./daily-mix.js";
