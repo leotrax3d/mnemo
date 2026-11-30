@@ -3,6 +3,7 @@ import { History, Redo2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/palette/kbd";
+import { ItemRemovalProposals } from "./item-removal-proposals";
 import {
   Dialog,
   DialogContent,
@@ -64,6 +65,15 @@ export function ObjectHistoryDialog({
             {title ? t("history.forObject", { title }) : t("history.description")}
           </DialogDescription>
         </DialogHeader>
+        {open && (
+          <ItemRemovalProposals
+            key={`${subject}/${object}`}
+            subject={subject}
+            object={object}
+            revision={history.isError ? undefined : history.data?.revision}
+            waiting={waiting}
+          />
+        )}
         {history.isPending && (
           <p role="status" className="text-sm text-muted-foreground">
             {t("history.loading")}

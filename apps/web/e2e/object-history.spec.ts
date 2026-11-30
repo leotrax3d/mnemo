@@ -34,6 +34,7 @@ test("object history loads on demand, refreshes a conflict, and supports exact u
   const requests: { target: string; revision: string; action: string }[] = [];
   await page.route("**/api/subjects/ws1/objects/deck1/*", async (route) => {
     const action = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (action === "proposals") return route.fulfill({ json: [] });
     if (action === "history") {
       reads++;
       return route.fulfill({ json: data });
